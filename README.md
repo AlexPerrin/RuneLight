@@ -58,7 +58,7 @@ tools/repack.sh                   # patch + repack the official APK -> re/out/os
 tools/repack.sh --install         # ...and install it on the connected device
 ```
 
-You supply the official APK (`base.apk` and `split_config.arm64_v8a.apk`, build 241.4) in the repo root. Toolchain: JDK 17+,
+You supply the official APK (`base.apk` and `split_config.arm64_v8a.apk`, build 242.3) under `re/` at the paths `store.sha256` names and pins. Toolchain: JDK 17+,
 Python 3, CMake, Ninja, the Android NDK (r27) and SDK (platform android-37.0, build-tools 36.0.0, zipalign, apksigner) and
 `apktool`. `tools/setup.sh` checks all of it and tells you what is missing; paths come from `ANDROID_SDK`, `ANDROID_NDK`,
 `APKTOOL_JAR` and `ADB` (see `tools/env.sh`). A server build also needs the server's public login modulus
