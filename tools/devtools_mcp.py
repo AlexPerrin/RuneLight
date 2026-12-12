@@ -78,8 +78,8 @@ def _raw(body: bytes, token: str, port: str):
            f"Content-Length: {len(body)}\r\nConnection: close\r\n\r\n").encode() + body
     p = subprocess.run([ADB, "-s", SERIAL, "shell", "-T", "nc", "127.0.0.1", port],
                        input=req, capture_output=True, timeout=180)
-    # Windows adb's `shell -T` turns every LF of the output into CRLF; undo it (exact inverse).
-    raw = p.stdout.replace(b"\r\n", b"\n")
+    # Windows adb's `shell -T` turns every LF of the output into CRLF; undo it (exact inverse). Linux adb passes bytes as-is.
+    raw = p.stdout.replace(b"\r\n", b"\n") if ADB.lower().endswith(".exe") else p.stdout
     head, _, payload = raw.partition(b"\r\n\r\n")
     status = int(head.split(b" ", 2)[1]) if head.startswith(b"HTTP/") else 0
     return status, payload, p.stderr
