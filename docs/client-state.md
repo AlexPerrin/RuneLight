@@ -8,7 +8,7 @@ from this file). Tasks and blockers: `python3 ~/osrs-harness/hd.py status`. Last
 
 ## What this is
 
-- The official OSRS Android app (build 241.4) repacked by `tools/repack.sh` to load `libosrsrl.so` (native/), which hooks
+- The official OSRS Android app (build 242.3, the pair `store.sha256` pins under `re/`; native offsets ported from 241.4 by `tools/port_offsets.py`, docs/offsets.md) repacked by `tools/repack.sh` to load `libosrsrl.so` (native/), which hooks
   the game thread and embeds the Java plugin host (host/). The host runs unmodified RuneLite plugins on ART: core
   plugins from the bundled client jar, Plugin Hub plugins built from source (`host/plugins/hub/build.sh`).
 - Tested on each agent's own Agent_Phone emulator (Android Studio AVD, Medium Phone profile, x86_64 API 37 image with
@@ -18,6 +18,12 @@ from this file). Tasks and blockers: `python3 ~/osrs-harness/hd.py status`. Last
   sessions, accounts and tokens, then the login as the signed-in account).
 - API coverage and each plugin's status: docs/plugin-host.md. Addresses: docs/offsets.md (ELF; Ghidra = ELF + 0x100000).
 - Privacy patches and Network QA: docs/app-telemetry.md (read it before any build that touches networking).
+
+## API probe at build 242.3
+
+The mobile api-probe on the 242.3 build (client-android-242, logged in at spawn on the revision-242 live stack, no run
+set-up) is 94.1% (1178/1252), the same count as the 241.4 build's; report in evidence/client-android-242/api-probe.tsv.
+The core plugins (Ground Items, Opponent Information, Quest Helper) and the devtools plugin start on it.
 
 ## Login screen pages
 
