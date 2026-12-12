@@ -2,7 +2,7 @@
 # One-time setup of a clean clone: checks the toolchain, fetches the RuneLite and library jars the plugin host is built
 # from (tools/deps.txt, each verified by SHA-256) and configures the native build in re/build.
 #   tools/setup.sh
-# Needs the official OSRS app next to this file as base.apk and split_config.arm64_v8a.apk (build 241.4; not distributed here).
+# Needs the official OSRS app pair (build 242.3; not distributed here) under re/ at the paths store.sha256 names and pins.
 # Environment (all optional, see tools/env.sh): ANDROID_SDK, ANDROID_NDK, APKTOOL_JAR, ADB.
 set -euo pipefail
 ROOT=$(cd "$(dirname "$0")/.." && pwd)
@@ -19,9 +19,7 @@ NDK=${ANDROID_NDK:-${ANDROID_NDK_HOME:-}}
 if [[ -z $NDK ]]; then NDK=$(ls -d "$ANDROID_SDK"/ndk/*/ "$HOME"/Android/Sdk/ndk/*/ 2>/dev/null | sort -V | tail -1 || true); NDK=${NDK%/}; fi
 TOOLCHAIN=$NDK/build/cmake/android.toolchain.cmake
 [[ -n $NDK && -f $TOOLCHAIN ]] || { echo "setup: Android NDK not found (install one under \$ANDROID_SDK/ndk, or set ANDROID_NDK)" >&2; fail=1; }
-for f in base.apk split_config.arm64_v8a.apk; do
-    [[ -f $f ]] || { echo "setup: $f (from the official OSRS app, build 241.4) is missing from $ROOT" >&2; fail=1; }
-done
+(cd re && sha256sum -c --quiet ../store.sha256) || { echo "setup: re/ lacks the official OSRS app pair (build 242.3) that store.sha256 names" >&2; fail=1; }
 (( fail == 0 )) || exit 1
 
 mkdir -p re/runelite
