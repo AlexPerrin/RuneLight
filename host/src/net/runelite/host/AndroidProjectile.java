@@ -90,6 +90,7 @@ final class AndroidProjectile extends ProjectileStub {
 
     @Override public String toString() {
         return "Projectile(id=" + id + " " + sourceX + "," + sourceY + " -> " + targetX + "," + targetY
-                + " src=" + sourceIndex + " tgt=" + targetIndex + " cycles " + startCycle + ".." + endCycle + ")";
+                + " src=" + sourceIndex + " tgt=" + targetIndex + " heights " + startHeight + ".." + endHeight
+                + " cycles " + startCycle + ".." + endCycle + ")";
     }
 }
