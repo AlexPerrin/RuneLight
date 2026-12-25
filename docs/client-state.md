@@ -8,7 +8,7 @@ from this file). Tasks and blockers: `python3 ~/osrs-harness/hd.py status`. Last
 
 ## What this is
 
-- The official OSRS Android app (build 242.3, the pair `store.sha256` pins under `re/`; native offsets ported from 241.4 by `tools/protmap/port_offsets.py`, docs/offsets.md) repacked by `tools/repack.sh` to load `libosrsrl.so` (native/), which hooks
+- The official OSRS Android app (build 243.3, the pair `store.sha256` pins under `re/`; native offsets ported from 242.3 by `tools/protmap/rematch.py` into protmap/243.3/native.tsv, decided rows in native-hand.tsv, docs/offsets.md) repacked by `tools/repack.sh` to load `libosrsrl.so` (native/), which hooks
   the game thread and embeds the Java plugin host (host/). The host runs unmodified RuneLite plugins on ART: core
   plugins from the bundled client jar, Plugin Hub plugins built from source (`host/plugins/hub/build.sh`).
 - Tested on each agent's own Agent_Phone emulator (Android Studio AVD, Medium Phone profile, x86_64 API 37 image with
@@ -19,11 +19,14 @@ from this file). Tasks and blockers: `python3 ~/osrs-harness/hd.py status`. Last
 - API coverage and each plugin's status: docs/plugin-host.md. Addresses: docs/offsets.md (ELF; Ghidra = ELF + 0x100000).
 - Privacy patches and Network QA: docs/app-telemetry.md (read it before any build that touches networking).
 
-## API probe at build 242.3
+## API probe at build 243.3
 
-The mobile api-probe on the 242.3 build (client-android-242, logged in at spawn on the revision-242 live stack, no run
-set-up) is 94.1% (1178/1252), the same count as the 241.4 build's; report in evidence/client-android-242/api-probe.tsv.
-The core plugins (Ground Items, Opponent Information, Quest Helper) and the devtools plugin start on it.
+The mobile api-probe on the 243.3 build (client-port-243, logged in at spawn on the revision-243 live stack, no run
+set-up) is 94.1% (1178/1252), the same count as the 242.3 build's; report in evidence/client-port-243/api-probe.tsv.
+The port's 243.3 layout changes the probe found: the crosses/mapscenes sprite arrays held inline in the Client, the
+ambient sound vectors of 8-byte owning pointers, the world list's 16-byte entries (World* at +8) in the container
+0xb0b810, the camera block +0x10, the menu model's select slot (vtable slots 2/3). The core plugins (Ground Items,
+Opponent Information, Quest Helper) and the devtools plugin start on it. Network QA: evidence/client-port-243/netqa-061c079c.md.
 
 ## Login screen pages
 
