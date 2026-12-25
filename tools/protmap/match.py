@@ -4,16 +4,23 @@
   widths     the client's field widths (in order) equal exactly one remaining desktop prot's
   carry-over the previous build's row at the same opcode (same_code: same revision and layout, or the same code),
              else the previous
-             build's opcode with the most similar code (mutual best, same size)
+             build's opcode with the most similar code (best first, same size); two candidates within MARGIN of
+             each other are a near-tie, never decided by the code alone
+  layout     a near-tie settled by the payload: the client's multi-byte fields (a zone stub's read in the zone
+             function's case) equal exactly one of the tied prots' desktop codec's
   by hand    a row of hand.tsv (a person's decision, with its reason)
   dead       no dispatcher case / no sender, and no hand row
-  open       none of the above: listed with its candidates for a person
+  open       none of the above (a near-tie with no distinguishing fact included): listed with its candidates
 """
 import difflib
 import json
 import os
 import re
 from collections import defaultdict
+
+import extinfo
+import rename
+import rsprot
 
 SIDES = ('s2c', 'c2s')
 
@@ -83,16 +90,245 @@ def read_tsv(path):
     return [line.rstrip('\n').split('\t') for line in open(path) if line.strip() and not line.startswith('#')]
 
 
+MARGIN = 0.05  # two candidates' code similarities this close are a near-tie: the code alone does not tell them apart
+
+
+def pick(cand, used_op, margin=MARGIN):
+    """Best-first over [(similarity, op, previous op, prot)] (from 0.5). The ops and prots joined by candidates
+    within margin of the best one form a group, solved as an assignment (each op at most one prot, each prot at
+    most one op, the highest total similarity): an op's pair is taken when the best assignment without that pair
+    is worse by more than margin; otherwise the op is a near-tie, taken by none. Returns (taken, near-tie groups)."""
+    cand = sorted(cand, reverse=True)
+    used_op, used_prot, taken, groups = set(used_op), set(), [], []
+    for sc, op, pop, prot in cand:
+        if sc < 0.5 or op in used_op or prot in used_prot:
+            continue
+        live = [c for c in cand if c[0] >= max(0.5, sc - margin) and c[1] not in used_op and c[3] not in used_prot]
+        gops, gprots, grown = {op}, {prot}, True
+        while grown:
+            grown = False
+            for c in live:
+                if (c[1] in gops or c[3] in gprots) and not (c[1] in gops and c[3] in gprots):
+                    gops.add(c[1])
+                    gprots.add(c[3])
+                    grown = True
+        best = {}
+        for c in cand:
+            if c[1] in gops and c[3] in gprots and c[0] >= 0.5 and c[0] > best.get((c[1], c[3]), (0,))[0]:
+                best[(c[1], c[3])] = c
+        score = {k: c[0] for k, c in best.items()}
+        total, pairs = assign_max(score)
+        tied = sorted(gops - {k[0] for k in pairs})
+        for k in pairs:
+            without = dict(score)
+            del without[k]
+            if total - assign_max(without)[0] > margin:
+                taken.append(best[k])
+            else:
+                tied.append(k[0])
+        if tied:
+            groups.append([c for k, c in sorted(best.items()) if k[0] in tied])
+        used_op |= gops
+        used_prot |= gprots
+    return taken, groups
+
+
+def assign_max(score):
+    """(total, [(op, prot)]): the assignment of the highest total over score ({(op, prot): similarity}), each op and
+    each prot used at most once (Hungarian method on a square matrix padded with zero-score slots)."""
+    ops = sorted({o for o, _ in score})
+    prots = sorted({p for _, p in score})
+    n = len(ops) + len(prots)
+    cost = [[-score.get((ops[i], prots[j]), -1e3) if i < len(ops) and j < len(prots) else 0.0
+             for j in range(n)] for i in range(n)]
+    INF = float('inf')
+    u, v, p, way = [0.0] * (n + 1), [0.0] * (n + 1), [0] * (n + 1), [0] * (n + 1)
+    for i in range(1, n + 1):
+        p[0], j0 = i, 0
+        minv, used = [INF] * (n + 1), [False] * (n + 1)
+        while True:
+            used[j0] = True
+            i0, delta, j1 = p[j0], INF, 0
+            for j in range(1, n + 1):
+                if not used[j]:
+                    cur = cost[i0 - 1][j - 1] - u[i0] - v[j]
+                    if cur < minv[j]:
+                        minv[j], way[j] = cur, j0
+                    if minv[j] < delta:
+                        delta, j1 = minv[j], j
+            for j in range(n + 1):
+                if used[j]:
+                    u[p[j]] += delta
+                    v[j] -= delta
+                else:
+                    minv[j] -= delta
+            j0 = j1
+            if p[j0] == 0:
+                break
+        while j0:
+            j1 = way[j0]
+            p[j0] = p[j1]
+            j0 = j1
+    pairs = [(ops[p[j] - 1], prots[j - 1]) for j in range(1, n + 1)
+             if p[j] and p[j] - 1 < len(ops) and j - 1 < len(prots) and (ops[p[j] - 1], prots[j - 1]) in score]
+    return sum(score[k] for k in pairs), pairs
+
+
+def wide(widths):
+    return sorted(w for w in widths if w and w > 1)
+
+
+def desk_wide(lay):
+    """The multi-byte widths a desktop codec writes or reads (its fixed-width calls; a loop's entry counted once)."""
+    return wide(rsprot.width(t[1:]) for t in lay[0] if t) if lay and lay[0] else None
+
+
+def client_wide(side, op, e, zone):
+    """The multi-byte widths the client reads or writes for op: a zone stub's from its zone function case."""
+    fn, stubs, zlay = zone
+    if side == 's2c' and op in stubs:
+        return wide(w for _, w, _ in zlay.get(stubs[op], (0, []))[1])
+    return wide(w for _, w, _ in client_fields(e))
+
+
+def zone_cite(side, op, zone):
+    fn, stubs, zlay = zone
+    if side != 's2c' or op not in stubs:
+        return ''
+    return ' (the dispatcher passes %d to the zone function %s; its case %d reads %s)' % (
+        stubs[op], fn[4:], stubs[op], ' '.join('%d:%s' % f[::2] for f in zlay.get(stubs[op], (0, []))[1]))
+
+
+def settle(client, desk):
+    """{op: prot} where an op's multi-byte widths equal exactly one prot's and no other op's equal that prot's."""
+    fit = {}
+    for o, cw in client.items():
+        c = [p for p, dw in desk.items() if cw and dw is not None and dw == cw]
+        if len(c) == 1 and sum(1 for o2, cw2 in client.items() if cw2 == cw) == 1:
+            fit[o] = c[0]
+    return fit
+
+
+def own_code(side, e, fmap=None):
+    """What an op's code says of it alone: a handler's case text (the dispatcher case before its callees), or a
+    sender's functions and call indices (a previous build's carried into this one through fmap)."""
+    if side == 's2c':
+        return e.get('fp', '').split(' | ')[0] or None
+    snd = tuple(sorted(('%08x' % fmap[int(sn['func'], 16)] if fmap is not None and int(sn['func'], 16) in fmap else
+                        (None if fmap is not None else sn['func']), sn['idx']) for sn in e.get('senders', [])))
+    return snd if snd and all(f for f, _ in snd) else None
+
+
+def functions(rec, prev):
+    """{previous build's function: this build's} (Ghidra addresses) from rematch.py's functions.tsv, or None."""
+    try:
+        so = json.load(open(os.path.join(rec, 'anchors.json')))['so']
+        path = os.path.join(os.path.dirname(os.path.expanduser(so)), 'match', 'functions.tsv')
+        lines = open(path).read().split('\n')
+    except (OSError, KeyError, ValueError):
+        return None
+    pa = os.path.join(rec, '..', prev or '', 'anchors.json')
+    pso = json.load(open(pa)).get('so') if prev and os.path.exists(pa) else None
+    if not prev or lines[0].split(' ')[1:2] not in ([prev], [os.path.basename(os.path.dirname(pso or ''))]):
+        return None
+    out = {}
+    for ln in lines[1:]:
+        f = ln.split('\t')
+        if len(f) >= 2 and f[1].startswith('0x'):
+            out[int(f[0], 16) + 0x100000] = int(f[1], 16) + 0x100000
+    return out
+
+
+def near_tie(side, group, ops, px, got, free, lay, zone, fmap, prev):
+    """Settle a near-tie group [(similarity, op, previous op, prot)] by facts of the code, never by the scores:
+      code     a sender carried through the function map (fmap) is the previous build's sender of exactly one prot;
+      sibling  a C->S op whose sender function sends only identified ops of one other family is not of the group;
+               a S->C case's own code (before its callees) is closer to one prot's than to any other by MARGIN
+      layout   the client's multi-byte fields equal exactly one of the family's prots' desktop codec's
+      rest     the one op and prot of the group left once the others are settled
+    Yields (op, prot or None, how, note); an op of no fact is open naming its candidates; an op left with no
+    candidate of the group is released to the other rules."""
+    gprots = sorted({c[3] for c in group})
+    family = {re.sub(r'_V\d+$', '', p) for p in gprots}
+    gops = sorted({c[1] for c in group})
+    done, out = {}, []
+
+    def named(o):
+        return ', '.join('%s (%s %s %d, %.2f)' % (p, prev, side, pop, sc) for sc, o2, pop, p in group if o2 == o)
+
+    if side == 'c2s':
+        if fmap is not None:
+            for o in gops:
+                mine = own_code(side, ops[o])
+                c = sorted({c[3] for c in group if mine and own_code(side, px[side][str(c[2])], fmap) == mine})
+                if len(c) == 1:
+                    done[o] = (c[0], 'code', 'its sender (function %s, call %d) is the previous build\'s %s sender '
+                               '(rematch function map)' % (ops[o]['senders'][0]['func'], ops[o]['senders'][0]['idx'], c[0]))
+        sent = defaultdict(set)
+        for o, (p, how, _) in got.items():
+            if how not in ('open', 'dead'):
+                for sn in ops[o]['senders']:
+                    sent[sn['func']].add(re.sub(r'_V\d+$', '', p))
+        for o in [o for o in gops if o not in done]:
+            fams = [sent[sn['func']] for sn in ops[o]['senders']]
+            if any(len(f) == 1 and not f & family for f in fams):  # a function of one other family's senders
+                gops.remove(o)
+                group = [c for c in group if c[1] != o]
+    else:
+        score, why = {}, {}
+        for sc, o, pop, p in group:
+            a, b = own_code(side, ops[o]) or '', own_code(side, px[side][str(pop)]) or ''
+            r = difflib.SequenceMatcher(None, a.split(), b.split(), autojunk=False).ratio() if a and b else 0
+            if r > score.get((o, p), -1):
+                score[(o, p)], why[(o, p)] = r, a
+        total, pairs = assign_max(score)
+        for k in pairs:
+            rest = dict(score)
+            del rest[k]
+            if total - assign_max(rest)[0] > MARGIN:
+                done[k[0]] = (k[1], 'code', 'its case code (%s) is %s\'s (%.2f; any other assignment %.2f less)' % (
+                    why[k], k[1], score[k], total - assign_max(rest)[0]))
+    if len(set(p for p, _, _ in done.values())) < len(done):
+        done = {}
+    pool = sorted(p for p in free if re.sub(r'_V\d+$', '', p) in family and any(free[p] == ops[o]['size'] for o in gops))
+    fit = settle({o: client_wide(side, o, ops[o], zone) for o in gops if o not in done},
+                 {p: desk_wide(lay.get(p)) for p in pool if p not in {d[0] for d in done.values()}})
+    for o, p in fit.items():
+        done[o] = (p, 'layout', 'its multi-byte fields %s are %s\'s alone%s' % (
+            ' '.join('p%d' % w for w in client_wide(side, o, ops[o], zone)), p, zone_cite(side, o, zone)))
+    rest = [o for o in gops if o not in done]
+    left = [p for p in gprots if p not in {d[0] for d in done.values()}]
+    if len(rest) == 1 and len(left) == 1 and len(gops) == len(gprots) and any(c[1] == rest[0] and c[3] == left[0] for c in group):
+        done[rest[0]] = (left[0], 'code', 'the rest of its group, the others settled by their own code or layout')
+    taken = {d[0] for d in done.values()}
+    for o in gops:
+        if o in done:
+            p, how, why = done[o]
+            out.append((o, p, how, 'near-tie (%s); %s' % (named(o), why)))
+        elif any(c[1] == o and c[3] not in taken for c in group):
+            out.append((o, None, 'open', 'near-tie, no distinguishing fact read: %s' % named(o)))
+    return out
+
+
+def zone_of(work, x):
+    try:
+        return extinfo.zone_layouts(work, x['dispatcher'])
+    except (OSError, KeyError, ValueError, IndexError):
+        return None, {}, {}
+
+
 def run(rec, work, rs, prev, revision=None):
     x = json.load(open(os.path.join(work, 'extracted.json')))
     hand = {(r[0], int(r[1])): (r[2], r[3] if len(r) > 3 else '') for r in read_tsv(os.path.join(rec, 'hand.tsv'))}
     pmap, px = {}, None
     if prev:
         pmap = {(r[0], int(r[1])): r for r in read_tsv(os.path.join(rec, '..', prev, 'mapping.tsv'))}
+        pa = os.path.join(rec, '..', prev, 'anchors.json')  # the RSProt names the previous record is in
         span = (re.match(r'\d+', prev).group(0), revision or re.match(r'\d+', os.path.basename(rec)).group(0))
-        ren = {r[2]: r[3] for r in read_tsv(os.path.join(rec, '..', 'renames.tsv')) if tuple(r[:2]) == span}
+        names = ((json.load(open(pa)).get('revision') if os.path.exists(pa) else None) or span[0], span[1])
+        ren = rename.table(names[0], names[1], os.path.join(rec, '..', 'renames.tsv'), classes=False)
         for r in pmap.values():  # a previous build of another revision: its prots in this revision's RSProt names
-            r[2] = ren.get(r[2], r[2])
+            r[2] = rename.name(r[2], ren)
         px = json.load(open(os.path.join(work, '..', prev, 'extracted.json')))
     rows = {}
     for side in SIDES:
@@ -100,6 +336,9 @@ def run(rec, work, rs, prev, revision=None):
         lay = rs.enc if side == 's2c' else rs.dec
         ops = {int(k): v for k, v in x[side].items()}
         free = dict(desk)
+        zone = zone_of(work, x) if side == 's2c' else (None, {}, {})
+        fmap = functions(rec, prev) if side == 'c2s' else None
+        released = set()
         got = {}
 
         def take(op, prot, how, note=''):
@@ -114,8 +353,13 @@ def run(rec, work, rs, prev, revision=None):
         for op, e in sorted(ops.items()) if px else ():  # the previous build's row where the code is unchanged
             r, pe = pmap.get((side, op)), px[side].get(str(op))
             prot = r and r[4] not in ('dead', 'open') and successor(r[2], e['size'], free)
+            # opcodes move across revisions: when another opcode's code is as close to the previous entry (a twin,
+            # as the two 1-byte clan full-request senders), the same opcode is no evidence
+            twin = span[0] != span[1] and pe and any(
+                o != op and x2['size'] == e['size'] and client_fields(x2) == client_fields(e) and
+                similarity(fps(x2), fps(pe)) >= 1 - MARGIN for o, x2 in ops.items())
             if op not in got and prot and pe and pe['size'] == e['size'] and \
-                    same_code(e, pe, span[0] == span[1]):
+                    not twin and same_code(e, pe, span[0] == span[1]):
                 take(op, prot, 'carry-over', 'from %s %s %d (same opcode, %s)' % (
                     prev, side, op, 'same revision, same layout' if span[0] == span[1] else 'same code'))
         changed = True
@@ -187,7 +431,7 @@ def run(rec, work, rs, prev, revision=None):
                 pops = {int(k): v for k, v in px[side].items()}
                 cand = []
                 for op in ops:
-                    if op in got or not fps(ops[op]):
+                    if op in got or op in released or not fps(ops[op]):
                         continue
                     for pop, pe in pops.items():
                         r = pmap.get((side, pop))
@@ -195,15 +439,18 @@ def run(rec, work, rs, prev, revision=None):
                         if not prot or not fps(pe):
                             continue
                         cand.append((similarity(fps(ops[op]), fps(pe)), op, pop, prot))
-                cand.sort(reverse=True)
-                used_op, used_prot = set(got), set()
-                for sc, op, pop, prot in cand:
-                    if sc < 0.5 or op in used_op or prot in used_prot:
-                        continue
-                    used_op.add(op)
-                    used_prot.add(prot)
+                taken, groups = pick(cand, set(got))
+                for sc, op, pop, prot in taken:
                     take(op, prot, 'carry-over', 'from %s %s %d (%.2f)' % (prev, side, pop, sc))
                     changed = True
+                for group in groups:
+                    for o, prot, how, note in near_tie(side, group, ops, px, got, free, lay, zone, fmap, prev):
+                        if prot:
+                            take(o, prot, how, note)
+                        else:
+                            got[o] = ('OP_%d' % o, 'open', note)
+                        changed = True
+                    released.update(c[1] for c in group if c[1] not in got)  # left to the other rules
         for op, e in ops.items():
             if op in got:
                 continue

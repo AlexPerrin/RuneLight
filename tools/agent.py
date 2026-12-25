@@ -36,7 +36,7 @@ ADB = os.environ.get("ADB") or _find_adb()
 SERIAL = os.environ.get("ANDROID_SERIAL") or sys.exit("set ANDROID_SERIAL to your emulator")
 PORT = 27183
 GAME_LIB = "liblibs.hal.system.osclient.so"
-# ELF layout of the 242.3 build (readelf -S): .data + .bss are contiguous.
+# ELF layout of the 243.3 build (readelf -S): .data + .bss are contiguous.
 DATA_VADDR, DATA_END = 0xaa8c88, 0x2022f00
 
 

@@ -143,9 +143,16 @@ def extract(rev_dir, so, project, program, dispatcher, desktop_s2c, desktop_c2s,
     def callee_fp(a):  # a stub case (`FUN_x(buf, len)`) differs from its twin only in what it calls
         f = os.path.join(cdec, a + '.c')
         return ' '.join(fingerprint(open(f).read()).split()[:300]) if os.path.exists(f) else ''
+    def reader(a):  # a reader given the buffer object: a string when it scans its bytes for the terminator
+        f = os.path.join(cdec, a[4:] + '.c')
+        t = open(f).read() if os.path.exists(f) else ''
+        return 'str' if re.search(r"\(param_1 \+ 0x10\)", t) and re.search(r"[!=]= '\\0'", t) else 'call ' + a
     for op, body in own.items():  # the tail after a joined_r label is code shared with other cases
         s2c[op] = {'size': s_sizes[op], 'fields': cparse.read_layout(body, sym),
                    'fp': ' | '.join([fingerprint(body)] + [callee_fp(a) for a in callees[op]])}
+        segs, calls = cparse.read_tokens(body, sym, b)
+        if calls:
+            s2c[op]['segments'], s2c[op]['calls'] = segs, [reader(a) for a in calls]
     for op in range(s_n):
         s2c.setdefault(op, {'size': s_sizes[op], 'fields': [], 'fp': '', 'nocase': True})
     ctor_name = 'FUN_%08x' % (ctor + GBASE)
@@ -155,9 +162,18 @@ def extract(rev_dir, so, project, program, dispatcher, desktop_s2c, desktop_c2s,
         if ctor_name + '(' not in t or f == '%08x.c' % (ctor + GBASE):
             continue
         fp = fingerprint(t)
-        for i, (op, fl, g) in enumerate(cparse.senders(t, ctor_name)):
+        for i, (op, fl, g, toks) in enumerate(cparse.senders(t, ctor_name)):
             if op < c_n:
-                c2s[op]['senders'].append({'func': f[:-2], 'idx': i, 'fields': fl, 'fp': fp, 'guard': g})
+                c2s[op]['senders'].append({'func': f[:-2], 'idx': i, 'fields': fl, 'fp': fp, 'guard': g,
+                                           'tokens': var_tokens(toks, c_sizes[op])})
+    for op, e in c2s.items():  # a var-size packet's token sequence, when every sender writes the same one
+        toks = [json.dumps(sd['tokens']) for sd in e['senders'] if sd.get('tokens')]
+        if toks and len(toks) == len(e['senders']) and len(set(toks)) == 1:
+            e['segments'], e['calls'] = json.loads(toks[0])
+        elif e['size'] < 0 and e['senders']:
+            e['why'] = 'the senders write different sequences' if len(set(toks)) > 1 else \
+                'no store after the constructor call' if not any(sd['fields'] for sd in e['senders']) else \
+                'the size header is not one field at the start (%s)' % fmt(e['senders'][0]['fields'][:3])
     site_ops = Counter(op for _, op in sites[ctor])
     for op in range(c_n):
         c2s[op]['sites'] = site_ops.get(op, 0)
@@ -167,6 +183,19 @@ def extract(rev_dir, so, project, program, dispatcher, desktop_s2c, desktop_c2s,
            'nonliteral_sites': sum(1 for _, op in sites[ctor] if op is None), 's2c': s2c, 'c2s': c2s}
     json.dump(out, open(os.path.join(rev_dir, 'extracted.json'), 'w'), indent=1, sort_keys=True)
     return out
+
+
+def var_tokens(toks, size):
+    """A var-size C->S sender's (segments, calls) without its size header (the first 1 or 2 bytes the sender
+    writes: the payload's length), or None for a fixed-size packet or a header not written as one field."""
+    if size >= 0:
+        return None
+    segs, calls = toks
+    h = -size
+    head = [f for f in segs[0] if f[0] < h]
+    if [(k, w) for k, w, _ in head] not in ([(0, h)], [(k, 1) for k in range(h)]):
+        return None
+    return [[(k - h, w, t) for k, w, t in segs[0] if k >= h]] + segs[1:], calls
 
 
 def fmt(fields):
