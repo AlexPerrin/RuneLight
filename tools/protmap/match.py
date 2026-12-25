@@ -19,6 +19,7 @@ import re
 from collections import defaultdict
 
 import extinfo
+import rename
 import rsprot
 
 SIDES = ('s2c', 'c2s')
@@ -325,9 +326,9 @@ def run(rec, work, rs, prev, revision=None):
         pa = os.path.join(rec, '..', prev, 'anchors.json')  # the RSProt names the previous record is in
         span = (re.match(r'\d+', prev).group(0), revision or re.match(r'\d+', os.path.basename(rec)).group(0))
         names = ((json.load(open(pa)).get('revision') if os.path.exists(pa) else None) or span[0], span[1])
-        ren = {r[2]: r[3] for r in read_tsv(os.path.join(rec, '..', 'renames.tsv')) if tuple(r[:2]) == names}
+        ren = rename.table(names[0], names[1], os.path.join(rec, '..', 'renames.tsv'), classes=False)
         for r in pmap.values():  # a previous build of another revision: its prots in this revision's RSProt names
-            r[2] = ren.get(r[2], r[2])
+            r[2] = rename.name(r[2], ren)
         px = json.load(open(os.path.join(work, '..', prev, 'extracted.json')))
     rows = {}
     for side in SIDES:
@@ -352,8 +353,13 @@ def run(rec, work, rs, prev, revision=None):
         for op, e in sorted(ops.items()) if px else ():  # the previous build's row where the code is unchanged
             r, pe = pmap.get((side, op)), px[side].get(str(op))
             prot = r and r[4] not in ('dead', 'open') and successor(r[2], e['size'], free)
+            # opcodes move across revisions: when another opcode's code is as close to the previous entry (a twin,
+            # as the two 1-byte clan full-request senders), the same opcode is no evidence
+            twin = span[0] != span[1] and pe and any(
+                o != op and x2['size'] == e['size'] and client_fields(x2) == client_fields(e) and
+                similarity(fps(x2), fps(pe)) >= 1 - MARGIN for o, x2 in ops.items())
             if op not in got and prot and pe and pe['size'] == e['size'] and \
-                    same_code(e, pe, span[0] == span[1]):
+                    not twin and same_code(e, pe, span[0] == span[1]):
                 take(op, prot, 'carry-over', 'from %s %s %d (same opcode, %s)' % (
                     prev, side, op, 'same revision, same layout' if span[0] == span[1] else 'same code'))
         changed = True

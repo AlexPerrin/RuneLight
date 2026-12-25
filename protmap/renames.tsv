@@ -1,35 +1,73 @@
-# from_revision	to_revision	prot in from	prot in to	(RSProt renames between the versions each revision maps against; match.py reads a previous build of another revision through it)
-242	243	EVENT_MOUSE_CLICK_V1	EVENT_MOUSE_CLICK
-242	243	EVENT_MOUSE_CLICK_V2	EVENT_NATIVE_MOUSE_CLICK_V2
-242	243	OPLOC6_V1	EXAMINE_LOC
-242	243	OPLOC6_V2	EXAMINE_LOC_V2
-242	243	OPLOCT_V1	OPLOCT_V2
-242	243	OPLOCT_V2	OPLOCT_V3
-242	243	OPLOCU_V1	OPLOCU
-242	243	OPNPC6	EXAMINE_NPC
-242	243	OPNPCT	OPNPCT_V2
-242	243	OPOBJ6	EXAMINE_OBJ_V2
-242	243	OPOBJT	OPOBJT_V2
-242	243	OPPLAYERT	OPPLAYERT_V2
-242	243	CAM_TARGET_V3	CAM_TARGET_V2
-242	243	CAM_TARGET_V4	CAM_TARGET_V3
-242	243	LOC_ADD_CHANGE_V2	LOC_ADD_CHANGE_V3
-242	243	LOC_ADD_CHANGE_V3	LOC_ADD_CHANGE_V4
-242	243	MAP_PROJANIM_V2	MAP_PROJANIM_V5
-242	243	NPC_SPOTANIM_SPECIFIC	NPC_SPOTANIM_SPECIFIC_V2
-242	243	OBJ_ADD	OBJ_ADD_V3
-242	243	OBJ_COUNT	OBJ_COUNT_V2
-242	243	OBJ_CUSTOMISE_SPECIFIC_V1	OBJ_CUSTOMISE_SPECIFIC
-242	243	OBJ_DEL	OBJ_DEL_V3
-242	243	PLAYER_INFO	PLAYER_INFO_V2
-242	243	PLAYER_SPOTANIM_SPECIFIC	PLAYER_SPOTANIM_SPECIFIC_V2
-242	243	PROJANIM_SPECIFIC_V4	PROJANIM_SPECIFIC_V5
-242	243	REBUILD_NORMAL_V2	REBUILD_NORMAL_V3
-242	243	REBUILD_WORLDENTITY_V4	REBUILD_WORLDENTITY_V2
-242	243	SOUND_AREA	SOUND_AREA_V2
-242	243	UPDATE_RUNENERGY	UPDATE_RUNENERGY_V2
-242	243	UPDATE_STOCKMARKET_SLOT_V1	UPDATE_STOCKMARKET_SLOT
-242	243	UPDATE_TRADINGPOST_V1	UPDATE_TRADINGPOST
-242	243	UPDATE_ZONE_FULL_FOLLOWS	UPDATE_ZONE_FULL_FOLLOWS_V2
-242	243	UPDATE_ZONE_PARTIAL_ENCLOSED	UPDATE_ZONE_PARTIAL_ENCLOSED_V2
-242	243	UPDATE_ZONE_PARTIAL_FOLLOWS	UPDATE_ZONE_PARTIAL_FOLLOWS_V2
+# from_revision	to_revision	prot in from	prot in to	class in from	class in to	(RSProt renames between the versions each revision maps against, one row per name, "-" where a row renames no prot or no class; tools/protmap/rename.py is the one applier: match.py reads a previous build of another revision through it, `protmap.py rename` renames an RSProt module; a codec class is its own row, only where RSProt's tree has it)
+242	243	EVENT_MOUSE_CLICK_V1	EVENT_MOUSE_CLICK	EventMouseClickV1	EventMouseClick
+242	243	EVENT_MOUSE_CLICK_V2	EVENT_NATIVE_MOUSE_CLICK_V2	EventMouseClickV2	EventNativeMouseClickV2
+242	243	OPLOC6_V1	EXAMINE_LOC	OpLoc6V1	ExamineLoc
+242	243	OPLOC6_V2	EXAMINE_LOC_V2	OpLoc6V2	ExamineLocV2
+242	243	OPLOCT_V1	OPLOCT_V2	OpLocTV1	OpLocTV2
+242	243	OPLOCT_V2	OPLOCT_V3	OpLocTV2	OpLocTV3
+242	243	OPLOCU_V1	OPLOCU	-	-
+242	243	OPNPC6	EXAMINE_NPC	OpNpc6	ExamineNpc
+242	243	OPNPCT	OPNPCT_V2	OpNpcT	OpNpcTV2
+242	243	OPOBJ6	EXAMINE_OBJ_V2	OpObj6	ExamineObjV2
+242	243	OPOBJT	OPOBJT_V2	OpObjT	OpObjTV2
+242	243	OPPLAYERT	OPPLAYERT_V2	OpPlayerT	OpPlayerTV2
+242	243	CAM_TARGET_V3	CAM_TARGET_V2	CamTargetV3	CamTargetV2
+242	243	CAM_TARGET_V4	CAM_TARGET_V3	CamTargetV4	CamTargetV3
+242	243	LOC_ADD_CHANGE_V2	LOC_ADD_CHANGE_V3	LocAddChangeV2	LocAddChangeV3
+242	243	LOC_ADD_CHANGE_V3	LOC_ADD_CHANGE_V4	LocAddChangeV3	LocAddChangeV4
+242	243	MAP_PROJANIM_V2	MAP_PROJANIM_V5	MapProjAnimV2	MapProjAnimV5
+242	243	NPC_SPOTANIM_SPECIFIC	NPC_SPOTANIM_SPECIFIC_V2	NpcSpotAnimSpecific	NpcSpotAnimSpecificV2
+242	243	OBJ_ADD	OBJ_ADD_V3	ObjAdd	ObjAddV3
+242	243	OBJ_COUNT	OBJ_COUNT_V2	ObjCount	ObjCountV2
+242	243	OBJ_CUSTOMISE_SPECIFIC_V1	OBJ_CUSTOMISE_SPECIFIC	ObjCustomiseSpecificV1	ObjCustomiseSpecific
+242	243	OBJ_DEL	OBJ_DEL_V3	ObjDel	ObjDelV3
+242	243	PLAYER_INFO	PLAYER_INFO_V2	PlayerInfoPacket	PlayerInfoV2Packet
+242	243	PLAYER_SPOTANIM_SPECIFIC	PLAYER_SPOTANIM_SPECIFIC_V2	PlayerSpotAnimSpecific	PlayerSpotAnimSpecificV2
+242	243	PROJANIM_SPECIFIC_V4	PROJANIM_SPECIFIC_V5	ProjAnimSpecificV4	ProjAnimSpecificV5
+242	243	REBUILD_NORMAL_V2	REBUILD_NORMAL_V3	RebuildNormalV2	RebuildNormalV3
+242	243	REBUILD_WORLDENTITY_V4	REBUILD_WORLDENTITY_V2	RebuildWorldEntityV4	RebuildWorldEntityV2
+242	243	SOUND_AREA	SOUND_AREA_V2	SoundArea	SoundAreaV2
+242	243	UPDATE_RUNENERGY	UPDATE_RUNENERGY_V2	UpdateRunEnergy	UpdateRunEnergyV2
+242	243	UPDATE_STOCKMARKET_SLOT_V1	UPDATE_STOCKMARKET_SLOT	UpdateStockMarketSlotV1	UpdateStockMarketSlot
+242	243	UPDATE_TRADINGPOST_V1	UPDATE_TRADINGPOST	UpdateTradingPostV1	UpdateTradingPost
+242	243	UPDATE_ZONE_FULL_FOLLOWS	UPDATE_ZONE_FULL_FOLLOWS_V2	UpdateZoneFullFollows	UpdateZoneFullFollowsV2
+242	243	UPDATE_ZONE_PARTIAL_ENCLOSED	UPDATE_ZONE_PARTIAL_ENCLOSED_V2	UpdateZonePartialEnclosed	UpdateZonePartialEnclosedV2
+242	243	UPDATE_ZONE_PARTIAL_FOLLOWS	UPDATE_ZONE_PARTIAL_FOLLOWS_V2	UpdateZonePartialFollows	UpdateZonePartialFollowsV2
+242	243	-	-	UpdateFriendChatChannelFull	FriendChatChannelFullJoinUpdate
+242	243	-	-	UpdateRebootTimerV1	UpdateRebootTimer
+242	243	-	-	SetMapFlagV1	SetMapFlag
+242	243	-	-	PlayerInfoEncoder	PlayerInfoV2Encoder
+242	243	-	-	DesktopUpdateZonePartialEnclosedEncoder	UpdateZonePartialEnclosedV2Encoder
+242	243	-	-	EventMouseClickV1Decoder	EventMouseClickDecoder
+242	243	-	-	EventMouseClickV2Decoder	EventNativeMouseClickV2Decoder
+242	243	-	-	OpLoc6V1Decoder	ExamineLocDecoder
+242	243	-	-	OpLoc6V2Decoder	ExamineLocV2Decoder
+242	243	-	-	OpLocTV1Decoder	OpLocTV2Decoder
+242	243	-	-	OpLocTV2Decoder	OpLocTV3Decoder
+242	243	-	-	OpNpc6Decoder	ExamineNpcDecoder
+242	243	-	-	OpNpcTDecoder	OpNpcTV2Decoder
+242	243	-	-	OpObj6Decoder	ExamineObjV2Decoder
+242	243	-	-	OpObjTDecoder	OpObjTV2Decoder
+242	243	-	-	OpPlayerTDecoder	OpPlayerTV2Decoder
+242	243	-	-	CamTargetV3Encoder	CamTargetV2Encoder
+242	243	-	-	CamTargetV4Encoder	CamTargetV3Encoder
+242	243	-	-	LocAddChangeV2Encoder	LocAddChangeV3Encoder
+242	243	-	-	LocAddChangeV3Encoder	LocAddChangeV4Encoder
+242	243	-	-	MapProjAnimV2Encoder	MapProjAnimV5Encoder
+242	243	-	-	NpcSpotAnimSpecificEncoder	NpcSpotAnimSpecificV2Encoder
+242	243	-	-	ObjAddEncoder	ObjAddV3Encoder
+242	243	-	-	ObjCountEncoder	ObjCountV2Encoder
+242	243	-	-	ObjCustomiseSpecificV1Encoder	ObjCustomiseSpecificEncoder
+242	243	-	-	ObjDelEncoder	ObjDelV3Encoder
+242	243	-	-	PlayerSpotAnimSpecificEncoder	PlayerSpotAnimSpecificV2Encoder
+242	243	-	-	ProjAnimSpecificV4Encoder	ProjAnimSpecificV5Encoder
+242	243	-	-	RebuildNormalV2Encoder	RebuildNormalV3Encoder
+242	243	-	-	RebuildWorldEntityV4Encoder	RebuildWorldEntityV2Encoder
+242	243	-	-	SoundAreaEncoder	SoundAreaV2Encoder
+242	243	-	-	UpdateRunEnergyEncoder	UpdateRunEnergyV2Encoder
+242	243	-	-	UpdateStockMarketSlotV1Encoder	UpdateStockMarketSlotEncoder
+242	243	-	-	UpdateTradingPostV1Encoder	UpdateTradingPostEncoder
+242	243	-	-	UpdateZoneFullFollowsEncoder	UpdateZoneFullFollowsV2Encoder
+242	243	-	-	UpdateZonePartialFollowsEncoder	UpdateZonePartialFollowsV2Encoder
+242	243	-	-	UpdateRebootTimerV1Encoder	UpdateRebootTimerEncoder
+242	243	-	-	SetMapFlagV1Encoder	SetMapFlagEncoder

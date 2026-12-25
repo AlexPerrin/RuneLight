@@ -1,0 +1,60 @@
+# tools/protmap
+
+The official Android client's game protocol, per build, from its own code: opcode tables, each opcode's prot, the
+client's field order and transforms, the extended-info blocks, an RSProt Android module generated from them and
+checks of any module against them. The process and the per-build numbers are in [protmap/PROCESS.md](../../protmap/PROCESS.md).
+
+Read this first, then only the module a change touches.
+
+## A row looks wrong: start here
+
+    python3 tools/protmap/protmap.py explain <build> <s2c|c2s> <opcode>
+
+prints the row, the code read (the dispatcher case or each sender: function, Ghidra address, decompiled file), the
+dominating code and the code after the call that the parse used, each field with its transform and source lines, and
+the round-trip against the codec. Then fix the module below that produced the wrong step and regenerate.
+
+## Commands (protmap.py)
+
+    all <build>                    extract, match, extinfo, check, generate, in that order
+    module <build>                 the generated module in protmap/<build>/module, compared and compiled
+    check-module <build> <dir>     any RSProt Android module against the build's tables
+    compile <build> [<dir>]        the generated module compiled against RSProt (a worktree of android/<revision>)
+    rename <from> <to> <file>...   RSProt sources renamed by protmap/renames.tsv in one pass
+    explain <build> <side> <op>    one row's parse
+
+`<build>` is an official build (243.3) or a revision record (242r, 243). Bulky work (decompiled C, objdump, the
+extracted JSON) lives under `re/protmap/<build>/`.
+
+## Modules
+
+| module | job | in -> out | functions a change usually touches |
+|---|---|---|---|
+| extract.py | size tables, packet constructor, decompiled dispatcher, senders and callees | .so, Ghidra project -> re/protmap/<b>/extracted.json, protmap/<b>/extracted.tsv, tables.json | `extract` (the dispatcher cases and senders, `reader` classifies a call given the buffer), `var_tokens` (a C->S size header), `decompile` |
+| cparse.py | read and write sequences from decompiled C | C text -> fields (offset, width, transform) and token segments | `Seq.step` (one statement), `fields` / `byte_role` / `name` (reads), `write_fields` (writes), `read_tokens` / `write_tokens` (cut at reader calls, strings, loops), `mark_loops`, `dominating`, `path_after` (the code after a call), `senders` |
+| match.py | opcode -> prot | extracted.json, the previous build's mapping, hand.tsv -> mapping.tsv, mapping.md, enums.kt.txt | `run` (size, widths, carry-over, code similarity), `same_code` and the twin check, `pick` / `assign_max` (`MARGIN`, near-ties as an assignment), `near_tie` / `settle` (facts: the rematch function map, a case's own code, the zone payload), `zone_of`, `generate` |
+| validate.py | the check: static, round-trip, bench | mapping, extracted, the reference module -> check.md | `row_check` (one row against the codec the server uses), `round_trip`, `sequence` (token segments), `context`, `run` |
+| extinfo.py | the player and NPC extended-info blocks; the zone function's payloads | anchors.json extinfo addresses -> extinfo.tsv | `run`, `blocks`, `read_block`, `zone_layouts` |
+| module.py | the generated RSProt module and its comparison | mapping, roles.tsv, RSProt desktop codecs -> protmap/<b>/module/ | `generate` (`withhold`: without roles.tsv), `assign` (no order fallback), `gen_encoder` / `gen_decoder`, `seed_roles` / `read_roles`, `zone_file`, `compare` (fields decided from the client vs taken from roles.tsv), `record_compile` |
+| checkmod.py | check-module | a module dir -> report, exit 1 on a failure | `check` (prots, the round-trip of every mapped prot against the module's codec or the desktop codec it falls back to or delegates to), `check_extinfo` / `writers` |
+| compile.py | the generated sources compiled in an RSProt worktree | module dir -> compile result | `run` |
+| rsprot.py | RSProt sources: desktop prots, sizes, codec layouts and tokens; the Android module's | an RSProt tree -> dicts | `Rev` (`server_codecs`, `android_codecs`, `android_tokens`, `desktop_classes`), `units` (declarations, Triple and bound rows), `layout`, `tokens`, `codecs` |
+| rename.py | renames.tsv applied in one pass, the one applier | renames.tsv -> {old: new} | `table` (refuses two names to one), `name`, `text`, `files` |
+| explain.py | one row's parse | a row -> text | `run`, `show_fields` |
+| rematch.py | one build's reversing carried to the next | re/<prev>, re/<build> -> re/<build>/match/functions.tsv, anchors.json, native.tsv, rematch.txt | `match_functions`, `native_items`, `port_native` |
+| port_offsets.py | ELF addresses and struct offsets of one .so mapped to another | two .so -> address pairs | `port`, `field_map`, `struct_map` |
+| index.py | the archive's index | archive dirs -> ~/osrs-plugins-reverse/index.tsv | `rows`, `write` |
+| re-build.sh | archived builds to Ghidra projects, in parallel as memory allows, then rematch in build order | archive -> re/<build>/ | `--all` |
+
+## Data files per build (protmap/<build>/)
+
+- anchors.json: .so, Ghidra project, dispatcher, RSProt tree, revision, previous build, reference module, extinfo readers
+- tables.json, extracted.tsv: the size tables and the client's fields per opcode
+- mapping.tsv, mapping.md, enums.kt.txt: the prot per opcode, how identified, the docs table, the enum rows
+- hand.tsv: a person's rows, each with its reason (a twin, a zone index)
+- roles.tsv: the message property of each same-width field, from the verified module at the same wire position
+- extinfo.tsv: the extended-info blocks (flag, block, fields, transforms)
+- native.tsv, native.inc, rematch.txt: native offsets and struct fields carried by rematch
+- check.md: static failures, round-trip (pass, fail, not run by reason, each not-run row), bench
+- module/: the generated Kotlin, HAND.md (not generated, with reasons; the zone index table), compare.md, counts.json, compile.txt
+- protmap/renames.tsv (all builds): RSProt prot and class renames between the versions two revisions map against

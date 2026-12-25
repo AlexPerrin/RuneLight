@@ -83,7 +83,7 @@ LAB_end:
 """
 
     def test_guards_and_register_opcodes(self):
-        self.assertEqual(sorted((op, g) for op, _, g in cparse.senders(self.C, 'F')),
+        self.assertEqual(sorted((op, g) for op, _, g, _ in cparse.senders(self.C, "F")),
                          [(6, 4), (0x13, 1), (0x14, 2), (0x3e, 3), (0x41, 6)])
 
     # 243.3 0x677f08 (OPNPC*_V2) and 0x674d4c (OPLOC*_V3): branches that write the head, then join at a label
@@ -128,7 +128,7 @@ LAB_tail:
 """
 
     def test_join_sibling_and_flag(self):
-        got = {op: f for op, f, _ in cparse.senders(self.JOIN, 'F')}
+        got = {op: f for op, f, _, _ in cparse.senders(self.JOIN, "F")}
         self.assertEqual(got[4], [(0, 1, 'p1'), (3, 1, 'p1Alt3')])  # the subop written after the join
         self.assertEqual(got[0x33], [(0, 1, 'p1'), (3, 1, 'p1Alt2')])  # op 2's `sub = k | 0x80` does not reach it
         self.assertEqual(got[0x40], [(0, 1, 'p1Alt1'), (1, 1, 'p1Alt3')])  # 0x7f / 0x80 by the flag: 0x80 - flag
@@ -210,7 +210,7 @@ class Tokens(unittest.TestCase):
     def test_codec_tokens(self):
         self.assertEqual(rsprot.tokens('buffer.p1Alt3(message.a)\nbuffer.pjstr(message.s)\nbuffer.pSmart1or2(x)'),
                          ['p1Alt3', 'str', 'smart'])
-        self.assertIsNone(rsprot.tokens('if (x) {\n    buffer.pjstr(message.s)\n}'))
+        self.assertTrue(rsprot.tokens('if (x) {\n    buffer.pjstr(message.s)\n}').startswith('the codec branches'))
 
     def test_sequence(self):
         rnd = __import__('random').Random(1)
@@ -372,6 +372,96 @@ class BuildToBuild(unittest.TestCase):
         rows = self.run_match('243.1', '242.9')
         self.assertEqual(rows[('s2c', 2)][0], 'CAM_TARGET_V3')
         self.assertEqual(rows[('c2s', 0)][0], 'EXAMINE_LOC')
+
+
+class RenameOnePass(unittest.TestCase):
+    """protmap/renames.tsv applied in one pass from the original names (tools/protmap/rename.py, the one applier):
+    the 242 -> 243 chains never move a name twice, and a span mapping two names to one is refused."""
+
+    CHAINS = ('242\t243\tOPLOCT_V1\tOPLOCT_V2\tOpLocTV1\tOpLocTV2\n242\t243\tOPLOCT_V2\tOPLOCT_V3\tOpLocTV2\tOpLocTV3\n'
+              '242\t243\t-\t-\tOpLocTV1Decoder\tOpLocTV2Decoder\n'
+              '242\t243\tCAM_TARGET_V3\tCAM_TARGET_V2\t-\t-\n242\t243\tCAM_TARGET_V4\tCAM_TARGET_V3\t-\t-\n'
+              '242\t243\tLOC_ADD_CHANGE_V2\tLOC_ADD_CHANGE_V3\t-\t-\n242\t243\tLOC_ADD_CHANGE_V3\tLOC_ADD_CHANGE_V4\t-\t-\n')
+
+    def tsv(self, body):
+        import tempfile
+        p = os.path.join(tempfile.mkdtemp(), 'renames.tsv')
+        open(p, 'w').write(body)
+        return p
+
+    def test_chains_one_pass(self):
+        import rename
+        tab = rename.table('242', '243', self.tsv(self.CHAINS))
+        names = ['OPLOCT_V1', 'OPLOCT_V2', 'CAM_TARGET_V3', 'CAM_TARGET_V4', 'LOC_ADD_CHANGE_V2', 'LOC_ADD_CHANGE_V3']
+        want = ['OPLOCT_V2', 'OPLOCT_V3', 'CAM_TARGET_V2', 'CAM_TARGET_V3', 'LOC_ADD_CHANGE_V3', 'LOC_ADD_CHANGE_V4']
+        self.assertEqual([rename.name(n, tab) for n in names], want)
+        self.assertEqual(rename.text(' '.join(names) + ' OpLocTV1Decoder OpLocTV2', tab),
+                         ' '.join(want) + ' OpLocTV2Decoder OpLocTV3')
+
+    def test_two_names_to_one_refused(self):
+        import rename
+        bad = self.tsv(self.CHAINS + '242\t243\tCAM_TARGET_V1\tCAM_TARGET_V3\t-\t-\n')
+        with self.assertRaises(ValueError):
+            rename.table('242', '243', bad)
+        with self.assertRaises(ValueError):
+            rename.table('242', '243', self.tsv('242\t243\tA\tB\t-\t-\n242\t243\tA\tC\t-\t-\n'))
+
+    def test_shipped_renames_valid(self):
+        import rename
+        self.assertGreater(len(rename.table('242', '243')), 30)
+
+
+class Coverage(unittest.TestCase):
+    """The round-trip's reach: a C->S sender's size header and inline string, a packed value stored byte-swapped,
+    h - b as no transform, (b >> 2) ^ 0x20 as Alt1, and an RSProt bound(...) row as the module's codec."""
+
+    SENDER = """void f(long *param_2) {
+  F(auStack_88,0x41,x);
+  lVar4 = local_70;
+  *(char *)(local_70 + local_68) = cVar7;
+  local_68 = local_68 + 1;
+  *(char *)(local_70 + local_68) = (char)param_2[3];
+  local_68 = local_68 + 1;
+  lVar8 = local_68;
+  if (uVar2 != 0) {
+    do {
+      uVar6 = FUN_00b58a2c();
+      local_68 = lVar8 + 1;
+      *(undefined1 *)(lVar4 + lVar8) = uVar6;
+      lVar8 = local_68;
+    } while (local_48 < uVar2);
+  }
+  *(undefined1 *)(lVar4 + local_68) = 0;
+  local_68 = local_68 + 1;
+  return;
+}"""
+
+    def test_header_and_string(self):
+        import extract
+        op, fl, g, toks = cparse.senders(self.SENDER, 'F')[0]
+        self.assertEqual(toks[1], ['str'])
+        segs, calls = extract.var_tokens(toks, -1)
+        self.assertEqual((segs, calls), ([[(0, 1, 'p1')], []], ['str']))
+
+    def test_packed_swap(self):
+        s = cparse.Seq({'B': 'B', 'P': 'P'}, write=True)
+        for st in ('uVar5 = (ushort)(uVar45 >> 7) | (ushort)((int)uVar45 << 9)', 'uVar5 = (ushort)((int)uVar45 << 1)',
+                   '*(ushort *)(B + P) = uVar5'):
+            s.step(st)
+        self.assertEqual(cparse.write_fields(s), [(0, 2, 'p2')])
+
+    def test_subtract_and_shifted_xor(self):
+        self.assertEqual(cparse.byte_role('local_c4 - R0w1', 'R0w1'), (0, ''))
+        self.assertEqual(cparse.byte_role('-R0w1', 'R0w1'), (0, 'a2'))
+        self.assertEqual(cparse.byte_role('((R0w1) >> 2) ^ 0x20', 'R0w1'), (0, 'a1'))
+
+    def test_bound_row_is_a_codec(self):
+        import tempfile
+        d = tempfile.mkdtemp()
+        open(os.path.join(d, 'M.kt'), 'w').write(
+            'internal val L = listOf(\n        bound(P.SET_HEADING) { b -> SetHeading(b.g1()) },\n'
+            '        bound(P.EXAMINE_LOC) { b -> ExamineLoc(b.g2Alt1()) },\n)\n')
+        self.assertEqual(rsprot.codecs(d, 'P'), {'SET_HEADING': (['p1'], False), 'EXAMINE_LOC': (['p2Alt1'], False)})
 
 
 if __name__ == '__main__':

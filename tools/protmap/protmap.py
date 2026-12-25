@@ -12,6 +12,8 @@
   protmap.py explain <build> <side> <opcode>    one opcode's parse: code read, fields and their statements, round-trip
                                                  (explain.py; the first step when a row looks wrong)
   protmap.py compile <build> [<module dir>]      the generated module compiled against RSProt (compile.py; module runs it)
+  protmap.py rename <from> <to> <file>...        RSProt sources renamed in place by protmap/renames.tsv, in one pass
+                                                 (rename.py, the one applier; match.py reads a previous revision through it)
 
 <rev> is a build (243.3) or a record (242r, 243). Inputs: protmap/<rev>/anchors.json ({so, project, program, dispatcher, rsprot,
 prev, revision}; tools/protmap/re-build.sh <build> <previous build> writes it from the previous build's by function matching)
@@ -32,6 +34,7 @@ import compile as compile_  # noqa: E402
 import explain  # noqa: E402
 import extinfo  # noqa: E402
 import module  # noqa: E402
+import rename  # noqa: E402
 import extract  # noqa: E402
 import match  # noqa: E402
 import rsprot  # noqa: E402
@@ -94,6 +97,9 @@ if __name__ == '__main__':
                                   os.path.join(REPO, 'protmap', sys.argv[2], 'module'))
         print('\n'.join(report))
         sys.exit(0 if ok else 1)
+    if len(sys.argv) > 4 and sys.argv[1] == 'rename':
+        print('\n'.join('renamed ' + p for p in rename.files(sys.argv[2], sys.argv[3], sys.argv[4:])))
+        sys.exit(0)
     if len(sys.argv) == 4 and sys.argv[1] == 'check-module':
         sys.exit(checkmod.main(sys.argv[2], sys.argv[3], REPO))
     if len(sys.argv) != 3:

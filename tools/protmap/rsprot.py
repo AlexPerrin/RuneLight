@@ -44,8 +44,9 @@ def prots(path):
 
 
 def units(text, ref):
-    """Split Kotlin text at top-level declarations and Triple(...) rows; yield (prot names, text)."""
-    parts = re.split(r'(?m)^(?=(?:public |internal |private )?(?:class|object|fun|val) )|(?=\bTriple\()', text)
+    """Split Kotlin text at top-level declarations, Triple(...) rows and bound(...) rows (a list's codec per prot:
+    `bound(P.SET_HEADING) { b -> SetHeading(b.g1()) }`); yield (prot names, text)."""
+    parts = re.split(r'(?m)^(?=(?:public |internal |private )?(?:class|object|fun|val) )|(?=\bTriple\()|(?=\bbound\()', text)
     for p in parts:
         names = set(re.findall(r'\b%s\.([A-Z][A-Z0-9_]*)\b' % ref, p))
         if len(names) == 1:
@@ -67,19 +68,23 @@ BLOCK = re.compile(r'^\s*(?:\}\s*else\b|if\s*\(|for\s*\(|while\s*\(|when\b|repea
 
 def tokens(unit):
     """A codec's wire tokens in order: a fixed-width transform (p2Alt1), str, smart (pSmart*), or another variable
-    call by name; None when a call sits in a branch or a loop (the codec's shape is not one sequence)."""
-    out, depth, opened = [], 0, []
+    call by name; a reason ('the codec branches (..)' / 'the codec loops (..)') when a call sits in a branch or a loop
+    (the codec's shape is not one sequence)."""
+    out, depth, opened, kinds = [], 0, [], []
     for line in unit.split('\n'):
         if BLOCK.match(line) and '{' in line:
             opened.append(depth)
+            kinds.append('loops' if re.search(r'\b(?:for|while|repeat|forEach)\b', line) else 'branches')
         for m in TOKEN.finditer(line):
             if opened:
-                return None
+                return 'the codec %s (%s %s)' % (kinds[-1], 'a write in' if 'outgoing' in unit or 'buffer.p' in unit
+                                                 else 'a read in', line.strip()[:50])
             t = m.group(1)
             out.append(norm(t) or ('str' if 'jstr' in t else 'smart' if 'Smart' in t else t))
         depth += line.count('{') - line.count('}')
         while opened and depth <= opened[-1]:
             opened.pop()
+            kinds.pop()
     return out
 
 
@@ -141,10 +146,11 @@ class Rev:
                         self.zone_writers.add(prot)
                 for prot in re.findall(r'AndroidDelegating(?:En|De)coder\(\s*(?:%s|P)\.([A-Z][A-Z0-9_]*)' % ref, text):
                     out.setdefault((side, prot), desk.get(prot))
-                for prot, u in units(text, ref):
-                    t = tokens(u)
-                    if t or (side, prot) not in out:
-                        out.setdefault((side, prot), t) if not t else out.__setitem__((side, prot), t)
+                for r in (ref, 'P') if side == 'c2s' else (ref,):  # P: the module's alias of AndroidGameClientProt
+                    for prot, u in units(text, r):
+                        t = tokens(u)
+                        if t or (side, prot) not in out:
+                            out.setdefault((side, prot), t) if not t else out.__setitem__((side, prot), t)
         return out
 
     def android_codecs(self):
@@ -158,3 +164,40 @@ class Rev:
                     elif lay or (side, prot) not in out:
                         out[(side, prot)] = lay
         return out
+
+    def desktop_classes(self):
+        """{('s2c'|'c2s', prot): the desktop codec's class name}."""
+        out = {}
+        for side, droot, dref in (('s2c', 'outgoing', 'GameServerProt'), ('c2s', 'incoming', 'GameClientProt')):
+            for f in sorted(glob.glob(os.path.join(self.desktop, 'net/rsprot/protocol/game', droot, '**', '*.kt'),
+                                      recursive=True)):
+                for prot, u in units(open(f).read(), dref):
+                    m = re.search(r'\b(?:class|object) (\w+(?:En|De)coder)\b', u)
+                    if m:
+                        out.setdefault((side, prot), m.group(1))
+        return out
+
+    def server_codecs(self):
+        """The codecs the server uses with this Android module: ({key: layout}, {key: tokens}, {key: desktop class})
+        keyed ('s2c'|'c2s', prot). The module's own codec where it has one, else RSProt's desktop codec, which the
+        server falls back to; the third dict says which are desktop codecs: 'falls back to desktop <Codec>' (the
+        module has none) or 'delegates to desktop <Codec>' (the module's AndroidDelegating codec)."""
+        codec, toks, fallback = self.android_codecs(), self.android_tokens(), {}
+        cls = self.desktop_classes()
+        desk_toks = {}
+        for side, droot, dref in (('s2c', 'outgoing', 'GameServerProt'), ('c2s', 'incoming', 'GameClientProt')):
+            for f in sorted(glob.glob(os.path.join(self.desktop, 'net/rsprot/protocol/game', droot, '**', '*.kt'),
+                                      recursive=True)):
+                for prot, u in units(open(f).read(), dref):
+                    desk_toks.setdefault((side, prot), tokens(u))
+        for f in glob.glob(os.path.join(self.android, '**', '*.kt'), recursive=True):
+            for kind, prot, c in re.findall(r'AndroidDelegating(En|De)coder\(\s*\w+\.([A-Z][A-Z0-9_]*),\s*(\w+)\(',
+                                            open(f).read()):
+                fallback[('s2c' if kind == 'En' else 'c2s', prot)] = 'delegates to desktop ' + c
+        for side, desk in (('s2c', self.enc), ('c2s', self.dec)):
+            for prot, (lay, _) in desk.items():
+                if (side, prot) not in codec and (side, prot) not in toks and (side, prot) in cls:
+                    codec[(side, prot)] = lay
+                    toks[(side, prot)] = desk_toks.get((side, prot))
+                    fallback[(side, prot)] = 'falls back to desktop ' + cls[(side, prot)]
+        return codec, toks, fallback

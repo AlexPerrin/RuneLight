@@ -17,6 +17,7 @@ the same or each difference with its kind. Extended-info bodies and var-size pay
 is their reference, check-module their check).
 """
 import glob
+import tempfile
 import json
 import os
 import re
@@ -250,10 +251,12 @@ def zone_by_widths(index, lay, rs, rec=None):
     return how
 
 
-def generate(rec, work, rs, hand=None):
+def generate(rec, work, rs, hand=None, out=None, withhold=False):
+    """The module into out (default protmap/<build>/module); withhold: without roles.tsv, as a build with no
+    verified module would be (how many ties stay open), no comparison."""
     rows = match.read_tsv(os.path.join(rec, 'mapping.tsv'))
     x = json.load(open(os.path.join(work, 'extracted.json')))
-    out = os.path.join(rec, 'module')
+    out = out or os.path.join(rec, 'module')
     os.makedirs(out, exist_ok=True)
     for side, enum, kind in (('s2c', 'AndroidGameServerProt', 'ServerProt'), ('c2s', 'AndroidGameClientProt', 'ClientProt')):
         body = []
@@ -269,7 +272,7 @@ def generate(rec, work, rs, hand=None):
     enc = desktop_units(os.path.join(rs.desktop, 'net/rsprot/protocol/game/outgoing'), 'GameServerProt')
     dec = desktop_units(os.path.join(rs.desktop, 'net/rsprot/protocol/game/incoming'), 'GameClientProt')
     gen, hand_rows, texts = {'s2c': [], 'c2s': []}, [], {'s2c': [], 'c2s': []}
-    roles, sources = read_roles(rec), role_sources(rec)
+    roles, sources = ({}, {}) if withhold else (read_roles(rec), role_sources(rec))
     settled = []
     zindex, zlay = zone(work, x, rows)
     zhow = zone_by_widths(zindex, zlay, rs, rec)
@@ -328,8 +331,12 @@ def generate(rec, work, rs, hand=None):
     tied = [h for h in hand_rows if h[3].startswith('tie')]
     counts = {'encoders': len(gen['s2c']), 'decoders': len(gen['c2s']), 'zone': zgen, 'hand': len(hand_rows),
               'ties (hand rows)': len(tied), 'same-width codecs settled by roles.tsv': len(settled)}
-    if hand:
+    if hand and not withhold:
         counts['compare'] = compare(rec, out, rs, hand, zindex, settled, tied)
+    if withhold:
+        return counts
+    counts['ties with roles.tsv withheld'] = generate(rec, work, rs, out=tempfile.mkdtemp(), withhold=True)[
+        'ties (hand rows)']
     json.dump(counts, open(os.path.join(out, 'counts.json'), 'w'), indent=1, sort_keys=True)
     return counts
 
@@ -395,7 +402,7 @@ def desk_props(cls, side):
     """A desktop codec's properties in its own wire order."""
     if side == 's2c':
         return [key(e) for e in re.findall(r'buffer\.p\w+\((.*)\)\s*$', cls, re.M)]
-    return re.findall(r'val (\w+)(?:: \w+)? = buffer\.g\w+\(', cls)
+    return re.findall(r'val (\w+)(?:: \w+)? = (?:buffer|b)\.g\w+\(', cls)
 
 
 def spec_props(spec, hand_text, cls):
@@ -419,6 +426,28 @@ def spec_props(spec, hand_text, cls):
     return []
 
 
+def bound_props(unit, cls):
+    """A bound(...) row's reads (`val sel = b.g4Alt3()`) as the desktop decoder's properties: the row builds the
+    message from its vals (`OpPlayerTV2(index, ctrl, CombinedId(sel), ...)`), the desktop decoder from its own, argument
+    by argument."""
+    vals = re.findall(r'val (\w+)(?:: \w+)? = b\.g\w+\(', unit)
+    ret = re.search(r'return (\w+)\(((?:[^()]|\([^()]*\))*)\)', cls)
+    calls = re.findall(r'(\w+)\(((?:[^()]|\([^()]*\))*)\)\s*\n\s*\}', unit)
+    if not vals or not ret or not calls or calls[-1][0] != ret.group(1):
+        return []
+    dargs = [re.match(r'(\w+)', a).group(1) if re.match(r'\w+', a) else None for a in args(ret.group(2))]
+    hargs = args(calls[-1][1])
+    if len(hargs) != len(dargs):
+        return []
+    name = {}
+    for h, d in zip(hargs, dargs):
+        for v in vals:
+            if re.search(r'\b%s\b' % v, h):
+                name[v] = d
+    out = [name.get(v) for v in vals]
+    return out if None not in out else []
+
+
 def props(root, side, prot, older=False, desk=None):
     """The message properties a codec writes (encoder: `message.x`) or reads into (decoder: `val x =`), in order:
     a delegating codec's are the desktop codec's, a spec row's ("id:p3 x:p2a1 ...") the desktop decoder's
@@ -440,6 +469,8 @@ def props(root, side, prot, older=False, desk=None):
                         v = desk_props(desk[p][1], side)
                     elif spec and desk and p in desk:
                         v = spec_props(spec.group(1).strip(), alltext, desk[p][1])
+                    elif u.lstrip().startswith('bound(') and desk and p in desk:
+                        v = bound_props(u, desk[p][1])
                     else:
                         v = desk_props(u, side)
                     if v and None not in v:
@@ -476,7 +507,9 @@ def compare(rec, out, rs, hand, zindex, settled=(), tied=()):
     rs.android = out
     gp = rs.android_prots()
     gc = rs.android_codecs()
-    lines, c = [], Counter()
+    lines, c, fields, refrows = [], Counter(), Counter(), []
+    mapping = {(r[0], r[2]): r for r in match.read_tsv(os.path.join(rec, 'mapping.tsv'))}
+    src = role_sources(rec)
     for side, h, g in zip(('s2c', 'c2s'), hp, gp):
         desk = rs.s2c if side == 's2c' else rs.c2s
         hmap = {o: match.successor(n, sz, desk) or n for n, o, sz in h}
@@ -491,19 +524,41 @@ def compare(rec, out, rs, hand, zindex, settled=(), tied=()):
                     hk = hc.get((side, hn))
             if not gk:
                 continue
+            # each field: decided from the client's own code (its width is unique in the client's layout, so order,
+            # width and transform are the .so's), or taken from the reference (one of several fields of its width:
+            # its property is the roles.tsv row's)
+            r = mapping.get((side, n))
+            ws = [int(f.split(':')[1][1]) for f in r[5].split()] if r and r[5] else [int(t[1]) for t in gk]
+            ref = [ws.count(w) > 1 for w in ws] if len(ws) == len(gk) else [False] * len(gk)
+            if any(ref):
+                fields['taken from the reference (roles.tsv)'] += sum(ref)
+                refrows.append('- %s %d %s: %s from roles.tsv (%s)' % (
+                    side, o, n, ' '.join(p for p, x in zip(props(out, side, n) or ['?'] * len(ref), ref) if x),
+                    src.get((side, n)) or 'no roles.tsv row'))
             if hk is None:
                 c['generated only'] += 1
+                fields['decided from the client, no hand-written codec'] += ref.count(False)
                 lines.append('- %s %d %s: generated (%s); the hand-written module has no codec' % (side, o, n, ' '.join(gk)))
-            elif hk == gk and props(out, side, n) and props(hand, side, n, True) and \
-                    props(out, side, n) != props(hand, side, n, True):
-                c['fields assigned differently'] += 1
-                lines.append('- %s %d %s: same transforms, fields in another order: generated %s, hand-written %s' % (
-                    side, o, n, ' '.join(props(out, side, n)), ' '.join(props(hand, side, n, True))))
-            elif hk == gk:
-                c['same'] += 1
+                continue
+            gp_, hp_ = props(out, side, n), props(hand, side, n, True)
+            diff = []
+            for i, x in enumerate(ref):
+                if x:
+                    continue
+                same = i < len(hk) and gk[i] == hk[i] and (not gp_ or not hp_ or len(gp_) != len(hp_) or gp_[i] == hp_[i])
+                fields['decided from the client, %s' % ('equal' if same else 'different')] += 1
+                if not same:
+                    diff.append('field %d: generated %s %s, hand-written %s %s' % (
+                        i, gp_[i] if i < len(gp_) else '?', gk[i], hp_[i] if i < len(hp_) else '?',
+                        hk[i] if i < len(hk) else '-'))
+            if len(gk) != len(hk) or diff:
+                c['differs'] += 1
+                lines.append('- %s %d %s: generated %s, hand-written %s (%s)' % (
+                    side, o, n, ' '.join(gk), ' '.join(hk), '; '.join(diff) or 'another field count'))
+            elif all(ref):
+                c['all fields from the reference'] += 1
             else:
-                c['transforms differ'] += 1
-                lines.append('- %s %d %s: generated %s, hand-written %s' % (side, o, n, ' '.join(gk), ' '.join(hk)))
+                c['same over the fields decided from the client'] += 1
     ev = []
     for side, op, prot, got, src, guess in settled:
         hp_ = props(hand, side, prot, True)
@@ -512,11 +567,17 @@ def compare(rec, out, rs, hand, zindex, settled=(), tied=()):
                       '%s' % (side, op, prot, guess, got, src, 'agrees with the evidence' if ' '.join(hp_) == got else
                               'has %s' % (' '.join(hp_) or 'no codec')))
     with open(os.path.join(out, 'compare.md'), 'w') as f:
-        f.write('# The generated module against %s\n\n%s\n\n%s\n' % (
-            hand.replace(os.path.expanduser('~'), '~'), ', '.join('%s %d' % kv for kv in sorted(c.items())),
-            '\n'.join(lines)))
+        f.write('# The generated module against %s\n\nEach compared codec\'s fields are split: decided from the '
+                'client\'s own code (a field whose width is unique in the client\'s layout: order, width and transform '
+                'read from the .so) or taken from the reference (one of several fields of a width: its property is '
+                'roles.tsv\'s, from the verified module, so equal by construction). Equality is reported over the '
+                'first only.\n\nCodecs: %s\n\nFields: %s\n\n%s\n' % (
+                    hand.replace(os.path.expanduser('~'), '~'), ', '.join('%s %d' % kv for kv in sorted(c.items())),
+                    ', '.join('%s %d' % kv for kv in sorted(fields.items())), '\n'.join(lines)))
+        f.write('\n## Fields taken from the reference (%d codecs): the roles.tsv row each came from\n\n%s\n' % (
+            len(refrows), '\n'.join(refrows)))
         f.write('\n## Fields of one width: where the desktop order and the evidence disagree (%d)\n\n%s\n' % (
             len(ev), '\n'.join(ev)))
         f.write('\n## Ties left to a person (%d): no verified module codec at the same wire position, the client\'s '
                 'destinations not read\n\n%s\n' % (len(tied), '\n'.join('- %s %d %s: %s' % t for t in tied)))
-    return dict(c)
+    return {'codecs': dict(c), 'fields': dict(fields)}

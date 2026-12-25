@@ -1,5 +1,8 @@
 # Android protocol mapping and native offsets: one row per official build
 
+The tool's map (each module's job, inputs and outputs, the functions a change touches, the data files per build, how
+to run one row) is [tools/protmap/README.md](../tools/protmap/README.md): read it first.
+
 The archive (`~/osrs-plugins-reverse/<build>/`: base and split APKs of every official build, kept forever; `242` holds
 242.3, the root 241.4) is the input and the build is the unit. `~/osrs-plugins-reverse/index.tsv` (tools/protmap/index.py,
 rewritten by re-build.sh) names, per build, its revision, its .so's sha256, its predecessor, its archive directory, the
@@ -20,8 +23,10 @@ build is derived from its predecessor in the archive, two commands:
    of the player and NPC readers: flag, order, size, fields, shapes), `check.md` (static checks, round-trip with its
    not-run rows by reason, bench), `enums.kt.txt` and `mapping.md` (generated; `generate <build>` alone when check exits nonzero). Within a
    revision a row carries at its opcode when its size and the client's layout agree (one server, one protocol);
-   across revisions the previous build is read in this revision's RSProt names (`protmap/renames.tsv`) and rows carry
-   by code (same opcode and same code, then similarity and menu op).
+   across revisions the previous build is read in this revision's RSProt names (`protmap/renames.tsv`, applied in one
+   pass by tools/protmap/rename.py, which `protmap.py rename` also runs on RSProt sources; a span mapping two names to
+   one is refused) and rows carry by code (same opcode and same code unless another opcode's code is as close, a
+   twin; then similarity and menu op).
 
 3. `tools/protmap/protmap.py module <build>`: `protmap/<build>/module/`, the RSProt Android module generated from the
    tables (prot enums; encoders and decoders from the straight-line desktop codecs in the client's field order and
@@ -30,12 +35,18 @@ build is derived from its predecessor in the archive, two commands:
    their identity is `roles.tsv` (the verified module's codec at the same wire position: its own writes, spec rows
    and delegating codecs; carried from the previous build only where the prot's wire shape is unchanged), else the
    codec is a hand row naming the tied fields. `HAND.md` names each prot left to a person and why; `compare.md`
-   compares with the hand-written module, lists where the desktop order and the evidence disagree, and the ties
-   left. It then compiles the module against RSProt (`protmap.py compile <build> [<module dir>]`: a worktree of the
+   compares with the hand-written module, splitting each codec's fields into those decided from the client's own
+   code (a width unique in its layout: order, width and transform from the .so) and those taken from roles.tsv (equal
+   by construction, each naming its roles.tsv row), and reports equality over the first only; it lists where the
+   desktop order and the evidence disagree, and the ties left. counts.json also counts the ties a build without a
+   verified module would leave (the module generated once more with roles.tsv withheld). It then compiles the module against RSProt (`protmap.py compile <build> [<module dir>]`: a worktree of the
    revision's RSProt repo at android/<revision>, `gradlew --offline compileKotlin`; an error fails), recorded in
    counts.json and module/compile.txt.
-4. `tools/protmap/protmap.py check-module <build> <module dir>`: a module against the build: prots, round-trip, and
-   its extended-info writers against `extinfo.tsv` (a block the client reads that the writer drops or misorders fails).
+4. `tools/protmap/protmap.py check-module <build> <module dir>`: a module against the build: prots; the round-trip of
+   every mapped prot against the codec the server uses (the module's own, else RSProt's desktop codec it delegates or
+   falls back to: 'falls back to desktop <Codec>: <desktop fields>, client <fields>', a failure when they differ; the
+   same row check as `check`), each pass listed with its codec, what is not run counted by reason; and its
+   extended-info writers against `extinfo.tsv` (a block the client reads that the writer drops or misorders fails).
 5. When a row looks wrong, first `tools/protmap/protmap.py explain <build> <side> <opcode>`: the row and how it was
    identified, the handler's case or each sender (function, Ghidra address, decompiled file, the dominating code and
    the code after the constructor call the parse used), each field with its transform and the statements it came
@@ -47,51 +58,64 @@ through the rematch function map, a case's own code, the payload's multi-byte fi
 left open naming its candidates (`rematch.py --functions` gives 242.3 and the 243 record their function maps).
 s2c 50 / 99 is settled by the zone function's cases 0 and 3 (0057707c in 243.3: LOC_ADD_CHANGE_V3's p2 id at 50, V4's
 p3 id at 99). The round-trip compares token sequences where a reader call cuts the handler's reads (a string reader
-on the buffer object, the zone function's case for a zone stub): each fixed run round-trips and each reader is the
-codec's token there.
+on the buffer object, the zone function's case for a zone stub) and where a C->S sender writes a string inline (a byte
+stored in a loop, then a 0) after its size header (the first 1 or 2 bytes, the payload's length): each fixed run
+round-trips and each reader or string is the codec's token there (pjstr / gjstr: str, pSmart*: smart). A row not run
+names its reason in check.md's 'Not run' list (the bytes not read, the codec's branch or loop line, the unclassified
+reader, why a sender's writes are not one sequence).
 
 241.4, 242.3 and 242r (242.3 in RSProt 243's names) are records of the revision-keyed process; 243 is 243.2's record made
-by it from 242r (fork-revision-243), kept as the reference the derived 243.2 was checked against (equal but the clan
-request pair, which run 584 found swapped there).
+by it from 242r (fork-revision-243), kept as the reference the derived 243.2 was checked against (now equal: the clan
+request pair, twins whose same opcode is no evidence across revisions, is settled by the rematch function map).
 
 | Build | From | Steps | Ghidra passes | Functions changed / unmatched | S->C / C->S | size | widths | carry-over | by hand | dead | open | check failures | bench differences | native offsets (changed, undecided) | Tooling changed for the next build |
 |---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
-| 241.4 | (none) | by hand | - | - | 151 / 102 | 15 | 4 | 0 | 221 | 13 | 0 | 1 | 0 | - | first revision through the tool: size tables found by multiset distance and the client's opcode bound, the constructor by its literal opcodes, layouts read from the decompiled C |
-| 242.3 | 241.4 | by hand | - | - | 153 / 110 | 23 | 8 | 216 | 3 | 13 | 0 | 0 | 1 | by hand (port_offsets.py per address) | carry-over by menu op; prots renamed by RSProt matched by base name and size; fingerprints keep numbers below 0x100 and add each case's callees |
-| 242.4 | 242.3 | 2 | 4 (2 project, 2 decompile) | 488 / 6 | 153 / 110 | 0 | 0 | 250 | 0 | 13 | 0 | 0 | 0 | 600 (142, 0) | the build is the unit: re-build.sh and rematch.py; a row carries at its opcode within a revision, so 242's hand rows (the twins, SET_WEBSITE_TOKEN) need none |
-| 243.1 | 242.4 | 2 | 4 | 828 / 45 | 153 / 110 | 20 | 6 | 220 | 4 | 13 | 0 | 2 | 2 | 600 (169, 0) | a predecessor of another revision read through protmap/renames.tsv (RSProt's 242 -> 243 renames, which 242r applied by hand); the 4 hand rows are revision 243's two twin pairs, made once and carried to every later 243 build |
-| 243.2 | 243.1 | 2 | 4 | 902 / 24 | 153 / 110 | 1 | 0 | 249 | 0 | 13 | 0 | 2 | 2 | 600 (239, 1) | the native offsets written inline (g_base globals, Client fields as c + 0x...) carried too, a Client field few functions vote on by its neighbours' shift |
-| 243.3 | 243.2 | 2 | 4 | 420 / 4 | 153 / 110 | 0 | 0 | 246 | 4 (open rows, the carried prots) | 13 | 4 | 2 | 2 | 600 (241, 1) | none for the protocol (its tables equal 243.2's); next: the open rows decided at the live check, fingerprints with string symbols' addresses erased (they shift between builds) |
+| 241.4 | (none) | by hand | - | - | 151 / 102 | 15 | 4 | 0 | 221 | 13 | 0 | 3 | 0 | - | first revision through the tool: size tables found by multiset distance and the client's opcode bound, the constructor by its literal opcodes, layouts read from the decompiled C |
+| 242.3 | 241.4 | by hand | - | - | 153 / 110 | 22 | 14 | 191 (and 17 by code, 3 by layout) | 3 | 13 | 0 | 1 | 0 | by hand (port_offsets.py per address) | carry-over by menu op; prots renamed by RSProt matched by base name and size; fingerprints keep numbers below 0x100 and add each case's callees |
+| 242.4 | 242.3 | 2 | 4 (2 project, 2 decompile) | 488 / 6 | 153 / 110 | 0 | 0 | 250 | 0 | 13 | 0 | 1 | 0 | 600 (142, 0) | the build is the unit: re-build.sh and rematch.py; a row carries at its opcode within a revision, so 242's hand rows (the twins, SET_WEBSITE_TOKEN) need none |
+| 243.1 | 242.4 | 2 | 4 | 828 / 45 | 153 / 110 | 19 | 13 | 198 (and 14 by code, 2 by layout) | 4 | 13 | 0 | 0 | 0 | 600 (169, 0) | a predecessor of another revision read through protmap/renames.tsv (RSProt's 242 -> 243 renames, which 242r applied by hand); the 4 hand rows are revision 243's two twin pairs, made once and carried to every later 243 build |
+| 243.2 | 243.1 | 2 | 4 | 902 / 24 | 153 / 110 | 2 | 0 | 248 | 0 | 13 | 0 | 0 | 0 | 600 (239, 1) | the native offsets written inline (g_base globals, Client fields as c + 0x...) carried too, a Client field few functions vote on by its neighbours' shift |
+| 243.3 | 243.2 | 2 | 4 | 420 / 4 | 153 / 110 | 0 | 0 | 250 | 0 | 13 | 0 | 0 | 0 | 600 (241, 1) | none for the protocol (its tables equal 243.2's); next: fingerprints with string symbols' addresses erased (they shift between builds) |
 
-## Checks and the module per build
+## Checks per build
 
-| Build | Round-trip pass / fail / not run | Not run by reason | Extended-info blocks (player / NPC) | Generated codecs (encoders, decoders, zone) / hand-written / ties | Against the hand-written module |
-|---|---|---|---|---|---|
-| 241.4 | 119 / 1 / 120 | var-size, the sender's variable part (strings, loops) not read 25, no Android codec 20, the codec branches or loops 19, client layout not fully read (a field read in pieces or through a helper) 15, client layout not fully read (no field read) 11, shapes differ 9, var-size, the handler's reads past the fixed part (no reader call found) not read 5, a reader call the extractor does not classify (FUN_00866b60) 5, a reader call the extractor does not classify (FUN_006871e0) 2, a reader call the extractor does not classify (FUN_00569778) 2, a reader call the extractor does not classify (FUN_006551dc) 1, a reader call the extractor does not classify (FUN_0056eaf8, FUN_0053c300) 1, a reader call the extractor does not classify (FUN_0056edb0) 1, a reader call the extractor does not classify (FUN_00655510) 1, codec not straight-line 1, a reader call the extractor does not classify (FUN_00669a04) 1, a segment between reader calls not read 1 | - | - | - |
-| 242.3 | 127 / 2 / 121 | var-size, the sender's variable part (strings, loops) not read 25, no Android codec 23, the codec branches or loops 20, client layout not fully read (a field read in pieces or through a helper) 13, client layout not fully read (no field read) 9, shapes differ 9, var-size, the handler's reads past the fixed part (no reader call found) not read 5, a reader call the extractor does not classify (FUN_00874b0c) 4, a reader call the extractor does not classify (FUN_00647694) 2, a reader call the extractor does not classify (FUN_0056f4c8) 2, a reader call the extractor does not classify (FUN_00574a70) 1, a reader call the extractor does not classify (FUN_005eb960) 1, a reader call the extractor does not classify (FUN_00572b04) 1, a segment between reader calls not read 1, a reader call the extractor does not classify (FUN_005b2880) 1, a reader call the extractor does not classify (FUN_005747b8, FUN_00542c50) 1, a p8 field (the round-trip compares widths 1 to 4) 1, codec not straight-line 1, a reader call the extractor does not classify (FUN_005ebc8c) 1 | - | - | - |
-| 242.4 | 127 / 2 / 121 | var-size, the sender's variable part (strings, loops) not read 25, no Android codec 23, the codec branches or loops 20, client layout not fully read (a field read in pieces or through a helper) 13, client layout not fully read (no field read) 9, shapes differ 9, var-size, the handler's reads past the fixed part (no reader call found) not read 5, a reader call the extractor does not classify (FUN_0086c2d4) 4, a reader call the extractor does not classify (FUN_006479c4) 2, a reader call the extractor does not classify (FUN_0056f6a0) 2, a reader call the extractor does not classify (FUN_00574c48) 1, a reader call the extractor does not classify (FUN_005ebc90) 1, a reader call the extractor does not classify (FUN_00572cdc) 1, a segment between reader calls not read 1, a reader call the extractor does not classify (FUN_005b2bb8) 1, a reader call the extractor does not classify (FUN_00574990, FUN_00542e28) 1, a p8 field (the round-trip compares widths 1 to 4) 1, codec not straight-line 1, a reader call the extractor does not classify (FUN_005ebfbc) 1 | - | - | - |
-| 243.1 | 126 / 0 / 124 | var-size, the sender's variable part (strings, loops) not read 25, no Android codec 24, the codec branches or loops 20, client layout not fully read (a field read in pieces or through a helper) 17, client layout not fully read (no field read) 10, shapes differ 8, a reader call the extractor does not classify (FUN_008772d8) 5, var-size, the handler's reads past the fixed part (no reader call found) not read 5, the npc extended-info reader (extinfo.tsv; check-module checks the writers) 2, a reader call the extractor does not classify (FUN_0064e29c) 2, a reader call the extractor does not classify (FUN_00573f2c) 1, a reader call the extractor does not classify (FUN_00575e98) 1, a reader call the extractor does not classify (FUN_005f14c0) 1, the player extended-info reader (extinfo.tsv; check-module checks the writers) 1, a reader call the extractor does not classify (FUN_00575be0, FUN_00543810) 1, a reader call the extractor does not classify (FUN_005f1194) 1 | 18 / 22 | - | - |
-| 243.2 | 128 / 0 / 122 | var-size, the sender's variable part (strings, loops) not read 25, no Android codec 24, the codec branches or loops 20, client layout not fully read (a field read in pieces or through a helper) 15, client layout not fully read (no field read) 10, shapes differ 8, a reader call the extractor does not classify (FUN_008796f0) 5, var-size, the handler's reads past the fixed part (no reader call found) not read 5, the npc extended-info reader (extinfo.tsv; check-module checks the writers) 2, a reader call the extractor does not classify (FUN_00650658) 2, a reader call the extractor does not classify (FUN_005750a4) 1, a reader call the extractor does not classify (FUN_00577010) 1, a reader call the extractor does not classify (FUN_005f29b0) 1, the player extended-info reader (extinfo.tsv; check-module checks the writers) 1, a reader call the extractor does not classify (FUN_00576d58, FUN_00544acc) 1, a reader call the extractor does not classify (FUN_005f2684) 1 | 18 / 22 | - | - |
-| 243.3 | 128 / 0 / 122 | var-size, the sender's variable part (strings, loops) not read 25, no Android codec 24, the codec branches or loops 20, client layout not fully read (a field read in pieces or through a helper) 15, client layout not fully read (no field read) 10, shapes differ 8, a reader call the extractor does not classify (FUN_00879808) 5, var-size, the handler's reads past the fixed part (no reader call found) not read 5, the npc extended-info reader (extinfo.tsv; check-module checks the writers) 2, a reader call the extractor does not classify (FUN_00650734) 2, a reader call the extractor does not classify (FUN_00575110) 1, a reader call the extractor does not classify (FUN_0057707c) 1, a reader call the extractor does not classify (FUN_005f2a34) 1, the player extended-info reader (extinfo.tsv; check-module checks the writers) 1, a reader call the extractor does not classify (FUN_00576dc4, FUN_00544b28) 1, a reader call the extractor does not classify (FUN_005f2708) 1 | 18 / 22 | 116 (64, 42, 10) / 143 / ties 4 (hand rows), 59 same-width codecs by roles.tsv; compile ok | 102 of 102 shared codecs equal; 4 only generated; check-module on RSProt a28df3b5 green (s2c 50 / 99 included), on 135e5490 the seven dropped blocks; zone index 16 of 16 |
+| Build | Round-trip pass / fail / not run | Not run by kind (check.md lists each row's reason) |
+|---|---|---|
+| 241.4 | 145 / 3 / 92 | layout not fully read (bytes named per row) 26, codec branches 17, reader calls not classified 16, other (shapes differ, a segment not read, p8, a transform unread) 14, codec loops 7, C->S writes not cut (header, senders differ, no store) 6, S->C reads past the fixed part 5, no codec on either side 1 |
+| 242.3 | 161 / 1 / 88 | layout not fully read (bytes named per row) 19, codec branches 17, reader calls not classified 16, other (shapes differ, a segment not read, p8, a transform unread) 15, codec loops 8, C->S writes not cut (header, senders differ, no store) 6, S->C reads past the fixed part 6, no codec on either side 1 |
+| 242.4 | 161 / 1 / 88 | layout not fully read (bytes named per row) 19, codec branches 17, reader calls not classified 16, other (shapes differ, a segment not read, p8, a transform unread) 15, codec loops 8, C->S writes not cut (header, senders differ, no store) 6, S->C reads past the fixed part 6, no codec on either side 1 |
+| 243.1 | 156 / 0 / 94 | layout not fully read (bytes named per row) 26, codec branches 17, reader calls not classified 14, other (shapes differ, a segment not read, p8, a transform unread) 12, codec loops 8, C->S writes not cut (header, senders differ, no store) 6, S->C reads past the fixed part 6, extended-info readers (check-module) 3, no codec on either side 2 |
+| 243.2 | 158 / 0 / 92 | layout not fully read (bytes named per row) 24, codec branches 17, reader calls not classified 14, other (shapes differ, a segment not read, p8, a transform unread) 12, codec loops 8, C->S writes not cut (header, senders differ, no store) 6, S->C reads past the fixed part 6, extended-info readers (check-module) 3, no codec on either side 2 |
+| 243.3 | 158 / 0 / 92 | layout not fully read (bytes named per row) 24, codec branches 17, reader calls not classified 14, other (shapes differ, a segment not read, p8, a transform unread) 12, codec loops 8, C->S writes not cut (header, senders differ, no store) 6, S->C reads past the fixed part 6, extended-info readers (check-module) 3, no codec on either side 2 |
+
+243.3's extended-info blocks: 18 player, 22 NPC (extinfo.tsv). Its generated module: 126 codecs (64 encoders, 52
+decoders, 10 zone payloads), 133 prots hand-written (HAND.md, each with its reason), 1 tie (EVENT_NATIVE_MOUSE_CLICK_V2:
+the verified module unpacks one field into two properties), 68 same-width codecs by roles.tsv; 69 ties with roles.tsv
+withheld (a build with no verified module); compile ok. Against the hand-written module: 81 codecs equal over the 117
+fields decided from the client's code, 35 codecs whose fields all come from roles.tsv (256 fields, equal by
+construction). check-module 243.3 on RSProt a28df3b5: green (158 pass, 0 fail, 92 not run; s2c 50 / 99 by the
+module's codecs; c2s 34, 41 and 80 delegate to desktop decoders of the client's layout, 13, 24, 40 and 45 are the
+module's own); on 135e5490 the seven dropped blocks; on the generated module alone, 4 fallbacks to desktop codecs of
+another layout (MOVE_GAMECLICK, EVENT_NATIVE_MOUSE_CLICK_V2, SET_PLAYER_OP, IF_SETTEXT: var-size or tied prots it
+leaves to the hand-written module). Zone index 16 of 16.
+
+The check failures of 241.4 (c2s 8 IF_SCRIPT_TRIGGER, 31 MOVE_GAMECLICK, 38 OPLOC6) and 242.3 / 242.4 (c2s 76 OPPLAYERT
+field 3: the sender stores the high byte then the low byte ^ 0x80, p2Alt2, the 242 module reads p2Alt3) are those
+revisions' reference modules against the client's code; no server runs 241 or 242.
 
 The extractor's shapes read since 243.3's first record: a sender's tail followed through its gotos to where the
 branches join (OPNPC*_V2's subop negated there, ELF 0x5781d8 in 243.2), a sibling branch's assignments kept out of it,
 a flag written as one of two constants (0x7f / 0x80: p1Alt3), stores through a typed pointer into the buffer, a byte
-swap stored into a stack variable's piece (PROJANIM_SPECIFIC_V5 +21, big-endian p2), a for loop's count. check-module
-on the 243 module: RSProt 135e5490 fails on the seven blocks QA run 598 found dropped (player spotanim 0x10, say 0x20,
-exact move 0x4000, tint 0x1000; NPC spotanim 0x2, exact move 0x4000, tint 0x100), a28df3b5 passes them; both fail
-on s2c 50 / 99 against the mapping's open hand rows.
+swap stored into a stack variable's piece (PROJANIM_SPECIFIC_V5 +21, big-endian p2), a for loop's count. Since: a store
+through a cast array (`((char *)(B + P))[2] = v`), a position Ghidra splits into stack pieces (CONCAT71: the 12 C->S
+senders that read as empty), `(long)p + n` as n bytes, a packed value stored byte-swapped (`x >> 7 | x << 9`: p2), a
+subtraction (`h - b`) as no transform, `(b >> 2) ^ 0x20` as Alt1, a test against a constant weaker than a use that
+computes with the byte, and RSProt's `bound(P.X) { b -> .. }` rows read as the module's codecs.
 
 Cost: each build from the archive is two commands, about 13 minutes of Ghidra (project pass 1 380-436 s, pass 2
 138-159 s, the two decompile passes 80-115 s together) and no by-hand row but at the first build of a revision (243.1:
 4). 242's mapping took 55 runs and 6.1 M context tokens (`hd kpi`, mapping 242); the chain 242.4 -> 243.3 is one run
 (client-reverse-archive-243, counted under mapping 243).
-
-The open rows (243.1 to 243.3; in 243.3's hand.tsv with their reasons): C->S 51 OPNPC3_V2 and S->C 37
-PROJANIM_SPECIFIC_V5 fail the round-trip on the extractor's reading (another branch of the sender; a conditional byte
-swap) while the codec is the client's (fork-revision-243 run 584); S->C 50 / 99 LOC_ADD_CHANGE_V4 / _V3 differ from
-the reference module's names, and which name goes with which wire form is unverified (fork-revision-243's list for the
-live check in client-port-243).
 
 The native offsets: 600 rows (game.cpp's Build entry, the constexpr addresses and prologues of script_hooks.cpp,
 draw_hide.cpp, npc_probe.cpp and friends_probe.cpp, the struct offsets and globals written inline, tools/agent.py's

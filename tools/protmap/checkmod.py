@@ -6,8 +6,10 @@ The module dir is an osrs-<rev>-android module (its src/main/kotlin, or the dire
 Checked, each failure named:
   prots       every prot of AndroidGameServerProt / AndroidGameClientProt at the opcode and size mapping.tsv gives it
               (a module keeping a prot's older RSProt name counts as that prot); every mapped prot present
-  round-trip  every codec of a fixed-size packet whose client layout is complete: random values through the module's
-              transforms, decoded with the client's read / write sequence (validate.round_trip), equal
+  round-trip  every mapped prot against the codec the server uses (rsprot.Rev.server_codecs): the module's, else the
+              RSProt desktop codec it falls back to ('falls back to desktop <Codec>: <desktop fields>, client <fields>',
+              a failure when they differ); the same row check as protmap check (validate.row_check: fixed fields
+              field by field, reader-call segments as token sequences); what is not run is counted by its reason
   extinfo     the player and NPC writers against extinfo.tsv: each named block the client reads written (none dropped),
               each block written at a flag the client reads, in the
               client's order, its encoder's transforms the block's fields (a fixed block: equal and filling its size;
@@ -124,7 +126,7 @@ def check(build, module, repo):
     fails, notes = [], []
     if not enums:
         return ['prots: no AndroidGameServerProt / AndroidGameClientProt under %s' % root], notes, {}
-    codec = rs.android_codecs()
+    codec, toks, fb = rs.server_codecs()
     rows = match.read_tsv(os.path.join(rec, 'mapping.tsv'))
     x = json.load(open(os.path.join(work, 'extracted.json')))
     for side, enum in zip(('s2c', 'c2s'), enums):
@@ -133,8 +135,9 @@ def check(build, module, repo):
         seen = set()
         for n, op, sz in enum:
             name = match.successor(n, sz, desk) or n
-            if name != n and (side, n) in codec:
-                codec[(side, name)] = codec.pop((side, n))
+            for m in (codec, toks, fb):
+                if name != n and (side, n) in m:
+                    m[(side, name)] = m.pop((side, n))
             r = mine.get(op)
             seen.add(op)
             if r is None:
@@ -148,22 +151,35 @@ def check(build, module, repo):
             notes.append('prots %s: %d mapped prots the module does not register: %s' % (
                 side, len(missing), ' '.join(r[2] for r in missing)))
     rnd = random.Random(build)
-    rt = {'pass': 0, 'fail': 0, 'not run': 0}
+    rt, notrun = {'pass': 0, 'fail': 0, 'not run': 0}, {}
+    ctx = validate.context(work, x, a, rs)
     for r in rows:
         side, op, prot, size, how = r[0], int(r[1]), r[2], int(r[3]), r[4]
-        c = codec.get((side, prot))
-        if how == 'dead' or c is None:
+        if how == 'dead':
             continue
-        cf = match.client_fields(x[side][str(op)])
-        if size < 0 or not c or None in c or not match.complete(cf, size):
-            rt['not run'] += 1
-            continue
-        err = validate.round_trip(c, cf, rnd)
-        if err:
-            rt['fail' if err[0] == 'fail' else 'not run'] += 1
-            (fails if err[0] == 'fail' else notes).append('round-trip %s %d %s: %s' % (side, op, prot, err[1]))
+        key = (side, prot)
+        res, why = validate.row_check(side, op, prot, size, x[side][str(op)], codec.get(key), toks.get(key, 'none'),
+                                      ctx, rnd)
+        if key in fb:
+            desk_f = ' '.join(t or '?' for t in codec[key]) if codec[key] else ' '.join(map(str, toks.get(key) or []))
+            client = ' '.join(n or '?' for _, _, n in sorted(match.client_fields(x[side][str(op)]))) or '(none read)'
+            line = 'round-trip %s %d %s: %s: %s, client %s' % (side, op, prot, fb[key], desk_f,
+                                                                                    client)
         else:
+            line = 'round-trip %s %d %s' % (side, op, prot)
+        if res == 'pass':
             rt['pass'] += 1
+            rt.setdefault('passes', []).append(line if key in fb else line + ': the module\'s codec %s' % (
+                ' '.join(t or '?' for t in codec[key]) if codec.get(key) else ' '.join(map(str, toks.get(key) or []))))
+        elif res == 'fail':
+            rt['fail'] += 1
+            fails.append(line + ('' if key in fb else ': ' + why) + ('' if key not in fb else ' (%s)' % why))
+        else:
+            rt['not run'] += 1
+            reason = 'shapes differ' if res == 'shape' else why
+            notrun[reason] = notrun.get(reason, 0) + 1
+            notes.append('%s: not run, %s' % (line, why))
+    rt['by reason'] = notrun
     ef, en = check_extinfo(rec, root, classes(root))
     return fails + ef, notes + en, rt
 
@@ -173,10 +189,16 @@ def main(build, module, repo):
     print('check-module %s %s' % (build, module))
     if rt:
         print('round-trip: %(pass)d pass, %(fail)d fail, %(not run)d not run' % rt)
+        print('not run by reason:')
+        for k, v in sorted(rt['by reason'].items(), key=lambda kv: (-kv[1], kv[0])):
+            print('  %d  %s' % (v, k))
     print('failures (%d)' % len(fails))
     for f in fails:
         print('  ' + f)
     print('notes (%d)' % len(notes))
     for n in notes:
+        print('  ' + n)
+    print('passed (%d): each prot and the codec the server uses' % len(rt.get('passes', [])))
+    for n in rt.get('passes', []):
         print('  ' + n)
     return 1 if fails else 0
