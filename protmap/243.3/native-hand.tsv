@@ -1,0 +1,4 @@
+# native offsets decided by hand for this build, applied by rematch.py over its own reading (native.tsv is generated only)
+# file	name	value	reason
+game.cpp:1012	0x2f30	0x2f40	Ghidra: ambient ctx +0x20 (play-now 0x4bb3e4 ldrb w1,[x22,#32]; ctx = Client+0x2f20 passed at 0x41a7f8), the fields vote 0x2f30:2 refuted
+game.cpp:1030	0x2f18	0x2f28	Ghidra: ambient ctx +8 mixer (0x4bad18 ldr x20,[x19,#8]; ctx = Client+0x2f20 passed at 0x41a7f8)
