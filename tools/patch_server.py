@@ -13,11 +13,19 @@ Usage: patch_server.py IN.so OUT.so --server HOST:PORT --modulus HEX
 import argparse
 import sys
 
-ORIG_MODULUS = (  # build 242
-    b"bd19de446b73406a240bba065c8ed63398f499cbf59187c68acb6fa31647bebebd83d893ac132a602f1eb45d66ec377c"
-    b"c005da7480fd6bec8ca737712d2c5e83ee13dcf5cbcf7de64e57794043eb11fb57efde72b910b66e6350c0f7c5a056ee"
-    b"c6358d239f15e54ed15687877b3daea4edaeed128c8ac1bac23eb9e45b4438e1"
-)
+ORIG_MODULI = {  # Jagex's login modulus per official build (the one present is replaced)
+    "242.3": (
+        b"bd19de446b73406a240bba065c8ed63398f499cbf59187c68acb6fa31647bebebd83d893ac132a602f1eb45d66ec377c"
+        b"c005da7480fd6bec8ca737712d2c5e83ee13dcf5cbcf7de64e57794043eb11fb57efde72b910b66e6350c0f7c5a056ee"
+        b"c6358d239f15e54ed15687877b3daea4edaeed128c8ac1bac23eb9e45b4438e1"
+    ),
+    "243.3": (
+        b"87441fc03bc6f7224e90866e606a2b5617a6873290492e490b51f8c0e301d29585bf5f77e434e697bd74377d74a3d4b3"
+        b"c535cccebbd4332f2345f52f4df16451ca9c42f9814ef435e46b565ad6f51aa3c4c191d57ef72abd1639480aa23284c0"
+        b"30c86fea2a184647f1c644b963bfe62af94341aa35251d8f8e0d624d07703adf"
+    ),
+}
+MODULUS_LEN = 256
 URLS = {
     b"https://oldschool.config.runescape.com/jav_config.ws?m=0": "/jav_config.ws?m=0",
     b"https://oldschool.config.runescape.com/slr.ws?order=LPWM": "/slr.ws?order=LPWM",
@@ -50,11 +58,14 @@ def main() -> None:
     args = ap.parse_args()
 
     modulus = args.modulus.strip().lower().encode()
-    if len(modulus) != len(ORIG_MODULUS) or any(c not in b"0123456789abcdef" for c in modulus):
-        sys.exit(f"modulus must be {len(ORIG_MODULUS)} hex digits (1024-bit key)")
+    if len(modulus) != MODULUS_LEN or any(c not in b"0123456789abcdef" for c in modulus):
+        sys.exit(f"modulus must be {MODULUS_LEN} hex digits (1024-bit key)")
 
     data = bytearray(open(args.input, "rb").read())
-    replace_once(data, ORIG_MODULUS, modulus, "RSA modulus")
+    found = [b for b, m in ORIG_MODULI.items() if m in data]
+    if len(found) != 1:
+        sys.exit(f"RSA modulus: expected one known official modulus, found {found or 'none'} (different client build?)")
+    replace_once(data, ORIG_MODULI[found[0]], modulus, "RSA modulus")
     for old, path in URLS.items():
         replace_once(data, old + b"\0", padded_url(args.server, path, len(old)) + b"\0", path.split("?")[0])
     open(args.output, "wb").write(data)
