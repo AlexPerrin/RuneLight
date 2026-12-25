@@ -26,6 +26,7 @@ namespace game {
 void install_message_hook();
 void install_scene_load_hook();
 void install_minimap_hook();
+void install_minimap_click_hook();
 void install_fire_hook();
 void install_wheel_hook();
 void install_state_write_hooks();
@@ -194,6 +195,7 @@ bool init() {
             install_message_hook();
             install_scene_load_hook();
             install_minimap_hook();
+            install_minimap_click_hook();
             install_fire_hook();
             install_wheel_hook();
             install_state_write_hooks();
@@ -4578,6 +4580,63 @@ bool scene_terrain(int what, int plane, int x, int y, std::vector<int32_t>& out)
     }
     default: return false;
     }
+}
+
+// A tap on the minimap: the interface pass (0x453518, from the cycle 0x425c88 with the top level's root, then
+// itself for each layer and open interface, in drawing order) runs the minimap's click handler 0x556974 as it reaches
+// the minimap (content type 1338), before the widgets drawn over it, and the handler sends the walk at once when the touch
+// state is 1, 0xb or 0xe (a finger lifted without a drag). A widget over it with no-click-through (+0xb98; the world
+// map 595 covers the minimap of 601) clears the menu and the clicks queued below it (the call of 0x3f99dc), but
+// not a walk already sent. So a tap's minimap handler waits for the end of the pass and runs only when no such
+// widget was under the finger.
+namespace {
+constexpr uintptr_t kInterfacePass = 0x453518, kInterfacePassRet = 0x4280a0, kMinimapClick = 0x556974,
+                    kTouchMenuClear = 0x3f99dc, kNoClickThroughRet = 0x454508;
+constexpr uint32_t kInterfacePassCode[4] = {0xfc180fea, 0x6d0123e9, 0xa9027bfd, 0xa9036ffc};
+constexpr uint32_t kMinimapClickCode[4] = {0xd10443ff, 0xfd0053e8, 0xa90b7bfd, 0xa90c6ffc};
+constexpr uint32_t kTouchMenuClearCode[4] = {0x5288d208, 0x7806301f, 0x3901941f, 0x3828681f};
+using InterfacePassFn = void (*)(uintptr_t, uintptr_t, int64_t, int64_t, int, int, int, int, int, int, int, int);
+using MinimapClickFn = void (*)(uintptr_t, uintptr_t*, int, int, uint32_t);
+using TouchMenuClearFn = void (*)(uintptr_t);
+InterfacePassFn g_interface_pass = nullptr;
+MinimapClickFn g_minimap_click = nullptr;
+TouchMenuClearFn g_touch_menu_clear = nullptr;
+struct MinimapTap { uintptr_t minimap; uintptr_t widget[2]; int x, y; uint32_t over; };  // widget: the pass's shared_ptr {ctrl, Widget*}
+bool g_in_pass = false, g_tap_waits = false;  // game thread only
+MinimapTap g_tap;
+
+void hook_interface_pass(uintptr_t c, uintptr_t list, int64_t first, int64_t last, int a4, int a5, int a6, int a7, int a8, int a9, int a10, int a11) {
+    bool root = reinterpret_cast<uintptr_t>(__builtin_return_address(0)) == g_base + kInterfacePassRet;
+    if (root) g_in_pass = true, g_tap_waits = false;
+    g_interface_pass(c, list, first, last, a4, a5, a6, a7, a8, a9, a10, a11);
+    if (!root) return;
+    g_in_pass = false;
+    if (g_tap_waits) g_minimap_click(g_tap.minimap, g_tap.widget, g_tap.x, g_tap.y, g_tap.over);
+    g_tap_waits = false;
+}
+void hook_minimap_click(uintptr_t minimap, uintptr_t* widget, int x, int y, uint32_t over) {
+    int state = touch_state();
+    if (g_in_pass && (state == 1 || state == 0xb || state == 0xe)) {
+        g_tap = {minimap, {widget[0], widget[1]}, x, y, over};
+        g_tap_waits = true;
+        return;
+    }
+    g_minimap_click(minimap, widget, x, y, over);
+}
+void hook_touch_menu_clear(uintptr_t touch) {
+    if (g_tap_waits && reinterpret_cast<uintptr_t>(__builtin_return_address(0)) == g_base + kNoClickThroughRet) {
+        LOGI("game: the tap in state %d is a covering widget's, not the minimap's", touch_state());
+        g_tap_waits = false;
+    }
+    g_touch_menu_clear(touch);
+}
+}  // namespace
+void install_minimap_click_hook() {
+    // The clear and the pass first: a waiting tap needs both.
+    g_touch_menu_clear = reinterpret_cast<TouchMenuClearFn>(inline_hook(g_base + kTouchMenuClear, kTouchMenuClearCode, reinterpret_cast<void*>(hook_touch_menu_clear)));
+    if (g_touch_menu_clear) g_interface_pass = reinterpret_cast<InterfacePassFn>(inline_hook(g_base + kInterfacePass, kInterfacePassCode, reinterpret_cast<void*>(hook_interface_pass)));
+    if (g_interface_pass) g_minimap_click = reinterpret_cast<MinimapClickFn>(inline_hook(g_base + kMinimapClick, kMinimapClickCode, reinterpret_cast<void*>(hook_minimap_click)));
+    LOGI("game: minimap click hook %s", g_minimap_click ? "installed" : "FAILED");
 }
 
 // Mouse wheel: the cycle function zeroes Client +0x413248 (wheel rotation, +0x41324c a scroll layer's own)
