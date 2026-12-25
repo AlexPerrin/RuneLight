@@ -16,7 +16,7 @@
 
 namespace {
 
-constexpr uintptr_t kNpcInfoReader = 0x46f4c8;
+constexpr uintptr_t kNpcInfoReader = 0x471864;
 constexpr uint32_t kNpcInfoReaderCode[4] = {0xfc190fe8, 0xa9017bfd, 0xa9026ffc, 0xa90367fa};
 
 // reader(client, world view, large-distance flag, packet buffer)
