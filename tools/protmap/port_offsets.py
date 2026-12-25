@@ -280,9 +280,9 @@ class LooseIndex:
             self.map[k] = -1 if k in self.map else i
 
 
-def field_map(old, new, lidx, f):
-    """Counter of (old offset, new offset) over old function f's instructions that lie in a 16-instruction window
-    matching one place of the new .text with immediates masked."""
+def align(old, new, lidx, f):
+    """{old instruction index: new instruction index} for old function f's instructions that lie in a
+    16-instruction window matching one place of the new .text with immediates masked."""
     lo, hi = func_range(old, f)
     ow = [loose(w) for w in old.words[max(0, lo - lidx.n):hi + lidx.n]]
     base = max(0, lo - lidx.n)
@@ -291,6 +291,96 @@ def field_map(old, new, lidx, f):
         j = lidx.map.get(hash(tuple(ow[s:s + lidx.n])))
         if j is None or j < 0: continue
         for d in range(lidx.n): al.setdefault(base + s + d, j + d)
+    return al
+
+
+def ldst(w):
+    """(base register, byte offset, is a load) of a load or store with an immediate offset (unsigned, unscaled or a
+    signed pair offset), or None."""
+    rn = (w >> 5) & 31
+    if is_ldst_uimm(w): return rn, lo12(w), bool((w >> 22) & 1)
+    if (w & 0x3b200c00) == 0x38000000:  # ldur/stur
+        imm = (w >> 12) & 0x1ff
+        return rn, imm - 0x200 if imm & 0x100 else imm, bool((w >> 22) & 1)
+    if (w & 0x3b800000) == 0x29000000:  # ldp/stp signed offset
+        opc = w >> 30
+        imm = (w >> 15) & 0x7f
+        imm = imm - 0x80 if imm & 0x40 else imm
+        return rn, imm << (2 + (opc if (w >> 26) & 1 else opc >> 1)), bool((w >> 22) & 1)
+    return None
+
+
+def _writes(w):
+    """Whether w writes its rd field (data processing and loads; not stores, branches or compares)."""
+    a = ldst(w)
+    if a: return a[2]
+    if (w & 0xff000010) == 0x54000000 or (w & 0x7c000000) == 0x34000000 or is_branch_imm(w): return False
+    if (w & 0xfffffc1f) in (0xd63f0000, 0xd61f0000, 0xd65f0000): return False  # blr, br, ret
+    return (w & 31) != 31
+
+
+def arg_fields(elf, f, reg, depth=2, _seen=None):
+    """The byte offsets function f reaches through the pointer it is handed in register reg: loads, stores and
+    address adds on it or its copies (mov), and those of the callees it hands the pointer on to (depth levels).
+    Read straight down the function, a register leaving the set when written or clobbered by a call."""
+    seen = _seen if _seen is not None else set()
+    if (f, reg) in seen: return set()
+    seen.add((f, reg))
+    lo, hi = func_range(elf, f)
+    held, out = {reg}, set()
+    for i in range(lo, hi):
+        w = elf.words[i]
+        rd, rn, rm = w & 31, (w >> 5) & 31, (w >> 16) & 31
+        a = ldst(w)
+        if a and a[0] in held:
+            out.add(a[1])
+        if (w & 0xffe0ffe0) == 0xaa0003e0:  # mov xd, xm
+            held.add(rd) if rm in held else held.discard(rd)
+            continue
+        if is_add_imm(w) and rn in held:
+            out.add((w >> 10) & 0xfff)
+        if (w & 0xfc000000) == 0x94000000:  # bl: the pointer handed on, then x0-x18 clobbered
+            if depth:
+                for r in sorted(r for r in held if r < 8):
+                    out |= arg_fields(elf, bl_target(w, elf.text_va + 4 * i), r, depth - 1, seen)
+            held -= set(range(19))
+            continue
+        if (w & 0xfffffc1f) == 0xd63f0000:
+            held -= set(range(19))
+            continue
+        if _writes(w):
+            held.discard(rd)
+            if a and (w & 0x3b800000) == 0x29000000: held.discard((w >> 10) & 31)
+    return out
+
+
+def passed_structs(elf, lo, hi, eo=None):
+    """[(add index, offset, register, call index)]: each struct offset of [lo, hi) handed to a call as an address,
+    an add of a constant to a base into an argument register (x0-x7) that the next call reads, nothing writing the
+    register or branching between them."""
+    eo = offsets(elf, lo, hi) if eo is None else eo
+    out = []
+    for i, off in eo.items():
+        w = elf.words[i]
+        if not (is_add_imm(w) or (w & 0xffc00000) == 0x91400000 or (w & 0xffe0fc00) == 0x8b000000): continue
+        rd = w & 31
+        if rd >= 8 or off < 0x10: continue
+        for j in range(i + 1, min(i + 9, hi)):
+            u = elf.words[j]
+            if (u & 0xfc000000) == 0x94000000:
+                out.append((i, off, rd, j))
+                break
+            if is_branch_imm(u) or (u & 0xff000010) == 0x54000000 or (u & 0x7c000000) == 0x34000000 \
+                    or (u & 0xfffffc1f) in (0xd63f0000, 0xd61f0000, 0xd65f0000) or _writes(u) and (u & 31) == rd:
+                break
+    return out
+
+
+def field_map(old, new, lidx, f):
+    """Counter of (old offset, new offset) over old function f's instructions that lie in a 16-instruction window
+    matching one place of the new .text with immediates masked."""
+    lo, hi = func_range(old, f)
+    al = align(old, new, lidx, f)
     eo = offsets(old, lo, hi)
     pairs, en_cache, nf = Counter(), {}, None
     for i in range(lo, hi):

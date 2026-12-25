@@ -140,5 +140,61 @@ class BuildToBuild(unittest.TestCase):
         self.assertEqual(rows[('c2s', 0)][0], 'EXAMINE_LOC')
 
 
+class NativeStructs(unittest.TestCase):
+    """A sub-struct of the Client handed to a callee by address moves as one block (243.3: the ambient sound
+    context, Client +0x2f10 in 242.3, moved +0x10), and a person's decided rows live in native-hand.tsv."""
+
+    class Elf:  # caller: mov w8,#0x2f10; add x0,x19,x8; bl callee  /  callee: mov x19,x0; ldr x1,[x19,#8];
+        text_va = 0x1000  # ldrb w2,[x0,#0x20]; bl other; ldr x3,[x19,#0x10]  /  other: ldr x4,[x0,#0x28]
+        words = (0x5285e208, 0x8b080260, 0x94000002, 0xd65f03c0,
+                 0xaa0003f3, 0xf9400661, 0x39408002, 0x94000003, 0xf9400a63, 0xd65f03c0,
+                 0xf9401404, 0xd65f03c0)
+        funcs = [0x1000, 0x1010, 0x1028]
+
+    def test_passed_by_address(self):
+        import port_offsets as po
+        e = self.Elf()
+        self.assertEqual(po.passed_structs(e, 0, 4), [(1, 0x2f10, 0, 2)])
+        # the callee's reads through the pointer and its copy, and those of the callee it hands it on to
+        self.assertEqual(po.arg_fields(e, 0x1010, 0), {0x8, 0x10, 0x20, 0x28})
+
+    ROWS = [('game.cpp:1011', '0x2f10', 'inline', 0x2f10, 0x2f20, 'fields', '0x2f20:4'),
+            ('game.cpp:1012', '0x2f30', 'inline', 0x2f30, 0x2f30, 'fields', '0x2f30:2'),  # stale field votes
+            ('game.cpp:1030', '0x2f18', 'inline', 0x2f18, None, 'neighbours disagree (+0x0 +0x10)', ''),
+            ('game.cpp:1006', '0x2fa0', 'inline', 0x2fa0, 0x2fa0, 'fields', '0x2fa0:3')]  # past the struct
+
+    def structs(self, n=5):
+        import rematch
+        f = frozenset({0, 8, 0x20})
+        return rematch.struct_shifts([(0x2f10, 0x2f20, f, f)] * n + [(0x2f10, None, f, None)])
+
+    def test_moved_substruct_overrules_stale_votes(self):
+        import rematch
+        s = self.structs()
+        self.assertEqual(s[0x2f10][:3], (0x2f20, {0: 0, 8: 8, 0x20: 0x20}, 0x28))
+        rows = rematch.apply_structs(self.ROWS, s, lambda r: True)
+        self.assertEqual([r[4] for r in rows], [0x2f20, 0x2f40, 0x2f28, 0x2fa0])
+        self.assertIn('fields overruled', rows[1][5])
+        self.assertEqual(rows[3], self.ROWS[3])
+
+    def test_unanchored_struct_reads_nothing(self):
+        import rematch
+        rows = [r if r[1] != '0x2f10' else r[:4] + (0x2f10, 'fields', '0x2f10:4') for r in self.ROWS]
+        self.assertEqual(rematch.apply_structs(rows, self.structs(), lambda r: True), rows)
+        split = rematch.struct_shifts([(0x2f10, 0x2f20, {0}, {0}), (0x2f10, 0x2f30, {0}, {0})])
+        self.assertIsNone(split[0x2f10][0])
+        self.assertEqual(rematch.apply_structs(self.ROWS, split, lambda r: True), self.ROWS)
+
+    def test_hand_rows_applied_and_checked(self):
+        import rematch
+        hand = [('game.cpp:1030', '0x2f18', 0x2f28, 'Ghidra'), ('game.cpp:1012', '0x2f30', 0x2f40, 'Ghidra'),
+                ('game.cpp:9', '0x1', 0x1, 'gone')]
+        rows, notes = rematch.apply_hand(self.ROWS, hand)
+        self.assertEqual((rows[2][4], rows[2][5]), (0x2f28, 'hand: Ghidra'))
+        self.assertEqual(rows[1][4], 0x2f40)
+        self.assertIn('1 the tool contradicts: game.cpp:1012 0x2f30 hand 0x2f40, tool 0x2f30 fields', notes[0])
+        self.assertIn('naming no item: game.cpp:9 0x1', notes[0])
+
+
 if __name__ == '__main__':
     unittest.main()

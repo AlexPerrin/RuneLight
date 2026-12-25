@@ -1,0 +1,16 @@
+# native offsets decided by hand for this build, applied by rematch.py over its own reading (native.tsv is generated only)
+# file	name	value	reason
+game.cpp:1012	0x2f30	0x2f40	Ghidra: ambient ctx +0x20 (play-now 0x4bb3e4 ldrb w1,[x22,#32]; ctx = Client+0x2f20 passed at 0x41a7f8), the fields vote 0x2f30:2 refuted
+game.cpp:1030	0x2f18	0x2f28	Ghidra: ambient ctx +8 mixer (0x4bad18 ldr x20,[x19,#8]; ctx = Client+0x2f20 passed at 0x41a7f8)
+game.cpp	kAmbientPending	0xb90	objdump: the ambient remove 0x4be6a4 (242.3 0x4bb16c) still passes WorldView +0xb90 (add x0, x19, #0xb90 at 0x4be714), live +0xb78 beside it
+game.cpp:4815	0x4cb3d4	0x4d1d14	objdump: the push_back 0x4be6a4 calls at 0x4be71c (bl 0x4d1d14) where 242.3 0x4bb16c calls 0x4cb3d4 (0x4bb1f8); the code vote 0x9f3fc8:1 refuted
+game.cpp	kMgrMenu	0x170	objdump: menu_build_at 0x55cd00 passes MenuManager +0x170 as the model where 242.3 0x553d54 passes +0x140 (add x0, x19, #0x170); the fields vote 0x140 counted the model's own +0x140
+game.cpp:4244	0x540	0x580	objdump: 0x55bca4 compares shown (+0x800) with MenuManager +0x580 where 242.3 0x552cf8 compares +0x7c0 with +0x540
+game.cpp:4252	0x540	0x580	objdump: 0x55bca4 compares shown (+0x800) with MenuManager +0x580 where 242.3 0x552cf8 compares +0x7c0 with +0x540
+game.cpp:4253	0x7c8	0x808	MenuManager +0x40 from the display (+0x580) up: shown +0x800 (menu_build_at ldr x8, [x0, #2048]), handler +0x8b8, build state +0xa60
+game.cpp:4325	0xa20	0xa60	objdump: menu_build_at 0x55cd00 strb [x19, #2656] where 242.3 strb [x19, #2592]
+game.cpp:4338	0xa20	0xa60	objdump: menu_build_at 0x55cd00 strb [x19, #2656] where 242.3 strb [x19, #2592]
+game.cpp:4344	0x2a8	0x2d8	the menu model moved +0x30 (MenuManager +0x170) with its body unchanged (menu_clear_model 0x559758 equals 242.3 0x550810): model +0x168
+game.cpp:4354	0x2a8	0x2d8	the menu model moved +0x30 (MenuManager +0x170) with its body unchanged (menu_clear_model 0x559758 equals 242.3 0x550810): model +0x168
+game.cpp:4345	0x2ac	0x2dc	the menu model moved +0x30 (MenuManager +0x170) with its body unchanged: model +0x16c
+game.cpp:4355	0x2ac	0x2dc	the menu model moved +0x30 (MenuManager +0x170) with its body unchanged: model +0x16c
