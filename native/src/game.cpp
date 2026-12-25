@@ -1081,7 +1081,7 @@ Camera camera() {
     cam.yaw = read_at<int32_t>(b + 16) & 0x3fff;
     cam.pitch_target = read_at<int32_t>(b + 20);
     cam.yaw_target = read_at<int32_t>(b + 24) & 0x3fff;
-    cam.focal_x = read_at<int32_t>(b + 0x78);  // camera block +0x89488, focal point +0x89500
+    cam.focal_x = read_at<int32_t>(b + 0x78);  // camera block f_camera, focal point block +0x78
     cam.focal_z = read_at<int32_t>(b + 0x7c);
     cam.focal_y = read_at<int32_t>(b + 0x80);
     // The camera/player-position code (0x51d0a4) works in the frame of Client[+0xc940]; the NPC
@@ -1929,8 +1929,8 @@ namespace {
 struct ClientInt { uint32_t off; bool byte; };
 constexpr ClientInt kClientInts[] = {
     {0x8950c, false},  // 0 oculus orb state / camera mode (CAM_MODE writes it; 0x41d0a4 acts on 1 and 2)
-    {0x89540, false},  // 1 oculus orb focal point X (local units)
-    {0x89548, false},  // 2 oculus orb focal point Y
+    {0x89550, false},  // 1 oculus orb focal point X (local units)
+    {0x89558, false},  // 2 oculus orb focal point Y
     {0x413ebc, false}, // 3 chat cycle (refreshChat's 0x44141c sets it; the chatbox rebuilds when it changes)
     {0x413e34, false}, // 4 changed-skills ring count (f_changed_skill_count; queueChangedSkill bumps it)
     {0x89514, false},  // 5 orb/free camera normal speed (12; 0x41d0a4 moves the focal point this many units a cycle in modes 1 and 2)
@@ -2106,9 +2106,9 @@ void clear_camera_shake() {
 }
 
 // Camera drag inversion (Client.setInvertPitch/setInvertYaw). In touch state 8 the cycle 0x41d0a4 turns the
-// drag's pixel deltas into the pitch delta +0x894b0 and yaw delta +0x894ac (no sign flag of its own), stores
-// half of each (+0x894a4 pitch, +0x894a8 yaw, truncated) and adds that to the targets: pitch +0x8949c clamped
-// to 0x400..0xbf8 (0x001..0x1040 with the relaxer +0x8951c), yaw +0x894a0 & 0x3fff. After release the deltas
+// drag's pixel deltas into the pitch delta +0x89500 and yaw delta +0x894fc (no sign flag of its own), stores
+// half of each (+0x894f4 pitch, +0x894f8 yaw, truncated) and adds that to the targets: pitch +0x894ec clamped
+// to 0x400..0xbf8 (0x001..0x1040 with the relaxer +0x8956c), yaw +0x894f0 & 0x3fff (243.3 offsets). After release the deltas
 // halve each cycle (the glide). Run after a drag cycle: each inverted axis's step is applied the other way and
 // its delta negated, so the glide that follows goes the inverted way too.
 void invert_camera_drag(bool pitch, bool yaw) {
@@ -2116,10 +2116,10 @@ void invert_camera_drag(bool pitch, bool yaw) {
     if (!c) return;
     auto f = [c](uint32_t off) { return reinterpret_cast<volatile int32_t*>(c + off); };
     if (yaw) {
-        int step = *f(0x894e8);
-        *f(0x894f0) = (*f(0x894f0) - 2 * step) & 0x403f;
-        *f(0x894e8) = -step;
-        *f(0x894ec) = -*f(0x894ec);
+        int step = *f(0x894f8);
+        *f(0x894f0) = (*f(0x894f0) - 2 * step) & 0x3fff;
+        *f(0x894f8) = -step;
+        *f(0x894fc) = -*f(0x894fc);
     }
     if (pitch) {
         bool relaxed = read_at<uint8_t>(c + 0x8956c) != 0;
@@ -2130,7 +2130,7 @@ void invert_camera_drag(bool pitch, bool yaw) {
         int before = (now == hi && step > 0) || (now == lo && step < 0) ? now : now - step;
         *f(0x894ec) = std::min(hi, std::max(lo, before - step));
         *f(0x894f4) = -step;
-        *f(0x894f0) = -*f(0x894f0);
+        *f(0x89500) = -*f(0x89500);
     }
 }
 

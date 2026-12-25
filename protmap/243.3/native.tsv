@@ -372,8 +372,8 @@ game.cpp:1933	0x30d8	inline	0x30d8	0x30f0	fields, struct Client+0x30d8 +0x18	0x3
 game.cpp:1934	0x30f0	inline	0x30f0	0x3108	struct Client+0x30d8 +0x18 (3 sites, anchored 26:18), fields overruled	0x30f0:18 0x3108:1
 game.cpp:1935	0x30f4	inline	0x30f4	0x310c	fields, struct Client+0x30d8 +0x18	0x310c:1
 game.cpp:1944	0x894fc	inline	0x894fc	0x8950c	fields	0x8950c:2
-game.cpp:1945	0x89540	inline	0x89540	0x89540	no struct access	
-game.cpp:1946	0x89548	inline	0x89548	0x89548	no struct access	
+game.cpp:1945	0x89540	inline	0x89540	0x89550	hand: the camera block (f_camera 0x894c8 -> 0x894d8, 5 votes) moved +0x10 as one; the focal point is block +0x78/+0x80 as camera() reads it; no immediate access of its own	tool: 0x89540 no struct access
+game.cpp:1946	0x89548	inline	0x89548	0x89558	hand: the camera block (f_camera 0x894c8 -> 0x894d8, 5 votes) moved +0x10 as one; the focal point is block +0x78/+0x80 as camera() reads it; no immediate access of its own	tool: 0x89548 no struct access
 game.cpp:1947	0x413eac	inline	0x413eac	0x413ebc	fields	0x413ebc:2
 game.cpp:1948	0x413e24	inline	0x413e24	0x413e34	as f_changed_skill_count	
 game.cpp:1949	0x89504	inline	0x89504	0x89514	fields	0x89514:1
@@ -407,10 +407,10 @@ game.cpp:2103	0x18f0e70	addr	0x18f0e70	0x18ffff0	data	0x18ffff0:10
 game.cpp:2103	0x18f0e78	addr	0x18f0e78	0x18ffff8	data-near	0x18ffff8:16
 game.cpp:2105	0x23d8	inline	0x23d8	0x23f0	neighbours +0x18	0x23f0:2 0x23d8:2
 game.cpp:2118	0x8950d	inline	0x8950d	0x8951d	fields	0x8951d:4
-game.cpp:2132	0x894e8	inline	0x894e8	0x894e8	no struct access	
+game.cpp:2132	0x894e8	inline	0x894e8	0x894f8	hand: the camera drag block moved +0x10 as one (yaw target 0x894e0 14 votes, pitch target/step, camera mode 0x894fc, speed 0x89504, relaxer 0x8955c all +0x10); this field has no immediate access of its own	tool: 0x894e8 no struct access
 game.cpp:2133	0x894e0	inline	0x894e0	0x894f0	fields	0x894f0:14
-game.cpp:2134	0x894e8	inline	0x894e8	0x894e8	no struct access	
-game.cpp:2135	0x894ec	inline	0x894ec	0x894ec	no struct access	
+game.cpp:2134	0x894e8	inline	0x894e8	0x894f8	hand: the camera drag block moved +0x10 as one (yaw target 0x894e0 14 votes, pitch target/step, camera mode 0x894fc, speed 0x89504, relaxer 0x8955c all +0x10); this field has no immediate access of its own	tool: 0x894e8 no struct access
+game.cpp:2135	0x894ec	inline	0x894ec	0x894fc	hand: the camera drag block moved +0x10 as one (yaw target 0x894e0 14 votes, pitch target/step, camera mode 0x894fc, speed 0x89504, relaxer 0x8955c all +0x10); this field has no immediate access of its own	tool: 0x894ec no struct access
 game.cpp:2138	0x8955c	inline	0x8955c	0x8956c	fields	0x8956c:2
 game.cpp:2139	0x400	inline	0x400	0x400	fields	0x400:6
 game.cpp:2139	0x1040	inline	0x1040	0x1040	fields	0x1040:7
@@ -419,7 +419,7 @@ game.cpp:2140	0x894e4	inline	0x894e4	0x894f4	fields	0x894f4:1
 game.cpp:2140	0x894dc	inline	0x894dc	0x894ec	fields	0x894ec:1
 game.cpp:2144	0x894dc	inline	0x894dc	0x894ec	fields	0x894ec:1
 game.cpp:2145	0x894e4	inline	0x894e4	0x894f4	fields	0x894f4:1
-game.cpp:2146	0x894f0	inline	0x894f0	0x894f0	no struct access	
+game.cpp:2146	0x894f0	inline	0x894f0	0x89500	hand: the camera drag block moved +0x10 as one (yaw target 0x894e0 14 votes, pitch target/step, camera mode 0x894fc, speed 0x89504, relaxer 0x8955c all +0x10); this field has no immediate access of its own	tool: 0x894f0 no struct access
 game.cpp:2188	0x3428	inline	0x3428	0x3440	fields, struct Client+0x3410 +0x18	0x3440:6 0x3428:5
 game.cpp:2189	0x3748	inline	0x3748	0x3760	fields	0x3760:8
 game.cpp:2195	0xadd5f8	addr	0xadd5f8	0xaeb758	data	0xaeb758:49
@@ -540,8 +540,8 @@ game.cpp:3220	0x413ad8	inline	0x413ad8	0x413ae8	as f_interfaces
 game.cpp:3224	0x5e1284	addr	0x5e1284	0x5ebdb0	function same	
 game.cpp:3240	0x413ad8	inline	0x413ad8	0x413ae8	as f_interfaces	
 game.cpp:3244	0x5e1284	addr	0x5e1284	0x5ebdb0	function same	
-game.cpp:3254	0x2548	inline	0x2548	0x2548	fields	0x2548:6
-game.cpp:3254	0x24f0	inline	0x24f0	0x24f0	fields	0x24f0:7 0x2508:2
+game.cpp:3254	0x2548	inline	0x2548	0x2540	hand: objdump: 243.3 keeps the crosses' {count, records} inline at Client +0x2548/+0x2550 (release 0x4350b4: ldr x23, [x19, #9544]; ldr x20, [x19, #9552]), so the reader takes Client + 0x2540 as the holder (+8 count, +0x10 records) instead of a pointer read there	tool: 0x2548 fields 0x2548:6
+game.cpp:3254	0x24f0	inline	0x24f0	0x24f0	hand: objdump: the mapscenes' {count, records} likewise inline at Client +0x24f8 (0x41e2ac ldr x9, [x19, #9464]); the reader takes Client + 0x24f0 as the holder	tool: 0x24f0 fields 0x24f0:7 0x2508:2
 game.cpp:3284	0x4750	inline	0x4750	0x4768	fields	0x4768:2
 game.cpp:3285	0xa846d0	addr	0xa846d0	0xa92770	table	0xa92770:6
 game.cpp:3322	0x6e2850	addr	0x6e2850	0x6f00e8	function same	
