@@ -78,13 +78,23 @@ public class ApiProbePlugin extends Plugin {
      * the previous one's check is done: a client-side close of a modal the run set-up opened, then a walk onto the
      * player's own tile (the server closes its modal too, and the fight stops), then touches and wheel notches on a
      * probe child mid-scene and camera drags on the scene (real input, with no modal over the scene), then low memory
-     * mode (it drops scene decorations), then a scene reload, then the world switcher opened and a hop to another listed
-     * world (the session ends on that world).
+     * mode (it drops scene decorations; off, it reloads the scene). The session's state, world and login are never changed
+     * (SESSION): a probe that logs out or hops never reaches its report.
      */
     static final List<String> LAST = Arrays.asList("Client.closeInterface", "Client.menuAction", "Widget.setOnClickListener", "Widget.setOnHoldListener",
         "Widget.setOnReleaseListener", "Widget.setOnMouseOverListener", "Widget.setOnMouseLeaveListener", "Widget.setOnMouseRepeatListener",
-        "Widget.setOnScrollWheelListener", "Client.setInvertPitch", "Client.setInvertYaw", "Client.changeMemoryMode", "Client.setGameState",
-        "Client.openWorldHopper", "Client.hopToWorld");
+        "Widget.setOnScrollWheelListener", "Client.setInvertPitch", "Client.setInvertYaw", "Client.changeMemoryMode");
+
+    /**
+     * The calls that change the session, by key (interface.name + parameter count), each with what it would do: the probe
+     * never calls them (each row is skipped with that reason), so it stays logged in on its world until its report.
+     */
+    static final Map<String, String> SESSION = new LinkedHashMap<>();
+    static {
+        SESSION.put("Client.setGameState1", "sets the game state (LOADING rebuilds the scene; another state leaves the logged-in session)");
+        SESSION.put("Client.openWorldHopper0", "the logout tab's World Switcher op (182:3): the server opens the world switcher, a hop's first step");
+        SESSION.put("Client.hopToWorld1", "the world switcher's Switch op (69:18[world]): the server logs the session out (LOGOUT_TRANSFER) and in again on another world");
+    }
 
     interface Turned { void run(int yaw, int pitch) throws Exception; }
 
@@ -1583,6 +1593,9 @@ public class ApiProbePlugin extends Plugin {
         };
         // Ends the client (desktop's stopNow exits RuneLite): the probe would never write its report.
         SPECIAL.put("Client.stopNow0", (p, row, inst) -> p.set(row, "skipped", "ends the client; the report would never be written"));
+        // Calls that change the session (its game state, its world): never invoked, so the probe stays logged in on its world
+        // and writes its report (on desktop a hop's relog ended logged out, the report never written).
+        SESSION.forEach((key, why) -> SPECIAL.put(key, (p, row, inst) -> p.set(row, "skipped", why + "; the probe changes no session, so it is not called")));
         SPECIAL.put("Client.runScript1", script);
         SPECIAL.put("ScriptEvent.run0", script);
         // Sets the world the next login connects to: another id on the same host, read back by getWorld, then the current one again.
@@ -1603,14 +1616,6 @@ public class ApiProbePlugin extends Plugin {
             p.set(row, asked == before + 1 && back == before ? "pass" : "mismatch", "world " + before + "; changeWorld(" + (before + 1) + " at " + host
                 + ") -> getWorld " + asked + "; changeWorld(" + before + ") -> getWorld " + back);
         });
-        // The logout tab's World Switcher op: the server opens the world switcher (69).
-        SPECIAL.put("Client.openWorldHopper0", (p, row, inst) -> {
-            p.client.openWorldHopper();
-            p.later(row, hopperOpened(p, row, 1));
-        });
-        // A Switch op to another listed world (the list loads once the switcher is open): the server answers LOGOUT_TRANSFER
-        // and the client logs in on that world. Last of all: the session ends there.
-        SPECIAL.put("Client.hopToWorld1", (p, row, inst) -> hopToWorld(p, row, 1));
         // A modal interface the run set-up opened (probewait "modal"), closed client-side as desktop does; the server
         // still has it open until the next row's walk closes it there (its move handler closes modals).
         SPECIAL.put("Client.closeInterface2", (p, row, inst) -> {
@@ -1679,7 +1684,7 @@ public class ApiProbePlugin extends Plugin {
                 + " -> setAllWidgetsAreOpTargetable(true) 0x" + Long.toHexString(on) + " -> (false) 0x" + Long.toHexString(off));
         });
         // A scenery object (not the seeded GameObject or DynamicObject) taken out of the scene: gone from its tile at once
-        // and on the next tick's re-read of the game's scene. The setGameState row's reload brings it back.
+        // and on the next tick's re-read of the game's scene. The changeMemoryMode row's reload brings it back.
         SPECIAL.put("Scene.removeGameObject1", (p, row, inst) -> {
             Scene s = (Scene) inst;
             Object seeded = p.instance(API + "GameObject");
@@ -1703,7 +1708,7 @@ public class ApiProbePlugin extends Plugin {
             });
         });
         // A bare scene tile (nothing on it, near the scene's corner, away from the player) removed: getTiles() has null
-        // there and the game's slot is empty. The setGameState row's reload builds it again.
+        // there and the game's slot is empty. The changeMemoryMode row's reload builds it again.
         SPECIAL.put("Scene.removeTile1", (p, row, inst) -> {
             Scene s = (Scene) inst;
             Class<?>[] t4 = {int.class, int.class, int.class, boolean.class};
@@ -1786,8 +1791,6 @@ public class ApiProbePlugin extends Plugin {
             String ev = "WALK at scene " + lp.getSceneX() + "," + lp.getSceneY() + " (the player's tile " + at + ")";
             p.later(row, walked(p, row, ev, at, lp.getSceneX(), lp.getSceneY()));
         });
-        // A scene reload (the only state the host honours; desktop's too): a ground object removed first comes back
-        // with the rebuilt scene.
         // Low memory: the ground decorations no one can interact with leave the scene; off, the reload brings them back.
         SPECIAL.put("Client.changeMemoryMode1", (p, row, inst) -> {
             Client c = (Client) inst;
@@ -1801,67 +1804,6 @@ public class ApiProbePlugin extends Plugin {
                 p.set(row, before > 0 && low == 0 && back == before ? "pass" : "mismatch", ev + "; next tick: " + back);
             });
         });
-        SPECIAL.put("Client.setGameState1", (p, row, inst) -> {
-            Client c = (Client) inst;
-            Tile t = groundTile(c);
-            if (t == null) { p.set(row, "mismatch", "no ground object in the scene to remove and see re-added by the reload"); return; }
-            int x = t.getSceneLocation().getX(), y = t.getSceneLocation().getY(), z = t.getPlane();
-            long hash = t.getGroundObject().getHash();
-            int id = t.getGroundObject().getId();
-            t.setGroundObject(null);
-            boolean removed = t.getGroundObject() == null;
-            c.setGameState(GameState.LOADING);
-            String ev = "ground object " + id + " at scene " + x + "," + y + "," + z + " removed " + removed + "; setGameState(LOADING), state " + c.getGameState();
-            p.later(row, () -> {
-                net.runelite.api.GroundObject g = c.getTopLevelWorldView().getScene().getTiles()[z][x][y].getGroundObject();
-                p.set(row, removed && g != null && g.getId() == id ? "pass" : "mismatch", ev + "; next tick: " + (g == null ? "none" : "ground object " + g.getId()
-                    + (g.getHash() == hash ? " (same hash)" : "")) + ", state " + c.getGameState());
-            });
-        });
-    }
-
-    // shortcut: the server answers an IF_BUTTON in the tick it reads it, so 5 ticks without the switcher is a mismatch; a longer wait has no fact to end on.
-    static Check hopperOpened(ApiProbePlugin p, Row row, int ticks) {
-        return () -> {
-            Widget w = p.client.getWidget(69, 0);
-            boolean open = w != null && !w.isHidden();
-            if (!open && ticks < 5) { p.later(row, hopperOpened(p, row, ticks + 1)); return; }
-            p.set(row, open ? "pass" : "mismatch", "op 1 (World Switcher) on 182:3: world switcher 69 " + (open ? "open" : "not open") + " after " + ticks + " tick(s)");
-        };
-    }
-
-    // shortcut: the switcher's list arrives by an http fetch the client starts when it opens; 50 ticks without another listed world is a skip; a longer wait has no fact to end on.
-    static void hopToWorld(ApiProbePlugin p, Row row, int ticks) {
-        Client c = p.client;
-        int from = c.getWorld();
-        net.runelite.api.World[] list = c.getWorldList();
-        net.runelite.api.World to = null;
-        StringBuilder ids = new StringBuilder();
-        if (list != null) for (net.runelite.api.World w : list) if (w != null) {
-            ids.append(ids.length() == 0 ? "" : ",").append(w.getId());
-            if (to == null && w.getId() != from) to = w;
-        }
-        if (to == null && ticks < 50) { p.later(row, () -> hopToWorld(p, row, ticks + 1)); return; }
-        if (to == null) { p.set(row, "skipped", "the world list (" + (list == null ? "not loaded" : ids) + ") has no world but the current " + from + " to hop to after " + ticks + " tick(s)"); return; }
-        c.hopToWorld(to);
-        p.later(row, hopped(p, row, to, from, 1));
-    }
-
-    /**
-     * The hop's check, on the logged-in ticks only (the probe pauses while the client hops): on the asked world, else the op
-     * again every 5 ticks (the server refuses a switch within 20 ticks of combat, which the run set-up's fight leaves), 8 times.
-     */
-    static Check hopped(ApiProbePlugin p, Row row, net.runelite.api.World to, int from, int ticks) {
-        return () -> {
-            int now = p.client.getWorld();
-            if (now != to.getId() && ticks < 40) {
-                if (ticks % 5 == 0) p.client.hopToWorld(to);
-                p.later(row, hopped(p, row, to, from, ticks + 1));
-                return;
-            }
-            p.set(row, now == to.getId() ? "pass" : "mismatch", "op 1 (Switch) on 69:18[" + to.getId() + "] from world " + from + ": logged in on world " + now
-                + " after " + ticks + " logged-in tick(s), game state " + p.client.getGameState());
-        };
     }
 
     /** Ground objects in the scene whose definition has no action and no impostors. */
@@ -1903,15 +1845,6 @@ public class ApiProbePlugin extends Plugin {
         Tile t = s.getTiles()[z][x][y];
         if (t != null) for (net.runelite.api.GameObject g : t.getGameObjects()) if (g != null && g.getHash() == hash) return true;
         return false;
-    }
-
-    /** A tile with a ground object, not the local player's. */
-    static Tile groundTile(Client c) {
-        LocalPoint lp = c.getLocalPlayer().getLocalLocation();
-        for (Tile[] col : c.getTopLevelWorldView().getScene().getTiles()[c.getTopLevelWorldView().getPlane()])
-            for (Tile t : col)
-                if (t != null && t.getGroundObject() != null && !(t.getSceneLocation().getX() == lp.getSceneX() && t.getSceneLocation().getY() == lp.getSceneY())) return t;
-        return null;
     }
 
     static String wid(int id) {
