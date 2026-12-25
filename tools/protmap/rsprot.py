@@ -151,13 +151,44 @@ def paths(lines):
     return out
 
 
+REST = re.compile(r'\.buffer\.copy\(\)|\breaderIndex\([\w.]*writerIndex\(\)\)|\bskipBytes\([\w.]*readableBytes\(\)\)')
+LOOP = re.compile(r'\b(?:for|while|repeat|forEach)\b')
+
+
+def flat_loops(unit):
+    """unit with each loop whose body is straight-line fixed reads or writes written as one line `LOOP(<tokens>)`
+    (an entry the loop repeats), and the rest of the packet taken whole (`buffer.copy()`) as `REST()`."""
+    lines, out, i = unit.split('\n'), [], 0
+    while i < len(lines):
+        ln = lines[i]
+        if LOOP.search(ln) and BLOCK.match(ln) and ln.rstrip().endswith('{'):
+            j = close_of(lines, i)
+            body = lines[i + 1:j]
+            toks = [token(m.group(1)) for b in body for m in TOKEN.finditer(b)]
+            if toks and not any('{' in b or '}' in b for b in body) and all(re.match(r'p\d', t) for t in toks):
+                out.append('LOOP(%s)' % ' '.join(toks))
+                i = j + 1
+                continue
+        if not REST.search(ln):
+            out.append(ln)
+        elif 'REST()' not in out:
+            out.append('REST()')
+        i += 1
+    return '\n'.join(out)
+
+
 def tokens(unit):
-    """A codec's wire tokens in order: a fixed-width transform (p2Alt1), str, smart (pSmart*), or another variable
-    call by name; when a call sits in a branch or a loop, a Branches reason ('the codec branches (..)' / 'the codec
-    loops (..)') carrying each path's tokens."""
+    """A codec's wire tokens in order: a fixed-width transform (p2Alt1), str, smart (pSmart*), 'loop(<tokens>)' (a
+    loop of fixed entries), 'rest' (the rest of the packet taken whole), or another variable call by name; when a
+    call sits in a branch or another loop, a Branches reason ('the codec branches (..)' / 'the codec loops (..)')
+    carrying each path's tokens."""
     out, depth, opened, kinds = [], 0, [], []
-    unit = huffman(unit)
+    unit = flat_loops(huffman(unit))
     for line in unit.split('\n'):
+        m = re.fullmatch(r'LOOP\((.*)\)', line)
+        if m or line == 'REST()':
+            out.append('loop(%s)' % m.group(1) if m else 'rest')
+            continue
         if BLOCK.match(line) and '{' in line:
             opened.append(depth)
             kinds.append('loops' if re.search(r'\b(?:for|while|repeat|forEach)\b', line) else 'branches')

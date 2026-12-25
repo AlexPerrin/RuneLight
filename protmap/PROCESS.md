@@ -75,8 +75,17 @@ hands the buffer on to): a string, a smart, a huffman text (a smart length then 
 spliced into the handler's sequence; else the reason it stops (it loops over entries or the rest of the packet, it
 reads no byte, it hands the buffer to several functions). A codec that branches or loops is compared path by path
 (rsprot.Branches: an if taken and not, each else and when arm, a loop's body once): the row passes when the client's
-reads are one path; a fixed layout must equal every path. A row not run names its reason in check.md's 'Not run'
-list.
+reads are one path; a fixed layout must equal every path. A C->S sender's call given the packet's buffer object (8
+below the constructor's argument on the stack) is a write helper (extract.callee_writes): its fixed writes (a p2, p4
+or p8 helper) are spliced in at the position, a string copy, a smart or a huffman text cuts the sequence like a reader
+call, a call given the packet object itself is the send. A handler reads a smart inline as one (a byte, two when its
+sign is set: cparse.inline_smart). A loop's stores are one entry ('loop:' its fields), compared with a codec loop
+over fixed entries (rsprot 'loop(..)') entry against body, or taken by a codec that keeps the rest of the packet whole
+('rest': `buffer.copy()`, `skipBytes(readableBytes())`) when it is the packet's last part. Where a handler's if / else
+tests a value read from the packet, or a sender's if / else writes, each path is its own sequence (cparse.branches;
+extracted.json `variants`) and every one must be a path of the codec; a test of the client's own state (a lookup by a
+read value) is no packet path. A byte set to one of a few constants takes the transform under which they are small
+values (0x80 0x7f 0x7e: Alt3). A row not run names its reason in check.md's 'Not run' list.
 
 241.4, 242.3 and 242r (242.3 in RSProt 243's names) are records of the revision-keyed process; 243 is 243.2's record made
 by it from 242r (fork-revision-243), kept as the reference the derived 243.2 was checked against (now equal: the clan
@@ -85,8 +94,8 @@ request pair, twins whose same opcode is no evidence across revisions, is settle
 | Build | From | Steps | Ghidra passes | Functions changed / unmatched | S->C / C->S | size | widths | carry-over | by hand | dead | open | check failures | bench differences | native offsets (changed, undecided) | Tooling changed for the next build |
 |---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
 | 241.4 | (none) | by hand | - | - | 151 / 102 | 15 | 4 | 0 | 221 | 13 | 0 | 3 | 0 | - | first revision through the tool: size tables found by multiset distance and the client's opcode bound, the constructor by its literal opcodes, layouts read from the decompiled C |
-| 242.3 | 241.4 | by hand | - | - | 153 / 110 | 22 | 14 | 191 (and 17 by code, 3 by layout) | 3 | 13 | 0 | 1 | 0 | by hand (port_offsets.py per address) | carry-over by menu op; prots renamed by RSProt matched by base name and size; fingerprints keep numbers below 0x100 and add each case's callees |
-| 242.4 | 242.3 | 2 | 4 (2 project, 2 decompile) | 488 / 6 | 153 / 110 | 0 | 0 | 250 | 0 | 13 | 0 | 1 | 0 | 600 (142, 0) | the build is the unit: re-build.sh and rematch.py; a row carries at its opcode within a revision, so 242's hand rows (the twins, SET_WEBSITE_TOKEN) need none |
+| 242.3 | 241.4 | by hand | - | - | 153 / 110 | 22 | 14 | 191 (and 17 by code, 3 by layout) | 3 | 13 | 0 | 2 | 0 | by hand (port_offsets.py per address) | carry-over by menu op; prots renamed by RSProt matched by base name and size; fingerprints keep numbers below 0x100 and add each case's callees |
+| 242.4 | 242.3 | 2 | 4 (2 project, 2 decompile) | 488 / 6 | 153 / 110 | 0 | 0 | 250 | 0 | 13 | 0 | 2 | 0 | 600 (142, 0) | the build is the unit: re-build.sh and rematch.py; a row carries at its opcode within a revision, so 242's hand rows (the twins, SET_WEBSITE_TOKEN) need none |
 | 243.1 | 242.4 | 2 | 4 | 828 / 45 | 153 / 110 | 19 | 13 | 198 (and 14 by code, 2 by layout) | 4 | 13 | 0 | 0 | 0 | 600 (169, 0) | a predecessor of another revision read through protmap/renames.tsv (RSProt's 242 -> 243 renames, which 242r applied by hand); the 4 hand rows are revision 243's two twin pairs, made once and carried to every later 243 build |
 | 243.2 | 243.1 | 2 | 4 | 902 / 24 | 153 / 110 | 2 | 0 | 248 | 0 | 13 | 0 | 0 | 0 | 600 (239, 1) | the native offsets written inline (g_base globals, Client fields as c + 0x...) carried too, a Client field few functions vote on by its neighbours' shift |
 | 243.3 | 243.2 | 2 | 4 | 420 / 4 | 153 / 110 | 0 | 0 | 250 | 0 | 13 | 0 | 0 | 0 | 600 (244, 0) | none for the protocol (its tables equal 243.2's); native offsets: a sub-struct passed by address moves as one block, decided rows in native-hand.tsv; next: the open rows decided at the live check, fingerprints with string symbols' addresses erased (they shift between builds) |
@@ -95,12 +104,12 @@ request pair, twins whose same opcode is no evidence across revisions, is settle
 
 | Build | Round-trip pass / fail / not run | Not run by kind (check.md lists each row's reason) |
 |---|---|---|
-| 241.4 | 155 / 4 / 81 | layout not fully read 32, a call given the buffer not followed 19, other 16, var-size (the fixed part only) 11, the client branches where the codec does 3 |
-| 242.3 | 172 / 1 / 77 | layout not fully read 26, a call given the buffer not followed 20, other 16, var-size (the fixed part only) 12, the client branches where the codec does 3 |
-| 242.4 | 172 / 1 / 77 | layout not fully read 26, a call given the buffer not followed 20, other 16, var-size (the fixed part only) 12, the client branches where the codec does 3 |
-| 243.1 | 167 / 0 / 83 | layout not fully read 32, a call given the buffer not followed 17, other 16, var-size (the fixed part only) 12, the client branches where the codec does 3, extended-info readers 3 |
-| 243.2 | 169 / 0 / 81 | layout not fully read 30, a call given the buffer not followed 17, other 16, var-size (the fixed part only) 12, the client branches where the codec does 3, extended-info readers 3 |
-| 243.3 | 169 / 0 / 81 | layout not fully read 30, a call given the buffer not followed 17, other 16, var-size (the fixed part only) 12, the client branches where the codec does 3, extended-info readers 3 |
+| 241.4 | 176 / 3 / 61 | a call given the buffer not followed 23, layout not fully read 15, other 11, the client branches where the codec does 6, var-size (the fixed part only) 6 |
+| 242.3 | 189 / 2 / 59 | a call given the buffer not followed 24, other 12, layout not fully read 10, var-size (the fixed part only) 7, the client branches where the codec does 6 |
+| 242.4 | 190 / 2 / 58 | a call given the buffer not followed 24, other 12, layout not fully read 10, the client branches where the codec does 6, var-size (the fixed part only) 6 |
+| 243.1 | 190 / 0 / 60 | a call given the buffer not followed 21, layout not fully read 13, other 10, var-size (the fixed part only) 7, the client branches where the codec does 6, extended-info readers 3 |
+| 243.2 | 191 / 0 / 59 | a call given the buffer not followed 21, layout not fully read 13, other 10, the client branches where the codec does 6, var-size (the fixed part only) 6, extended-info readers 3 |
+| 243.3 | 191 / 0 / 59 | a call given the buffer not followed 21, layout not fully read 13, other 10, the client branches where the codec does 6, var-size (the fixed part only) 6, extended-info readers 3 |
 
 A call not followed names what stops it (it loops over entries or the rest of the packet, reads no byte, hands the
 buffer to several functions); other is shapes differ, a segment not read, p8, a transform unread, a loop entry, no
@@ -110,22 +119,23 @@ codec, a var-size zone payload; each row's own reason is in check.md.
 the previous build, the one desktop encoder of the layout, or a hand row with its evidence), 8 '?' each with its
 reason from the client: 5 blocks the client skips (player 0x8, 0x100000: 1 byte; NPC 0x10000, 0x4: 3 bytes, 0x800000:
 1 byte), player 0x40 (4 bytes skipped, a counted copy discarded), player 0x200 (three strings, no RSProt block), NPC
-0x1000000 (the body customisation reader without the recolour-all short, no RSProt block). Its generated module: 150
-codecs (80 encoders, 60 decoders, 10 zone payloads), 109 prots hand-written (HAND.md, each with its reason: var-size
-67, the client layout not fully read 31, the rest named: none for a codec the generator cannot read), 1 tie
-(EVENT_NATIVE_MOUSE_CLICK_V2: the verified module unpacks one field into two properties), 68 same-width codecs by
-roles.tsv; 69 ties with roles.tsv withheld (a build with no verified module); compile ok. Against the hand-written
-module: 89 codecs equal over the 135 fields decided from the client's code, 35 codecs whose fields all come from
-roles.tsv (256 fields, equal by construction). check-module 243.3 on RSProt 7dafe0ab: green (169 pass, 0 fail, 81 not
+0x1000000 (the body customisation reader without the recolour-all short, no RSProt block). Its generated module: 159
+codecs (80 encoders, 69 decoders, 10 zone payloads), 100 prots hand-written (HAND.md, each with its reason), 1 tie
+(EVENT_NATIVE_MOUSE_CLICK_V2: the verified module unpacks one field into two properties), 74 same-width codecs by
+roles.tsv; 75 ties with roles.tsv withheld (a build with no verified module); compile ok. Against the hand-written
+module: 94 codecs equal over the 140 fields decided from the client's code, 39 codecs whose fields all come from
+roles.tsv (280 fields, equal by construction). check-module 243.3 on RSProt 7dafe0ab: green (191 pass, 0 fail, 59 not
 run, every extended-info block the client names written); on a28df3b5 the 10 blocks it drops (player freeze,
 transparency; NPC transparency, head, head icon and body customisation, base animation set, freeze, level change,
-name change: 7dafe0ab writes them); on 135e5490 the seven dropped blocks; on the generated module alone, 5 fallbacks
-to desktop codecs of another layout (MOVE_GAMECLICK, EVENT_NATIVE_MOUSE_CLICK_V2, UPDATE_REBOOT_TIMER_V2,
-SET_PLAYER_OP, IF_SETTEXT: var-size or tied prots it leaves to the hand-written module). Zone index 16 of 16.
+name change: 7dafe0ab writes them); on 135e5490 the seven dropped blocks; on the generated module alone, 7 fallbacks
+to desktop codecs of another layout (MOVE_GAMECLICK, MOVE_MINIMAPCLICK, EVENT_NATIVE_MOUSE_CLICK_V2, IF_SCRIPT_TRIGGER,
+UPDATE_REBOOT_TIMER_V2, SET_PLAYER_OP, IF_SETTEXT: var-size or tied prots it leaves to the hand-written module, now
+compared since their sequences are read). Zone index 16 of 16.
 
-The check failures of 241.4 (c2s 8 IF_SCRIPT_TRIGGER, 31 MOVE_GAMECLICK, 38 OPLOC6, s2c 108 CAM_TARGET_V4: the 241
-module's branching encoder writes the selector p1Alt2, the client reads p1Alt3) and 242.3 / 242.4 (c2s 76 OPPLAYERT
-field 3: the sender stores the high byte then the low byte ^ 0x80, p2Alt2, the 242 module reads p2Alt3) are those
+The check failures of 241.4 (c2s 31 MOVE_GAMECLICK, 38 OPLOC6, s2c 108 CAM_TARGET_V4: the 241 module's branching
+encoder writes the selector p1Alt2, the client reads p1Alt3) and 242.3 / 242.4 (c2s 76 OPPLAYERT field 3: the sender
+stores the high byte then the low byte ^ 0x80, p2Alt2, the 242 module reads p2Alt3; c2s 28 SEND_PING_REPLY's last
+byte: the sender, read through its p4 helpers, stores the constant 0x80 where the 242 module reads g1Alt1) are those
 revisions' reference modules against the client's code; no server runs 241 or 242.
 
 The extractor's shapes read since 243.3's first record: a sender's tail followed through its gotos to where the

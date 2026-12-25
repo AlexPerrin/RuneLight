@@ -536,6 +536,165 @@ class BranchPaths(unittest.TestCase):
         self.assertEqual((segs, calls), ([[[0, 1, 'p1'], [1, 4, 'p4Alt1'], [5, 2, 'p2']]], []))
         segs, calls = extract.splice([[[0, 1, 'p1']], []], ['str'])
         self.assertEqual(calls, ['str'])
+class WriteHelpers(unittest.TestCase):
+    """C->S senders that write through helpers given the buffer object, loops, the rest of a packet, handler paths."""
+
+    def helpers(self, files):
+        import tempfile
+        import extract
+        d = tempfile.mkdtemp()
+        for name, text in files.items():
+            with open(os.path.join(d, name + '.c'), 'w') as f:
+                f.write(text)
+        return lambda fn, i: extract.callee_writes(d, fn, i)
+
+    P4 = """void FUN_00000010(long param_1,uint param_2)
+{
+  uVar2 = FUN_00b5cb34();
+  uVar1 = (param_2 & 0xff00ff00) >> 8 | (param_2 & 0xff00ff) << 8;
+  uVar1 = uVar1 >> 0x10 | uVar1 << 0x10;
+  if ((uVar2 & 1) == 0) {
+    uVar1 = param_2;
+  }
+  *(uint *)(*(long *)(param_1 + 0x10) + *(long *)(param_1 + 0x18)) = uVar1;
+  *(long *)(param_1 + 0x18) = *(long *)(param_1 + 0x18) + 4;
+  return;
+}"""
+    P8 = """void FUN_00000020(long param_1,ulong param_2)
+{
+  uVar2 = FUN_00b5cb34();
+  uVar1 = (param_2 & 0xff00ff00ff00ff00) >> 8 | (param_2 & 0xff00ff00ff00ff) << 8;
+  uVar1 = (uVar1 & 0xffff0000ffff0000) >> 0x10 | (uVar1 & 0xffff0000ffff) << 0x10;
+  uVar1 = uVar1 >> 0x20 | uVar1 << 0x20;
+  if ((uVar2 & 1) == 0) {
+    uVar1 = param_2;
+  }
+  *(ulong *)(*(long *)(param_1 + 0x10) + *(long *)(param_1 + 0x18)) = uVar1;
+  *(long *)(param_1 + 0x18) = *(long *)(param_1 + 0x18) + 8;
+  return;
+}"""
+    STR = """void FUN_00000030(long param_1,undefined8 *param_2)
+{
+  memcpy((void *)(*(long *)(param_1 + 0x10) + *(long *)(param_1 + 0x18)),__src,__n);
+  lVar1 = *(long *)(param_1 + 0x18) + __n;
+  *(long *)(param_1 + 0x18) = lVar1 + 1;
+  *(undefined1 *)(*(long *)(param_1 + 0x10) + lVar1) = 0;
+  return;
+}"""
+    DTOR = """void FUN_00000040(long param_1)
+{
+  FUN_00b0fff0(*(long *)(param_1 + 8));
+  return;
+}"""
+    # 243.3 FUN_0069a524: RESUME_P_COUNTDIALOG (0x17, a p4 helper), RESUME_P_LONGDIALOG (9, a p8 helper),
+    # RESUME_P_STRINGDIALOG (0x62: the size byte, then a string helper), each sent, then the buffer freed
+    SENDER = """void FUN_0069a524(long param_1)
+{
+  switch(x) {
+  case 1:
+    F(&local_1d8,0x17,lVar16 + 0x9b0);
+    FUN_00000010(&ppppppuStack_1d0,(ulong)local_98 & 0xffffffff);
+    FUN_0061bebc(plVar22[0x617],&local_1d8);
+    FUN_00000040(&ppppppuStack_1d0);
+    break;
+  case 2:
+    F(&local_1d8,9,lVar16 + 0x9b0);
+    FUN_00000020(&ppppppuStack_1d0,lVar21);
+    FUN_0061bebc(plVar22[0x617],&local_1d8);
+    break;
+  case 3:
+    F(&local_1d8,0x62,lVar16 + 0x9b0);
+    *(byte *)((long)local_1b8 + local_1c0) = 0x18 - local_69;
+    local_1b8 = (byte ******)((long)local_1b8 + 1);
+    FUN_00000030(&ppppppuStack_1d0,&local_80);
+    FUN_0061bebc(plVar22[0x617],&local_1d8);
+    break;
+  }
+}"""
+
+    def test_fixed_and_string_helpers(self):
+        import extract
+        w = self.helpers({'00000010': self.P4, '00000020': self.P8, '00000030': self.STR, '00000040': self.DTOR})
+        got = {op: (fl, toks) for op, fl, _, toks in cparse.senders(self.SENDER, 'F', writer=w)}
+        self.assertEqual(got[0x17][0], [(0, 4, 'p4')])
+        self.assertEqual(got[9][0], [(0, 8, 'p8')])
+        self.assertEqual(extract.var_tokens(got[0x62][1], -1), ([[], []], ['str']))
+        rnd = __import__('random').Random(1)
+        self.assertIsNone(validate.round_trip(['p8'], [(0, 8, 'p8')], rnd))
+
+    def test_loop_entries_and_rest(self):  # 243.3 EVENT_KEYBOARD loops over entries; MOVE_MINIMAPCLICK skips the rest
+        u = ('    bound(P.EVENT_KEYBOARD) { b ->\n        val count = b.readableBytes() / 4\n'
+             '        for (i in 0..<count) {\n            val delta = b.g3Alt2()\n            keys[i] = b.g1Alt2().toByte()\n'
+             '        }\n        EventKeyboard(last, keys)\n    }')
+        self.assertEqual(rsprot.tokens(u), ['loop(p3Alt2 p1Alt2)'])
+        rnd = __import__('random').Random(1)
+        self.assertIsNone(validate.sequence(['loop(p3Alt2 p1Alt2)'], [[], []], ['loop:0:3:p3Alt2 3:1:p1Alt2'], rnd))
+        self.assertEqual(validate.sequence(['loop(p3Alt2 p1Alt2)'], [[], []], ['loop:0:3:p3Alt1 3:1:p1Alt2'], rnd)[0],
+                         'fail')
+        r = ('    bound(P.MOVE_MINIMAPCLICK) { b ->\n        val x = b.g2()\n        val key = b.g1Alt3()\n'
+             '        b.buffer.skipBytes(b.readableBytes())\n    }')
+        self.assertEqual(rsprot.tokens(r), ['p2', 'p1Alt3', 'rest'])
+        self.assertIsNone(validate.sequence(rsprot.tokens(r), [[(0, 2, 'p2'), (2, 1, 'p1Alt3'), (3, 2, 'p2')]], [], rnd))
+
+    def test_loop_store_entry(self):  # 243.3 EVENT_KEYBOARD's sender: one loop's stores are one entry
+        text = """void G(void)
+{
+  F(&local_1f8,0x45,x);
+  *(undefined2 *)(lStack_1e0 + local_1d8) = 0;
+  lVar70 = local_1d8 + 2;
+  do {
+    puVar4 = (undefined1 *)(lStack_1e0 + lVar70);
+    puVar4[3] = -(char)iVar23;
+    lVar70 = lVar70 + 4;
+    puVar4[1] = (char)lVar53;
+    puVar4[2] = (char)((ulong)lVar53 >> 8);
+    *puVar4 = (char)((ulong)lVar53 >> 0x10);
+  } while (uVar62 < uVar45);
+  local_1d8 = lVar70;
+}"""
+        op, fl, g, toks = cparse.senders(text, 'F')[0]
+        self.assertEqual(tuple(toks), ([[(0, 2, 'p2Alt1')], []], ['loop:0:3:p3Alt2 3:1:p1Alt2']))
+
+    def test_constant_set(self):  # 243.3 MOVE_MINIMAPCLICK's key: 0x80, 0x7e or 0x7f, a byte under Alt3
+        self.assertEqual(cparse.select_set({0x80, 0x7e, 0x7f}), '0x80 - %s')
+        self.assertEqual(cparse.select_set({0, 1}), '%s')
+
+    def test_handler_paths_and_smart(self):  # 243.3 s2c 26 MESSAGE_GAME: a smart inline, a flag, one or two strings
+        body = r"""
+    uVar82 = (ushort)*(char *)(lStack_1c0 + local_1b8);
+    if (*(char *)(lStack_1c0 + local_1b8) < '\0') {
+      lVar50 = local_1b8 + 2;
+      uVar99 = *(ushort *)(lStack_1c0 + local_1b8);
+      local_1b8 = lVar50;
+    }
+    else {
+      lVar50 = local_1b8 + 1;
+    }
+    local_1b8 = lVar50 + 1;
+    cVar15 = *(char *)(lStack_1c0 + lVar50);
+    if (cVar15 == '\x01') {
+      FUN_005961d0(auStack_1d0,&local_520,0);
+      FUN_005961d0(auStack_1d0,&local_520,0);
+    }
+    else {
+      FUN_005961d0(auStack_1d0,&local_520,0);
+    }
+"""
+        sym = {'lStack_1c0': 'B', 'local_1b8': 'P'}
+        paths = cparse.read_tokens(body, sym, 'lStack_1c0', paths=True)
+        self.assertEqual([c for _, c in paths], [['INLINE_SMART', 'FUN_005961d0', 'FUN_005961d0'],
+                                                 ['INLINE_SMART', 'FUN_005961d0']])
+        self.assertEqual(paths[0][0][1], [(0, 1, 'p1')])
+        # a test of the client's own state is no path of the packet
+        own = body.replace('(cVar15 ==', '(local_99 ==')
+        self.assertEqual(len(cparse.read_tokens(own, sym, 'lStack_1c0', paths=True)), 1)
+
+    def test_explain_branch_tokens(self):
+        b = rsprot.Branches('the codec branches (x)')
+        b.paths = [['smart', 'p1', 'str'], ['smart', 'p1']]
+        self.assertEqual(explain.show_tokens(b), 'the codec branches (x); paths: smart p1 str | smart p1')
+
+
 class NativeStructs(unittest.TestCase):
     """A sub-struct of the Client handed to a callee by address moves as one block (243.3: the ambient sound
     context, Client +0x2f10 in 242.3, moved +0x10), and a person's decided rows live in native-hand.tsv."""
