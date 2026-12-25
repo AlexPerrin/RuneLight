@@ -1912,8 +1912,8 @@ bool world_list(std::vector<WorldEntry>& out) {
     return true;
 }
 
-// The connected world's host and game ports, as setWorld (0x439038) / the arg parser (0x43d39c)
-// store them: host string Client +0x3098, ports +0x30b0/+0x30b4.
+// The connected world's host and game ports, as setWorld (243.3: 0x43ad74) stores them:
+// host string Client +0x30f0, ports +0x3108/+0x310c (the port pick at 0x43b09c).
 bool connection(std::string& host, int ports[2]) {
     uintptr_t c = client();
     if (!c) return false;
