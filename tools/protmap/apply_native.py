@@ -53,9 +53,9 @@ def main(argv):
         if ':' in where:
             f, line = where.split(':')
             lines, i = text(f), int(line) - 1
-            pat = re.compile(r'(?<![0-9A-Za-z_])%s(?![0-9A-Za-z_])' % re.escape(old), re.I)
+            pat = re.compile(r'(?<![0-9A-Za-z_])%s(?![0-9A-Za-z_])' % re.escape(name), re.I)  # the literal as written
             if not pat.search(lines[i]):
-                errors.append('%s: %s not on the line: %s' % (where, old, lines[i].strip()))
+                errors.append('%s: %s not on the line: %s' % (where, name, lines[i].strip()))
                 continue
             lines[i] = pat.sub(new, lines[i])
             changed += 1
