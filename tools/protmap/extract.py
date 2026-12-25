@@ -136,6 +136,8 @@ def callee_reads(cdec, fn, argi, depth=0):
     (a byte, or two when its top bit is set), 'huffman' (a smart length, then bytes decoded in a loop), a list of
     fields (a fixed read, spliced into the handler's sequence), or 'call FUN_x: why' (what stops the extractor). A
     function that reads nothing itself and hands the buffer to one other function is that function."""
+    if fn.startswith('INLINE_'):  # a read the handler makes inline (cparse.inline_smart)
+        return fn[7:].lower()
     f = os.path.join(cdec, fn[4:] + '.c')
     if not os.path.exists(f):
         return 'call %s: not decompiled' % fn
@@ -172,6 +174,51 @@ def callee_reads(cdec, fn, argi, depth=0):
     if fl and size and match_complete(fl, size):
         return [list(x) for x in sorted(fl)]
     return 'call %s: a fixed read the extractor does not read whole (%s, position %s)' % (fn, fmt(fl) or 'no fields', end)
+
+
+def callee_writes(cdec, fn, argi, depth=0):
+    """What fn, given a sender's buffer object as argument argi, writes: 'str' (bytes copied then a 0), 'smart' (a
+    byte, or two with the top bit set, by the value), 'huffman' (a smart length, then the encoder handed the buffer),
+    (stores, size) of a fixed write ({offset: (width, value)}, its parameters by name, spliced in by Seq.helper_call),
+    or 'call FUN_x: why' (what stops the extractor). A function that writes nothing itself and hands the buffer to one
+    other function is that function."""
+    f = os.path.join(cdec, fn[4:] + '.c')
+    if not os.path.exists(f):
+        return 'call %s: not decompiled' % fn
+    t = re.sub(r'/\*.*?\*/', '', open(f).read(), flags=re.S)
+    body = t[t.find('{'):]
+    prm = 'param_%d' % (argi + 1)
+    b = re.sub(r'\*\((?:long|ulong) \*\)\(%s \+ 0x10\)' % prm, 'BUFB', body)
+    b = re.sub(r'\*\((?:long|ulong) \*\)\(%s \+ 0x18\)' % prm, 'BUFP', b)
+    if 'BUFP' not in b:
+        passed = []
+        for m in re.finditer(r'\b(FUN_[0-9a-f]+)\(([^;]*)\)', body):
+            k = [i for i, a in enumerate(cparse._top_split(m.group(2))) if re.fullmatch(r'(?:\(\w+ \*?\))?%s' % prm, a.strip())]
+            if k:
+                passed.append((m.group(1), k[0]))
+        if len(passed) == 1 and depth < 3:
+            r = callee_writes(cdec, passed[0][0], passed[0][1], depth + 1)
+            return r if not isinstance(r, str) or not r.startswith('call ') else 'call %s: through %s' % (fn, r[5:])
+        return 'call %s: %s' % (fn, 'hands the buffer to %d functions (%s)' % (len(passed), ', '.join(p for p, _ in passed))
+                                if passed else 'writes no byte of the buffer')
+    if re.search(r'memcpy\(\(void \*\)\(BUFB \+ BUFP\)', b) and re.search(r'\(BUFB \+ \w+\) = 0;', b):
+        return 'str'
+    smart = re.search(r'< 0x80\)', b) and re.search(r'\| 0x8000', b)
+    if smart:
+        return 'huffman' if re.search(r'\bFUN_[0-9a-f]+\([^;]*\b%s \+ 0x10\)' % prm, body) else 'smart'
+    if re.search(r'\bdo \{|\bwhile \(|\bfor \(', b):
+        return 'call %s: writes the buffer in a loop' % fn
+    seq = cparse.Seq({'BUFB': 'B', 'BUFP': 'P'}, write=True)
+    for st in cparse.statements(b):
+        seq.step(st)
+    end = seq.sym.get('BUFP', 'P')
+    size = int(end[1:] or 0) if re.fullmatch(r'P\d*', end) else None
+    cover = sorted((k, w) for k, (w, _) in seq.stores.items())
+    if cover and size and cover[0][0] == 0 and sum(w for _, w in cover) == size and \
+            all(a[0] + a[1] == c[0] for a, c in zip(cover, cover[1:])):
+        return dict(seq.stores), size
+    return 'call %s: a fixed write the extractor does not read whole (%s, position %s)' % (
+        fn, ' '.join('%d:w%d' % kw for kw in cover) or 'no stores', end)
 
 
 def match_complete(fields, size):
@@ -229,34 +276,59 @@ def extract(rev_dir, so, project, program, dispatcher, desktop_s2c, desktop_c2s,
                    'fp': ' | '.join([fingerprint(body)] + [callee_fp(a) for a in callees[op]])}
         segs, calls = cparse.read_tokens(body, sym, b)
         if calls:
-            cut[op] = (body, segs, calls)
+            cut[op] = (body, [(segs, calls)] + cparse.read_tokens(body, sym, b, paths=True))
     obj = cparse.buffer_object(b)
     for _ in range(4):  # the functions the buffer is handed on to, decompiled as they are found
-        got = {op: [callee_reads(cdec, a, arg_index(body, a, obj)) for a in calls] for op, (body, _, calls) in cut.items()}
-        need = sorted({m for g in got.values() for r in g if isinstance(r, str)
+        got = {op: [[callee_reads(cdec, a, arg_index(body, a, obj)) for a in calls] for _, calls in vs]
+               for op, (body, vs) in cut.items()}
+        need = sorted({m for g in got.values() for v in g for r in v if isinstance(r, str)
                        for m in re.findall(r'(FUN_[0-9a-f]+): not decompiled', r)})
         if not need:
             break
         decompile(os.path.join(rev_dir, 'callees'), project, program, so, [int(a[4:], 16) for a in need])
-    for op, (body, segs, calls) in cut.items():
-        s2c[op]['segments'], s2c[op]['calls'] = splice(segs, got[op])
+    for op, (body, vs) in cut.items():
+        spliced = [splice(segs, g) for (segs, _), g in zip(vs, got[op])]
+        s2c[op]['segments'], s2c[op]['calls'] = spliced[0]
+        paths = []
+        for v in spliced[1:]:
+            if v not in paths:
+                paths.append(v)
+        if len(paths) > 1:  # the handler branches between reads: each path is compared
+            s2c[op]['variants'] = paths
     for op in range(s_n):
         s2c.setdefault(op, {'size': s_sizes[op], 'fields': [], 'fp': '', 'nocase': True})
     ctor_name = 'FUN_%08x' % (ctor + GBASE)
     c2s = {op: {'size': c_sizes[op], 'senders': []} for op in range(c_n)}
-    for f in sorted(os.listdir(decomp)):
-        t = open(os.path.join(decomp, f)).read()
-        if ctor_name + '(' not in t or f == '%08x.c' % (ctor + GBASE):
-            continue
+    files = [f for f in sorted(os.listdir(decomp)) if f != '%08x.c' % (ctor + GBASE)]
+    texts = {f: open(os.path.join(decomp, f)).read() for f in files}
+    texts = {f: t for f, t in texts.items() if ctor_name + '(' in t}
+    for _ in range(4):  # the write helpers senders hand the buffer to, decompiled as they are found
+        need = set()
+
+        def writer(fn, argi):
+            r = callee_writes(cdec, fn, argi)
+            need.update(re.findall(r'(FUN_[0-9a-f]+): not decompiled', r) if isinstance(r, str) else [])
+            return r
+        found = {f: cparse.senders(t, ctor_name, writer=writer) for f, t in texts.items()}
+        if not need:
+            break
+        decompile(os.path.join(rev_dir, 'callees'), project, program, so, [int(a[4:], 16) for a in sorted(need)])
+    for f, t in texts.items():
         fp = fingerprint(t)
-        for i, (op, fl, g, toks) in enumerate(cparse.senders(t, ctor_name)):
+        for i, (op, fl, g, toks) in enumerate(found[f]):
             if op < c_n:
-                c2s[op]['senders'].append({'func': f[:-2], 'idx': i, 'fields': fl, 'fp': fp, 'guard': g,
-                                           'tokens': var_tokens(toks, c_sizes[op])})
-    for op, e in c2s.items():  # a var-size packet's token sequence, when every sender writes the same one
-        toks = [json.dumps(sd['tokens']) for sd in e['senders'] if sd.get('tokens')]
-        if toks and len(toks) == len(e['senders']) and len(set(toks)) == 1:
+                sd = {'func': f[:-2], 'idx': i, 'fields': fl, 'fp': fp, 'guard': g,
+                      'tokens': var_tokens(toks, c_sizes[op])}
+                if getattr(toks, 'variants', None) and c_sizes[op] < 0:
+                    sd['paths'] = [var_tokens(t, c_sizes[op]) for t in toks.variants]
+                c2s[op]['senders'].append(sd)
+    for op, e in c2s.items():  # a var-size packet's token sequence, when every sender (every path of each) writes the same one
+        seqs = [t for sd in e['senders'] for t in (sd.get('paths') or [sd.get('tokens')])]
+        toks = [json.dumps(t) for t in seqs if t]
+        if toks and len(toks) == len(seqs) and len(set(toks)) == 1:
             e['segments'], e['calls'] = json.loads(toks[0])
+        elif toks and len(toks) == len(seqs):  # each sender or path its own sequence: each is compared
+            e['variants'] = [json.loads(t) for t in sorted(set(toks))]
         elif e['size'] < 0 and e['senders']:
             e['why'] = 'the senders write different sequences' if len(set(toks)) > 1 else \
                 'no store after the constructor call' if not any(sd['fields'] for sd in e['senders']) else \

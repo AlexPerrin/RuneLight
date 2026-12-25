@@ -1,23 +1,18 @@
 Zone index table (16 of 16 indices): LOC_ADD_CHANGE_V3 0 (dispatcher case), SCRIPTEDPROJ_ADD 1 (size), OBJ_UNCUSTOMISE 2 (by hand: zone function 0057707c case 2 calls FUN_00560140, which finds the tile obj of that id and quantity, clears its customisation (+0x48, +0x50) and releases it, the obj kept: an uncustomise; the twin of index 4 (both 7 bytes, widths 4 2 1)), LOC_ADD_CHANGE_V4 3 (dispatcher case), OBJ_DEL_V3 4 (by hand: zone function 0057707c case 4 calls FUN_0055f87c, which finds the tile obj of that id and quantity, unlinks it from the tile list and decrements the count: a delete; twin of index 2), LOC_MERGE 5 (dispatcher case), MAP_PROJANIM_V5 6 (size), OBJ_CUSTOMISE 7 (size and widths), OBJ_COUNT_V2 8 (size and widths), SOUND_AREA_V2 9 (dispatcher case), LOC_ANIM 10 (dispatcher case), OBJ_ENABLED_OPS 11 (size and widths), SCRIPTEDPROJ_CHANGE 12 (size), MAP_ANIM 13 (dispatcher case), OBJ_ADD_V3 14 (size and widths), LOC_DEL 15 (dispatcher case)
 
-# Not generated (109): each hand-written, with its reason
+# Not generated (100): each hand-written, with its reason
 
 Extended-info block bodies (extinfo.tsv; check-module checks a writer against it) and the prots below.
 
-- c2s 5 EVENT_MOUSE_CLICK: the client layout is not fully read (0:p1 2:p2 4:p1)
+- c2s 5 EVENT_MOUSE_CLICK: the desktop decoder is not straight-line (reads after other code)
 - c2s 6 EVENT_NATIVE_MOUSE_MOVE: var-size
 - c2s 7 FRIENDLIST_DEL: var-size
-- c2s 9 RESUME_P_LONGDIALOG: the client layout is not fully read ()
-- c2s 10 WINDOW_STATUS: the client layout is not fully read (0:p1 1:p1 3:p1)
-- c2s 15 IF_BUTTONT: the client layout is not fully read (0:p2Alt2 2:p1 4:p4 8:p1 10:p2Alt2 12:p4Alt3)
+- c2s 9 RESUME_P_LONGDIALOG: the desktop decoder is not straight-line (reads after other code)
 - c2s 19 IGNORELIST_DEL: var-size
-- c2s 23 RESUME_P_COUNTDIALOG: the client layout is not fully read ()
-- c2s 26 SEND_PING_REPLY: the client layout is not fully read ()
 - c2s 27 MESSAGE_PRIVATE: var-size
 - c2s 28 MOVE_GAMECLICK: var-size
 - c2s 30 MESSAGE_PUBLIC: var-size
 - c2s 32 FRIENDCHAT_JOIN_LEAVE: var-size
-- c2s 33 RSEVEN_STATUS: the client layout is not fully read ()
 - c2s 36 AFFINEDCLANSETTINGS_SETMUTED_FROMCHANNEL: var-size
 - c2s 37 HISCORE_REQUEST: var-size
 - c2s 38 EVENT_MOUSE_MOVE: var-size
@@ -25,19 +20,15 @@ Extended-info block bodies (extinfo.tsv; check-module checks a writer against it
 - c2s 53 CLIENT_CHEAT: var-size
 - c2s 57 CONNECTION_TELEMETRY: var-size
 - c2s 58 CLANCHANNEL_KICKUSER: var-size
-- c2s 61 OPLOC4_V2: the client layout is not fully read (0:p1 2:p2 4:p1Alt1 5:p1 6:p1 7:p1)
 - c2s 62 AFFINEDCLANSETTINGS_ADDBANNED_FROMCHANNEL: var-size
 - c2s 63 EVENT_NATIVE_MOUSE_CLICK_V2: tie: fields of one width (2 bytes: x, y, packed) and no verified role in roles.tsv
 - c2s 65 FRIENDLIST_ADD: var-size
 - c2s 69 EVENT_KEYBOARD: var-size
-- c2s 71 MEMBERSHIP_PROMOTION_ELIGIBILITY: the client layout is not fully read ()
-- c2s 74 IF_CRMVIEW_OP: the client layout is not fully read (0:p2Alt3)
 - c2s 83 IF_SCRIPT_TRIGGER: var-size
 - c2s 90 IGNORELIST_ADD: var-size
 - c2s 93 CLICKWORLDMAP: the desktop reads g4Alt3, the client writes 0:p1 1:p1 2:p1 3:p1
-- c2s 94 RESUME_P_OBJDIALOG: the client layout is not fully read ()
 - c2s 95 OPPLAYER3: the client layout is not fully read ()
-- c2s 97 UPDATE_PLAYER_MODEL_V2: the client layout is not fully read ()
+- c2s 97 UPDATE_PLAYER_MODEL_V2: the client layout is not fully read (0:p1 1:p2 3:p2 5:p2 7:p2 9:p2 11:p2 13:p2 15:p1 16:p1 17:p1 18:p1 19:p1)
 - c2s 98 RESUME_P_STRINGDIALOG: var-size
 - c2s 99 FRIENDCHAT_KICK: var-size
 - c2s 100 RESUME_P_NAMEDIALOG: var-size
@@ -114,16 +105,19 @@ Extended-info block bodies (extinfo.tsv; check-module checks a writer against it
 - s2c 6 MAP_PROJANIM_V5: zone index 6: the desktop writes p2 p1Alt3 p4 p1Alt1 p2Alt1 p2Alt2 p2Alt2 p2 p2Alt3 p3Alt1 p3Alt1, the client reads 0:p2Alt1 2:p1 3:p3Alt1 6:p1Alt3 7:p2 9:p2Alt3 11:p2Alt2 13:p2 15:p2Alt2 17:p1 18:p1 19:p1 20:p1 21:p3Alt3
 - s2c 12 SCRIPTEDPROJ_CHANGE: zone index 12: the client layout is not fully read (0:p3Alt3 3:p2 5:p2Alt1 7:p2 9:p2 10:p1 11:p2Alt1 13:p2Alt1 15:p2Alt1 17:p1Alt1)
 
-# Fields of one width, each identified by roles.tsv (68 codecs)
+# Fields of one width, each identified by roles.tsv (74 codecs)
 
 The property of each client field in wire order and where it comes from: the previous build's verified module at the same wire position (its transforms equal the client's), carried within a revision.
 
 - c2s 4 OPNPC1_V2: controlKey index subop (the verified module ~/src/rsprot-243/protocol/osrs-243/osrs-243-android at the same wire position (its transforms equal the client's))
 - c2s 8 OPOBJ2_V2: subop controlKey x id z (the verified module ~/src/rsprot-243/protocol/osrs-243/osrs-243-android at the same wire position (its transforms equal the client's))
+- c2s 10 WINDOW_STATUS: windowMode frameWidth frameHeight (the verified module ~/src/rsprot-243/protocol/osrs-243/osrs-243-android at the same wire position (its transforms equal the client's))
 - c2s 12 TELEPORT: level z oculusSyncValue x (the verified module ~/src/rsprot-243/protocol/osrs-243/osrs-243-android at the same wire position (its transforms equal the client's))
 - c2s 14 OPOBJ1_V2: z controlKey x subop id (the verified module ~/src/rsprot-243/protocol/osrs-243/osrs-243-android at the same wire position (its transforms equal the client's))
+- c2s 15 IF_BUTTONT: selectedSub selectedObj selectedCombinedId targetObj targetSub targetCombinedId (the verified module ~/src/rsprot-243/protocol/osrs-243/osrs-243-android at the same wire position (its transforms equal the client's))
 - c2s 21 OPLOCT_V2: x selectedCombinedId selectedObj controlKey selectedSub z id (the verified module ~/src/rsprot-243/protocol/osrs-243/osrs-243-android at the same wire position (its transforms equal the client's))
 - c2s 25 OPOBJT_V2: x z id controlKey selectedSub selectedCombinedId selectedObj (the verified module ~/src/rsprot-243/protocol/osrs-243/osrs-243-android at the same wire position (its transforms equal the client's))
+- c2s 26 SEND_PING_REPLY: value1 value2 gcPercentTime fps (the verified module ~/src/rsprot-243/protocol/osrs-243/osrs-243-android at the same wire position (its transforms equal the client's))
 - c2s 31 OPLOCT_V3: x selectedObj controlKey selectedSub z selectedCombinedId id (the verified module ~/src/rsprot-243/protocol/osrs-243/osrs-243-android at the same wire position (its transforms equal the client's))
 - c2s 42 OPLOC4_V3: id controlKey z x subop (the verified module ~/src/rsprot-243/protocol/osrs-243/osrs-243-android at the same wire position (its transforms equal the client's))
 - c2s 43 OPPLAYERT_V2: controlKey selectedObj selectedSub selectedCombinedId index (the verified module ~/src/rsprot-243/protocol/osrs-243/osrs-243-android at the same wire position (its transforms equal the client's))
@@ -134,11 +128,14 @@ The property of each client field in wire order and where it comes from: the pre
 - c2s 55 OPNPCT_V2: index selectedSub controlKey selectedObj selectedCombinedId (the verified module ~/src/rsprot-243/protocol/osrs-243/osrs-243-android at the same wire position (its transforms equal the client's))
 - c2s 59 OPLOC1_V2: controlKey z subop id x (the verified module ~/src/rsprot-243/protocol/osrs-243/osrs-243-android at the same wire position (its transforms equal the client's))
 - c2s 60 OPLOC3_V2: x subop controlKey id z (the verified module ~/src/rsprot-243/protocol/osrs-243/osrs-243-android at the same wire position (its transforms equal the client's))
+- c2s 61 OPLOC4_V2: id z subop controlKey x (the verified module ~/src/rsprot-243/protocol/osrs-243/osrs-243-android at the same wire position (its transforms equal the client's))
 - c2s 64 OPNPC2_V2: subop index controlKey (the verified module ~/src/rsprot-243/protocol/osrs-243/osrs-243-android at the same wire position (its transforms equal the client's))
 - c2s 66 EXAMINE_OBJ_V2: id z x (the verified module ~/src/rsprot-243/protocol/osrs-243/osrs-243-android at the same wire position (its transforms equal the client's))
 - c2s 67 OPOBJ3_V2: controlKey z x id subop (the verified module ~/src/rsprot-243/protocol/osrs-243/osrs-243-android at the same wire position (its transforms equal the client's))
+- c2s 71 MEMBERSHIP_PROMOTION_ELIGIBILITY: eligibleForIntroductoryPrice eligibleForTrialPurchase (the verified module ~/src/rsprot-243/protocol/osrs-243/osrs-243-android at the same wire position (its transforms equal the client's))
 - c2s 72 OPOBJ5_V2: subop z id x controlKey (the verified module ~/src/rsprot-243/protocol/osrs-243/osrs-243-android at the same wire position (its transforms equal the client's))
 - c2s 73 OPLOC2_V3: z subop x id controlKey (the verified module ~/src/rsprot-243/protocol/osrs-243/osrs-243-android at the same wire position (its transforms equal the client's))
+- c2s 74 IF_CRMVIEW_OP: behaviour3 sub behaviour1 combinedId behaviour2 serverTarget (the verified module ~/src/rsprot-243/protocol/osrs-243/osrs-243-android at the same wire position (its transforms equal the client's))
 - c2s 81 OPOBJ4_V2: z x controlKey subop id (the verified module ~/src/rsprot-243/protocol/osrs-243/osrs-243-android at the same wire position (its transforms equal the client's))
 - c2s 86 IF_BUTTOND: targetSub targetObj targetCombinedId selectedCombinedId selectedObj selectedSub (the verified module ~/src/rsprot-243/protocol/osrs-243/osrs-243-android at the same wire position (its transforms equal the client's))
 - c2s 87 SET_CHATFILTERSETTINGS: publicChatFilter privateChatFilter tradeChatFilter (the verified module ~/src/rsprot-243/protocol/osrs-243/osrs-243-android at the same wire position (its transforms equal the client's))
