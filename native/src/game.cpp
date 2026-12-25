@@ -4185,7 +4185,7 @@ namespace {
 // EntryList: +0x00 callbacks (0xa0 each: invoker at +0, storage at +0x10), +0x18 entries
 // (0x150 each). Entry: +0x50 target, +0xb8 option (24-byte strings, each followed by a small
 // arena), +0x120..+0x148 parameters, +0x14f kind byte.
-constexpr uint32_t kMgrMenu = 0x140, kMgrShown = 0x800, kMenuNodes = 0x140, kListEntries = 0x18;
+constexpr uint32_t kMgrMenu = 0x170, kMgrShown = 0x800, kMenuNodes = 0x140, kListEntries = 0x18;
 constexpr uint32_t kEntrySize = 0x150, kNodeSize = 0x18;
 
 uintptr_t menu_manager() {
@@ -4227,7 +4227,7 @@ bool menu_close() {
     if (!m || !g_build->menu_clear_model) return false;
     if (!read_at<uintptr_t>(m + kMgrShown)) return true;
     reinterpret_cast<void (*)(uintptr_t)>(g_base + g_build->menu_clear_model)(m + kMgrMenu);
-    reinterpret_cast<void (*)(uintptr_t)>(g_base + g_build->menu_clear_display)(m + 0x540);
+    reinterpret_cast<void (*)(uintptr_t)>(g_base + g_build->menu_clear_display)(m + 0x580);
     *reinterpret_cast<uintptr_t*>(m + kMgrShown) = 0;
     return true;
 }
@@ -4235,8 +4235,8 @@ bool menu_close() {
 bool menu_reorder(const std::vector<int>& order) {
     uintptr_t m = menu_manager();
     if (!m || !g_build->menu_build_display) return false;
-    uintptr_t display = m + 0x540, model = m + kMgrMenu;
-    uintptr_t layout = read_at<uintptr_t>(m + 0x7c8);
+    uintptr_t display = m + 0x580, model = m + kMgrMenu;
+    uintptr_t layout = read_at<uintptr_t>(m + 0x808);
     // Shown is the model itself for long-press menus (drawn from it directly), or the display
     // built from it (0x599f68), which is rebuilt below.
     uintptr_t shown = read_at<uintptr_t>(m + kMgrShown);
@@ -4308,7 +4308,7 @@ bool menu_build_at(int x, int y) {
         *reinterpret_cast<int32_t*>(handler + 0x30) = saved[1];
     }
     // +0xa20 = 2 once built (1 = deferred to the next frame, which we don't use).
-    if (read_at<uint8_t>(m + 0xa20) != 2) {
+    if (read_at<uint8_t>(m + 0xa60) != 2) {
         menu_discard();
         return false;
     }
@@ -4321,14 +4321,14 @@ void menu_discard() {
     // As the touch handler after a tap's select: clear the model, build state back to 0, so the
     // show branch of 0x599f68 (nodes non-empty) never shows it.
     reinterpret_cast<void (*)(uintptr_t)>(g_base + g_build->menu_clear_model)(m + kMgrMenu);
-    *reinterpret_cast<uint8_t*>(m + 0xa20) = 0;
+    *reinterpret_cast<uint8_t*>(m + 0xa60) = 0;
 }
 
 bool menu_point_raw(int& x, int& y) {
     uintptr_t m = menu_manager();
     if (!m) return false;
-    x = read_at<int32_t>(m + 0x2a8);
-    y = read_at<int32_t>(m + 0x2ac);
+    x = read_at<int32_t>(m + 0x2d8);
+    y = read_at<int32_t>(m + 0x2dc);
     return true;
 }
 
@@ -4337,8 +4337,8 @@ bool menu_point(int& x, int& y) {
     if (!m || !read_at<uintptr_t>(m + kMgrShown)) return false;
     // Long-press point in UI-canvas units (menu model +0x168); the menu is drawn centred on x
     // with its top at y. Found by diffing MenuManager with menus open at two points (2026-10-16).
-    x = read_at<int32_t>(m + 0x2a8);
-    y = read_at<int32_t>(m + 0x2ac);
+    x = read_at<int32_t>(m + 0x2d8);
+    y = read_at<int32_t>(m + 0x2dc);
     return true;
 }
 
