@@ -3,8 +3,8 @@
 
 Rewrites, in place and at equal length:
   * the login RSA modulus (256 hex digits, parsed by a static initializer at load time),
-  * the jav_config.ws and slr.ws URLs (copied into std::strings with a hard-coded length of 56,
-    so replacements are padded to exactly that length with a dummy query parameter). The padding
+  * the jav_config.ws and slr.ws URLs (copied into std::strings with a hard-coded length, so each
+    replacement is padded to its original's length with a dummy query parameter). The padding
     contains "jagex.com" because the client only trusts a live config (param 15 = 0) whose URL
     contains jagex.com or runescape.com (checked by a substring search).
 
@@ -26,9 +26,12 @@ ORIG_MODULI = {  # Jagex's login modulus per official build (the one present is 
     ),
 }
 MODULUS_LEN = 256
-URLS = {
-    b"https://oldschool.config.runescape.com/jav_config.ws?m=0": "/jav_config.ws?m=0",
-    b"https://oldschool.config.runescape.com/slr.ws?order=LPWM": "/slr.ws?order=LPWM",
+URLS = {  # path -> the official URLs it replaces (one per build family; the one present is replaced)
+    "/jav_config.ws?m=0": [b"https://oldschool.config.runescape.com/jav_config.ws?m=0"],
+    "/slr.ws?order=LPWM": [
+        b"https://oldschool.config.runescape.com/slr.ws?order=LPWM",  # 242.3
+        b"http://www.runescape.com/g=oldscape/slr.ws?order=LPWM",  # 243.3
+    ],
 }
 
 
@@ -66,8 +69,13 @@ def main() -> None:
     if len(found) != 1:
         sys.exit(f"RSA modulus: expected one known official modulus, found {found or 'none'} (different client build?)")
     replace_once(data, ORIG_MODULI[found[0]], modulus, "RSA modulus")
-    for old, path in URLS.items():
-        replace_once(data, old + b"\0", padded_url(args.server, path, len(old)) + b"\0", path.split("?")[0])
+    for path, olds in URLS.items():
+        what = path.split("?")[0]
+        found = [old for old in olds if old + b"\0" in data]
+        if len(found) != 1:
+            sys.exit(f"{what}: expected one known official URL, found {len(found)} (different client build?)")
+        old = found[0]
+        replace_once(data, old + b"\0", padded_url(args.server, path, len(old)) + b"\0", what)
     open(args.output, "wb").write(data)
 
 
