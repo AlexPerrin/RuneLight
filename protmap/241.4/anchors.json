@@ -1,6 +1,6 @@
 {
- "so": "~/osrs-plugins-reverse/re/osclient.so",
- "project": "~/osrs-plugins-reverse/re/ghidra/osclient",
+ "so": "~/osrs-plugins-reverse/re/241.4/osclient.so",
+ "project": "~/osrs-plugins-reverse/re/241.4/ghidra/osclient",
  "dispatcher": "0x541dd4",
  "rsprot": "~/src/rsprot-242",
  "prev": null,

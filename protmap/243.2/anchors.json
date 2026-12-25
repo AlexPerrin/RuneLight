@@ -5,5 +5,9 @@
  "rsprot": "~/src/rsprot-243",
  "prev": "243.1",
  "revision": "243",
- "reference": "~/src/rsprot-243/protocol/osrs-243/osrs-243-android"
+ "reference": "~/src/rsprot-243/protocol/osrs-243/osrs-243-android",
+ "extinfo": {
+  "player": "0x5b5d54",
+  "npc": "0x5717f8"
+ }
 }

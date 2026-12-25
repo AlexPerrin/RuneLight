@@ -2,6 +2,7 @@
 """Carry one archived build's reversing to the next: function matching, protocol anchors, native offsets.
 
     rematch.py <re/prev build> <re/build>        (tools/protmap/re-build.sh <build> <prev> runs it)
+    rematch.py --functions <re/prev> <re/build>  only match/functions.tsv (a record made before the build chain)
 
 Writes re/<build>/match/functions.tsv: every function of the previous .so (.eh_frame_hdr starts) and its match:
 same (its normalised body, relocations masked, is unique in both and equal), calls (the positional callee of a same
@@ -136,12 +137,11 @@ def native_items():
     name, ids, vals = entries[-1]  # the newest build the sources hold
     assert len(vals) == len(fields), 'game.cpp: %d Layout fields, %d values in %s' % (len(fields), len(vals), name)
     items += [('game.cpp', n, k, v, c) for (n, k, c), v in zip(fields, vals)]
-    for f in ('script_hooks.cpp', 'draw_hide.cpp', 'npc_probe.cpp', 'friends_probe.cpp'):
+    for f in ('game.cpp', 'script_hooks.cpp', 'draw_hide.cpp', 'npc_probe.cpp', 'friends_probe.cpp', 'jni_bridge.cpp'):
         text = open(os.path.join(REPO, 'native', 'src', f)).read()
-        for m in re.finditer(r'constexpr (uintptr_t|uint32_t) ([^;]+);', text):
-            for d in m.group(2).split(', k'):
-                d = d if d.startswith('k') else 'k' + d
-                mm = re.match(r'(\w+)(\[\d+\])?\s*=\s*(\{[^}]*\}|0x[0-9a-fA-F]+)', d)
+        for m in re.finditer(r'constexpr (uintptr_t|uint32_t) ([^;]+);', text):  # game.cpp: beside its Build entry
+            for d in re.split(r',\s*(?=k[A-Z])', m.group(2)):
+                mm = re.match(r'\s*(k\w+)(\[\d+\])?\s*=\s*(\{[^}]*\}|0x[0-9a-fA-F]+)', d)
                 if not mm:
                     continue
                 n, arr, v = mm.groups()
@@ -149,7 +149,7 @@ def native_items():
                     items.append((f, n, 'code', [int(x, 16) for x in re.findall(r'0x[0-9a-f]+', v)], []))
                 else:
                     items.append((f, n, 'addr' if m.group(1) == 'uintptr_t' else 'off', int(v, 16), []))
-    known = {v for _, _, k, v, _ in items if k in ('addr', 'off')}
+    known = {v for _, _, k, v, _ in items if k in ('addr', 'off')}  # an inline use of a named value: ported as it is
     for f in sorted(os.listdir(os.path.join(REPO, 'native', 'src'))):  # struct offsets written inline in code
         if not f.endswith('.cpp'):
             continue
@@ -158,18 +158,25 @@ def native_items():
             if 'constexpr' in code or re.match(r'\s*0x', code):
                 continue
             seen = set()
-            for base, x in re.findall(r'(?:\b(\w+(?:\(\))?) \+ |\(|, )(0x[0-9a-f]{3,8})\b', code):
-                if int(x, 16) in known or x in seen:
+            # after 'x + ', ') + ', '(', ', ', '? ', ': ', '{', 'case ' or '== ' (masks and bounds are not offsets)
+            for base, x in re.findall(r'(?:\b(\w+(?:\(\))?) \+ |\) \+ |\(|, |\? |: |\{|\bcase |== )(0x[0-9a-f]{3,8})\b', code):
+                if x in seen:
                     continue
                 seen.add(x)
-                if base == 'g_base':  # a global of the library, written inline
+                if int(x, 16) in known and (base in ('c', 'client()') or int(x, 16) >= 0x10000):
+                    items.append(('%s:%d' % (f, i), x, 'named', int(x, 16), []))
+                elif int(x, 16) in known:
+                    continue
+                elif base == 'g_base':  # a global of the library, written inline
                     items.append(('%s:%d' % (f, i), x, 'addr', int(x, 16), []))
-                elif len(x) <= 8:  # a struct offset; 'c' (client()) marks a Client one
-                    items.append(('%s:%d' % (f, i), x, 'inline', int(x, 16), ['client'] if base in ('c', 'client()') else []))
+                elif base in ('c', 'client()'):  # a Client offset
+                    items.append(('%s:%d' % (f, i), x, 'inline', int(x, 16), ['client']))
+                else:  # a struct offset, or an address of the library in a table (port_native tells them apart)
+                    items.append(('%s:%d' % (f, i), x, 'lit', int(x, 16), []))
     text = open(os.path.join(REPO, 'tools', 'agent.py')).read()
-    m = re.search(r'DATA_VADDR, DATA_END = (0x[0-9A-Fa-f]+), (0x[0-9A-Fa-f]+) \+ (0x[0-9A-Fa-f]+)', text)
+    m = re.search(r'DATA_VADDR, DATA_END = (0x[0-9A-Fa-f]+), (0x[0-9A-Fa-f]+)(?: \+ (0x[0-9A-Fa-f]+))?', text)
     items.append(('agent.py', 'DATA_VADDR', 'section', int(m.group(1), 16), []))
-    items.append(('agent.py', 'DATA_END', 'section', int(m.group(2), 16) + int(m.group(3), 16), []))
+    items.append(('agent.py', 'DATA_END', 'section', int(m.group(2), 16) + int(m.group(3) or '0', 16), []))  # apply_native writes the sum
     return name, ids, items
 
 
@@ -250,6 +257,10 @@ def apply_structs(rows, structs, member):
 
 def port_native(old, new, idx, lidx, fmap, items):
     """[(file, name, kind, old, new, how, votes)]."""
+    data = [(va, va + size) for name, (va, _o, size) in old.sec.items() if name in ('.data', '.bss', '.data.rel.ro')]
+    # a literal outside 'g_base + ' is an address when it is a function start or in a data section, else a struct offset
+    items = [(f, n, ('addr' if v in old.funcset or any(a <= v < b for a, b in data) else 'inline') if k == 'lit' else k, v, c)
+             for f, n, k, v, c in items]
     addr = {n: v for _, n, k, v, _ in items if k == 'addr'}
     rows, newaddr = [], {}
     for f, n, k, v, ctx in items:
@@ -340,9 +351,9 @@ def port_native(old, new, idx, lidx, fmap, items):
                 rows.append((f, n, k, v, None, 'section ?', ''))
     client = {(f, n) for f, n, k, v, ctx in items if k == 'inline' and ctx == ['client']}
 
-    def group(r):  # the struct of an offset row, or None
+    def group(r):  # the struct of an offset row, or None (a large kName offset is a Client one)
         if r[2] == 'off' and r[0] == 'game.cpp':
-            return r[1].split('_')[0]
+            return 'f' if r[1].startswith('k') and r[3] >= 0x10000 else r[1].split('_')[0]
         return 'f' if (r[0], r[1]) in client else None
     # a sub-struct of the Client handed to a callee by address moves as one block: its fields read through it
     targets = sorted(r[3] for r in rows if group(r) == 'f')
@@ -390,6 +401,16 @@ def port_native(old, new, idx, lidx, fmap, items):
             rows[i] = r[:4] + (r[3] + d, 'neighbours %+#x' % d, r[6])
         if not pick and len(shifts) > 1 and r[4] is not None and not voted:  # nothing decides: say so
             rows[i] = r[:4] + (None, 'neighbours disagree (%s)' % ' '.join('%+#x' % d for d in sorted(shifts)), r[6])
+    named = {}  # an inline use of a named value takes the named row's port (a Client offset or a large value)
+    for r in rows:
+        if r[2] in ('addr', 'off'):
+            named.setdefault(r[3], set()).add((r[1], r[4]))
+    for f, n, k, v, ctx in items:
+        if k == 'named':
+            ports = named.get(v, set())
+            news = {w for _n, w in ports}
+            rows.append((f, n, 'inline', v, news.pop() if len(news) == 1 else None,
+                         'as ' + '/'.join(sorted(m for m, _w in ports)), ''))
     order = {(f, n): i for i, (f, n, *_rest) in enumerate(items)}
     return sorted(rows, key=lambda r: order[(r[0], r[1])])
 
@@ -442,12 +463,11 @@ def fmt(v):
     return '%#x' % v
 
 
-def main(prev_dir, cur_dir):
+def main(prev_dir, cur_dir, functions_only=False):
     old, new = po.Elf(os.path.join(prev_dir, 'osclient.so')), po.Elf(os.path.join(cur_dir, 'osclient.so'))
     prev, build = os.path.basename(prev_dir.rstrip('/')), os.path.basename(cur_dir.rstrip('/'))
     out, rec = os.path.join(cur_dir, 'match'), os.path.join(REPO, 'protmap', build)
     os.makedirs(out, exist_ok=True)
-    os.makedirs(rec, exist_ok=True)
     idx = [po.Index(new, n) for n in (16, 32, 64)]
     fmap, added = match_functions(old, new, idx)
     hows = Counter(h for _, h in fmap.values())
@@ -461,6 +481,9 @@ def main(prev_dir, cur_dir):
         for a in old.funcs:
             b, how = fmap.get(a, (None, 'none'))
             f.write('%#x\t%s\t%s\n' % (a, fmt(b), how + (' changed' if a in changed_set else '')))
+    if functions_only:  # a record made before the build chain (242.3, 243): its function map alone, for match.py
+        return
+    os.makedirs(rec, exist_ok=True)
     summary = ['functions %s -> %s: %d old, %d new; matched %d (same %d, calls %d, window %d, order %d), of which '
                'code changed %d; unmatched old %d, new without a match %d' % (
                    prev, build, len(old.funcs), len(new.funcs), len(fmap), hows['same'], hows['calls'],
@@ -469,11 +492,14 @@ def main(prev_dir, cur_dir):
     pa = os.path.join(REPO, 'protmap', prev, 'anchors.json')
     if os.path.exists(pa):
         a = json.load(open(pa))
-        d = int(a['dispatcher'], 0) - GBASE
-        nd = fmap.get(d, (None,))[0]
-        if nd is None:
-            v = po.map_code(old, new, idx, d)
-            nd = v.most_common(1)[0][0] if v else None
+        def carry(ghidra):  # a function of the previous build (Ghidra address) in this one, or None
+            d = int(ghidra, 0) - GBASE
+            nd = fmap.get(d, (None,))[0]
+            if nd is None:
+                v = po.map_code(old, new, idx, d)
+                nd = v.most_common(1)[0][0] if v else None
+            return nd
+        nd = carry(a['dispatcher'])
         rev = re.match(r'\d+', build).group(0)
         prev_rev = a.get('revision', re.match(r'\d+', prev).group(0))
         root = a['rsprot'] if rev == prev_rev else '~/src/rsprot-%s' % rev
@@ -482,6 +508,8 @@ def main(prev_dir, cur_dir):
               'project': cur_dir.replace(os.path.expanduser('~'), '~') + '/ghidra/osclient',
               'dispatcher': fmt(nd + GBASE) if nd is not None else '?', 'rsprot': root, 'prev': prev,
               'revision': rev}
+        if a.get('extinfo'):  # the player and NPC extended-info readers
+            na['extinfo'] = {k: fmt(carry(v) + GBASE) if carry(v) is not None else '?' for k, v in a['extinfo'].items()}
         if os.path.isdir(os.path.expanduser(ref)):
             na['reference'] = ref
         os.makedirs(os.path.join(REPO, 'protmap', build), exist_ok=True)
@@ -504,7 +532,7 @@ def main(prev_dir, cur_dir):
             f.write('# file\tname\tkind\t%s\t%s\thow\tvotes\n' % (sname, build))
             for r in rows:
                 f.write('\t'.join([r[0], r[1], r[2], fmt(r[3]), fmt(r[4]), r[5], r[6]]) + '\n')
-        gm = [r for r in rows if r[0] == 'game.cpp']
+        gm = [r for r in rows if r[0] == 'game.cpp' and not r[1].startswith('k')]  # the Build fields
         bid = build_id(os.path.join(cur_dir, 'osclient.so'))
         vals = ', '.join(fmt(r[4]) if r[4] is not None else '/*?%s*/0' % r[1] for r in gm)
         with open(os.path.join(rec, 'native.inc'), 'w') as f:
@@ -538,6 +566,8 @@ def main(prev_dir, cur_dir):
 
 
 if __name__ == '__main__':
+    if len(sys.argv) == 4 and sys.argv[1] == '--functions':
+        sys.exit(main(sys.argv[2], sys.argv[3], True))
     if len(sys.argv) != 3:
         sys.exit(__doc__)
     main(sys.argv[1], sys.argv[2])

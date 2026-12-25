@@ -53,13 +53,127 @@ def round_trip(codec, client, rnd):
     """None when every value survives codec -> wire -> client, else the first failure."""
     vals = [rnd.randrange(1 << (8 * int(t[1]))) for t in codec]
     wire = [x for t, v in zip(codec, vals) for x in enc(t, v)]
+    if len(client) != len(vals) or len(wire) != sum(w for _, w, _ in client):
+        return 'shape', 'codec %s, client %s' % (' '.join(codec), ' '.join(n or '?' for _, _, n in sorted(client)))
     got = [dec(n, wire[k:k + w]) for k, w, n in sorted(client)]
-    if len(got) != len(vals) or len(wire) != sum(w for _, w, _ in client):
-        return 'shape', 'codec %s, client %s' % (' '.join(codec), ' '.join(n for _, _, n in sorted(client)))
     for i, (a, b) in enumerate(zip(vals, got)):
         if a != b:
             return 'fail', 'field %d: codec %s, client %s' % (i, codec[i], sorted(client)[i][2])
     return None
+
+
+READERS = ('str', 'smart', 'huffman')
+
+
+def sequence(codec, segs, calls, rnd):
+    """A codec's token sequence against the client's segments and reader calls: None when every fixed run round-trips
+    and each reader is the codec's token there, ('fail', why), or ('skip', the reason it is not compared)."""
+    if codec == 'none':
+        return 'skip', 'no Android codec'
+    if isinstance(codec, rsprot.Branches) and codec.paths:  # the client's reads against each path of the codec
+        res = [sequence(p, segs, calls, rnd) for p in codec.paths]
+        if any(r is None for r in res):
+            return None
+        near = [r for r in res if r[0] == 'fail' and not r[1].startswith('codec ')]  # a path of the client's shape
+        if near:
+            return 'fail', '%s (the path of the codec\'s %d of the client\'s shape)' % (near[0][1], len(res))
+        skips = [r for r in res if r[0] == 'skip']
+        if skips and len(skips) == len(res):
+            return skips[0]
+        return 'skip', 'the client\'s reads (%s) are no path of the branching codec (%s): the client branches too' % (
+            ' '.join(x for i, seg in enumerate(segs) for x in [n or '?' for _, _, n in sorted(seg)] +
+                     ([calls[i]] if i < len(calls) else [])), ' | '.join(' '.join(p) for p in codec.paths[:4]))
+    if codec is None or isinstance(codec, str):
+        return 'skip', codec or 'the codec branches or loops'
+    if any(not c.startswith('call ') and c not in READERS for c in calls):
+        return 'skip', next(c for c in calls if not c.startswith('call ') and c not in READERS)
+    if any(c.startswith('call ') for c in calls):
+        return 'skip', 'a call given the buffer the extractor does not follow (%s)' % '; '.join(c[5:] for c in calls if c.startswith('call '))
+    runs, kinds = [[]], []
+    for t in codec:
+        if t in READERS or not re.match(r'p\d', t):
+            kinds.append(t)
+            runs.append([])
+        else:
+            runs[-1].append(t)
+    for seg in segs:
+        if seg and (sorted(seg)[0][0] != 0 or any(a[0] + a[1] != b[0] for a, b in zip(sorted(seg), sorted(seg)[1:]))):
+            return 'skip', 'a segment between reader calls not fully read'
+    if any(not seg and run for seg, run in zip(segs, runs)) and len(runs) == len(segs):
+        return 'skip', 'a segment between reader calls not read'
+    blind = [(k, w) for seg in segs for k, w, n in seg if n is None]
+    if blind:
+        return 'skip', 'a field whose transform the extractor does not read (%d bytes)' % blind[0][1]
+    if any(rsprot.width(t[1:]) == 8 for run in runs for t in run):
+        return 'skip', 'a p8 field (the round-trip compares widths 1 to 4)'
+    if kinds != calls or len(runs) != len(segs):
+        return 'fail', 'codec %s, client %s' % (' '.join(codec), ' '.join(
+            x for i, seg in enumerate(segs) for x in [n for _, _, n in sorted(seg)] + ([calls[i]] if i < len(calls) else [])))
+    for run, seg in zip(runs, segs):
+        err = round_trip(run, seg, rnd)
+        if err:
+            return 'fail', err[1]
+    return None
+
+
+def context(work, x, a, rs):
+    """What row_check needs beyond the row: the zone function and its stubs' payload layouts, the extended-info
+    readers by call, the prots the module writes through a zone payload writer."""
+    zfn, zstubs, zlay = match.zone_of(work, x)
+    named = {'call FUN_%08x' % int(v, 16): 'the %s extended-info reader (extinfo.tsv; check-module checks the writers)' % k
+             for k, v in a.get('extinfo', {}).items()}
+    return {'zfn': zfn or 'none', 'zstubs': zstubs, 'zlay': zlay, 'named': named,
+            'zone_writers': getattr(rs, 'zone_writers', set())}
+
+
+def row_check(side, op, prot, size, e, c, tok, ctx, rnd):
+    """One mapped row's round-trip against codec layout c / tokens tok (the server's codec: the module's, else the
+    desktop one it falls back to): ('pass', None), ('fail', why), ('shape', why) or ('skip', the specific reason)."""
+    cf = match.client_fields(e)
+    why = 'var-size' if size < 0 else 'no codec on either side (Android module or desktop)' if c is None else \
+        'codec not straight-line' if None in c else 'client layout not fully read' if not match.complete(cf, size) \
+        else None
+    if why and c is not None and e.get('segments') is not None:  # a reader call cuts the layout
+        segs, calls = e['segments'], list(e['calls'])
+        zs, zl = ctx['zstubs'], ctx['zlay']
+        calls = [ctx['named'].get(k.split(':')[0], k.split(':')[0] if k.split(':')[0] == 'call ' + ctx['zfn'] else k)
+                 for k in calls]  # a known reader: the zone function, an extended-info reader
+        if side == 's2c' and op in zs and calls == ['call ' + ctx['zfn']] and not any(segs):  # a zone stub
+            segs, calls = [zl.get(zs[op], (0, []))[1]], []
+            if zl.get(zs[op], ('var',))[0] == 'var':
+                segs, calls = [[]], ['the zone payload is var-size']
+            elif prot not in ctx['zone_writers']:
+                segs, calls = [[]], ['the module writes it with no zone payload writer to compare']
+        err = sequence(tok, segs, calls, rnd)
+        if err is None:
+            return 'pass', None
+        return ('fail', '(sequence) ' + err[1]) if err[0] == 'fail' else ('skip', err[1])
+    if why == 'var-size':
+        return 'skip', 'var-size, %s' % (('the sender\'s writes not cut into a sequence: ' + e.get('why', 'no sender'))
+                                         if side == 'c2s' else 'the handler\'s reads past the fixed part not read (no '
+                                         'reader call given the buffer)')
+    if why == 'client layout not fully read':
+        got = {k + i for k, w, _ in cf for i in range(w)}
+        gone = [k for k in range(size) if k not in got]
+        if not cf:
+            return 'skip', 'client layout not fully read: the %s reads no byte the extractor follows' % (
+                'sender' if side == 'c2s' else 'case')
+        if not gone:
+            blind = [k for k, w, n in cf if n is None]
+            return 'skip', 'client layout not fully read: %s' % (
+                'a field whose transform the extractor does not read' if blind else
+                'fields that overlap (one byte read as part of two fields)')
+        return 'skip', 'client layout not fully read: byte%s %s of %d not read (read in pieces, or through a call)' % (
+            's' if len(gone) > 1 else '', ', '.join(map(str, gone)), size)
+    if why:
+        return 'skip', why
+    if isinstance(tok, rsprot.Branches) and tok.paths:  # a fixed layout against each path of a branching codec
+        err = sequence(tok, [cf], [], rnd)
+        return ('pass', None) if err is None else ('fail', '(paths) ' + err[1]) if err[0] == 'fail' else ('skip', err[1])
+    err = round_trip(c, cf, rnd)
+    if err:
+        return err
+    return 'pass', None
 
 
 def reference(anchor, work, rev):
@@ -83,18 +197,20 @@ def run(rec, work, rs, revision=None):
     ref = reference(a['reference'], work, revision or os.path.basename(rec)) if a.get('reference') else None
     rs.android = ref or rs.android
     refp = rs.android_prots()
-    codec = rs.android_codecs()
+    codec, toks, fb = rs.server_codecs()
+    ctx = context(work, x, a, rs)
     if refp:  # the hand-made module may keep a prot's older name (OPLOC1 for RSProt's OPLOC1_V2)
         for side, enum in zip(('s2c', 'c2s'), refp):
             desk = rs.s2c if side == 's2c' else rs.c2s
             ren = {n: match.successor(n, sz, desk) or n for n, _, sz in enum}
             enum[:] = [(ren[n], o, sz) for n, o, sz in enum]
             for n, d in ren.items():
-                if (side, n) in codec and d != n:
-                    codec[(side, d)] = codec.pop((side, n))
-    rnd = random.Random(int(os.path.basename(rec)) if os.path.basename(rec).isdigit() else os.path.basename(rec))
-    fails, shapes, bench = [], [], []
-    rt = {'pass': 0, 'fail': 0, 'skip': 0}
+                for m in (codec, toks, fb):
+                    if (side, n) in m and d != n:
+                        m[(side, d)] = m.pop((side, n))
+    rnd = random.Random(os.path.basename(rec))  # every build seeded by its name
+    fails, shapes, bench, rows_nr = [], [], [], []
+    rt, notrun = {'pass': 0, 'fail': 0, 'skip': 0}, {}
     for r in rows:
         side, op, prot, size, how = r[0], int(r[1]), r[2], int(r[3]), r[4]
         desk = (rs.s2c if side == 's2c' else rs.c2s)
@@ -112,19 +228,21 @@ def run(rec, work, rs, revision=None):
                 sorted(int(t[1]) for t in lay) != sorted(w for _, w, _ in cf):
             shapes.append('%s %d %s: client widths %s, RSProt %s' % (side, op, prot,
                          sorted(w for _, w, _ in cf), sorted(int(t[1]) for t in lay)))
-        c = codec.get((side, prot))
-        if size < 0 or not c or None in c or not match.complete(cf, size):
-            rt['skip'] += 1
-            continue
-        err = round_trip(c, cf, rnd)
-        if err and err[0] == 'shape':
-            rt['skip'] += 1
-            shapes.append('%s %d %s round-trip not compared: %s' % (side, op, prot, err[1]))
-        elif err:
-            rt['fail'] += 1
-            fails.append('%s %d %s round-trip: %s' % (side, op, prot, err[1]))
-        else:
+        res, why = row_check(side, op, prot, size, e, codec.get((side, prot)), toks.get((side, prot), 'none'), ctx, rnd)
+        if res == 'pass':
             rt['pass'] += 1
+        elif res == 'fail':
+            rt['fail'] += 1
+            fails.append('%s %d %s round-trip%s: %s' % (side, op, prot, ' (%s)' % fb[(side, prot)]
+                                                        if (side, prot) in fb else '', why))
+        else:
+            rt['skip'] += 1
+            key = 'shapes differ' if res == 'shape' else re.sub(r'bytes? [\d, ]+ of \d+', 'bytes', why)
+            key = re.sub(r' \(a (?:write|read) in .*\)$', '', key)
+            notrun[key] = notrun.get(key, 0) + 1
+            rows_nr.append('%s %d %s: %s' % (side, op, prot, why))
+            if res == 'shape':
+                shapes.append('%s %d %s round-trip not compared: %s' % (side, op, prot, why))
     if refp:
         for side, enum in zip(('s2c', 'c2s'), refp):
             want = {o: n for n, o, _ in enum}
@@ -135,13 +253,14 @@ def run(rec, work, rs, revision=None):
                     bench.append('%s %d: protmap %s (%s), reference %s' % (side, op, got, r[4], w))
     with open(os.path.join(rec, 'check.md'), 'w') as f:
         f.write('# protmap check, rev %s\n\n' % os.path.basename(rec))
-        f.write('Round-trip: %(pass)d pass, %(fail)d fail, %(skip)d not run (var-size, no Android codec, '
-                'the client layout not fully read, or shapes differ).\n\n' % rt)
+        f.write('Round-trip: %(pass)d pass, %(fail)d fail, %(skip)d not run' % rt + ' (%s).\n\n' % ', '.join(
+            '%s %d' % (k, v) for k, v in sorted(notrun.items(), key=lambda kv: -kv[1])))
         f.write('## Failures (%d)\n\n' % len(fails) + ''.join('- %s\n' % s for s in fails) + '\n')
         f.write('## Shapes not compared (%d)\n\nThe client reads a field in pieces (a packed coordinate or colour byte '
                 'by byte), or the codec branches, so field-by-field comparison does not apply; the size check '
                 'still does.\n\n' % len(shapes) + ''.join('- %s\n' % s for s in shapes) + '\n')
         f.write('## Bench against the hand-made mapping (%d differences)\n\n' % len(bench) +
-                ''.join('- %s\n' % s for s in bench))
+                ''.join('- %s\n' % s for s in bench) + '\n')
+        f.write('## Not run (%d): each row and its reason\n\n' % len(rows_nr) + ''.join('- %s\n' % s for s in rows_nr))
     print('rev %s: %d failures, round-trip %s, bench %d differences' % (os.path.basename(rec), len(fails), rt, len(bench)))
     return fails
