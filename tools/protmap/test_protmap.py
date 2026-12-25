@@ -6,6 +6,9 @@ import unittest
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import cparse  # noqa: E402
 import match  # noqa: E402
+import extinfo  # noqa: E402
+import index  # noqa: E402
+import module  # noqa: E402
 import validate  # noqa: E402
 
 T = ['p1', 'p1Alt1', 'p1Alt2', 'p1Alt3', 'p2', 'p2Alt1', 'p2Alt2', 'p2Alt3', 'p3', 'p3Alt1', 'p3Alt2', 'p3Alt3',
@@ -144,6 +147,61 @@ LAB_tail:
         self.assertEqual(match.successor('OPLOC1', 9, pool), 'OPLOC1_V3')
         self.assertEqual(match.successor('MESSAGE_PUBLIC', -1, pool), 'MESSAGE_PUBLIC')
         self.assertIsNone(match.successor('OPOBJ1', 8, pool))
+
+
+class ExtInfo(unittest.TestCase):
+    # the shapes of 243.3's player reader 0x5b5dc0: a block per set bit, one as the else of a `== 0` test, a counted loop
+    C = """
+  bVar31 = *(byte *)(*(long *)(param_2 + 0x10) + *(long *)(param_2 + 0x18));
+  if ((uVar36 >> 0xb & 1) == 0) {
+    uVar42 = 0xff;
+  }
+  else {
+    lVar35 = *(long *)(param_2 + 0x18);
+    *(long *)(param_2 + 0x18) = lVar35 + 1;
+    uVar42 = *(byte *)(*(long *)(param_2 + 0x10) + lVar35) ^ 0x80;
+  }
+  if ((uVar36 >> 4 & 1) != 0) {
+    lVar46 = *(long *)(param_2 + 0x18);
+    *(long *)(param_2 + 0x18) = lVar46 + 1;
+    for (uVar42 = *(byte *)(*(long *)(param_2 + 0x10) + lVar46) ^ 0x80; uVar42 != 0; uVar42 = uVar42 - 1) {
+      lVar46 = *(long *)(param_2 + 0x10);
+      lVar35 = *(long *)(param_2 + 0x18);
+      *(long *)(param_2 + 0x18) = lVar35 + 3;
+      cVar10 = *(char *)(lVar46 + lVar35);
+      uVar1 = *(ushort *)(lVar46 + lVar35 + 1);
+      FUN_1(-cVar10, uVar1);
+    }
+  }
+  if ((uVar36 >> 5 & 1) != 0) {
+    FUN_005961d0(param_2,&local_100,0);
+  }
+"""
+
+    def test_blocks(self):
+        base, pos, obj = extinfo.buffer_exprs(self.C)
+        var, bl = extinfo.blocks(self.C)
+        got = [(n, extinfo.read_block(b, base, pos, obj)) for n, b in bl]
+        self.assertEqual([(n, r[0], r[1], r[2]) for n, r in got],
+                         [(0xb, 1, [(0, 1, 'p1Alt1')], []),
+                          (4, 'var', [(0, 1, 'p1Alt1'), (1, 1, 'p1Alt2'), (2, 2, 'p2Alt1')], ['loop']),
+                          (5, 'var', [], ['call'])])
+
+
+class Module(unittest.TestCase):
+    def test_assign(self):
+        desk = [('p1', 'message.a'), ('p2', 'message.b'), ('p1', 'message.c')]
+        client = [(0, 1, 'p1Alt1'), (1, 1, 'p1'), (2, 2, 'p2Alt2')]
+        self.assertEqual(module.assign(desk, client), ([0, 2, 1], 1))  # a, c by the desktop's order: a tie
+        self.assertEqual(module.assign(desk, client, ['c', 'a', 'b']), ([2, 0, 1], 0))  # roles.tsv decides
+
+    def test_version(self):
+        import tempfile
+        import zipfile
+        with tempfile.NamedTemporaryFile(suffix='.apk') as f:
+            with zipfile.ZipFile(f.name, 'w') as z:
+                z.writestr('AndroidManifest.xml', 'x versionName 242.3 '.encode('utf-16le'))
+            self.assertEqual(index.version(f.name), '242.3')
 
 
 class BuildToBuild(unittest.TestCase):
