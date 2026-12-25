@@ -158,7 +158,8 @@ def native_items():
             if 'constexpr' in code or re.match(r'\s*0x', code):
                 continue
             seen = set()
-            for base, x in re.findall(r'(?:\b(\w+(?:\(\))?) \+ |\(|, )(0x[0-9a-f]{3,8})\b', code):
+            # after 'x + ', ') + ', '(', ', ', '? ', ': ', '{', 'case ' or '== ' (masks and bounds are not offsets)
+            for base, x in re.findall(r'(?:\b(\w+(?:\(\))?) \+ |\) \+ |\(|, |\? |: |\{|\bcase |== )(0x[0-9a-f]{3,8})\b', code):
                 if x in seen:
                     continue
                 seen.add(x)
@@ -168,8 +169,10 @@ def native_items():
                     continue
                 elif base == 'g_base':  # a global of the library, written inline
                     items.append(('%s:%d' % (f, i), x, 'addr', int(x, 16), []))
-                elif len(x) <= 8:  # a struct offset; 'c' (client()) marks a Client one
-                    items.append(('%s:%d' % (f, i), x, 'inline', int(x, 16), ['client'] if base in ('c', 'client()') else []))
+                elif base in ('c', 'client()'):  # a Client offset
+                    items.append(('%s:%d' % (f, i), x, 'inline', int(x, 16), ['client']))
+                else:  # a struct offset, or an address of the library in a table (port_native tells them apart)
+                    items.append(('%s:%d' % (f, i), x, 'lit', int(x, 16), []))
     text = open(os.path.join(REPO, 'tools', 'agent.py')).read()
     m = re.search(r'DATA_VADDR, DATA_END = (0x[0-9A-Fa-f]+), (0x[0-9A-Fa-f]+)(?: \+ (0x[0-9A-Fa-f]+))?', text)
     items.append(('agent.py', 'DATA_VADDR', 'section', int(m.group(1), 16), []))
@@ -254,6 +257,10 @@ def apply_structs(rows, structs, member):
 
 def port_native(old, new, idx, lidx, fmap, items):
     """[(file, name, kind, old, new, how, votes)]."""
+    data = [(va, va + size) for name, (va, _o, size) in old.sec.items() if name in ('.data', '.bss', '.data.rel.ro')]
+    # a literal outside 'g_base + ' is an address when it is a function start or in a data section, else a struct offset
+    items = [(f, n, ('addr' if v in old.funcset or any(a <= v < b for a, b in data) else 'inline') if k == 'lit' else k, v, c)
+             for f, n, k, v, c in items]
     addr = {n: v for _, n, k, v, _ in items if k == 'addr'}
     rows, newaddr = [], {}
     for f, n, k, v, ctx in items:

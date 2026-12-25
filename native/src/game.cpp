@@ -383,7 +383,7 @@ bool friends_chat(ChatChannel& out) {
 bool clan_channel(int which, ChatChannel& out) {
     uintptr_t c = client();
     if (!c || which < -1 || which > 7) return false;
-    uintptr_t ch = read_at<uintptr_t>(c + (which < 0 ? 0x46a8 : 0x46b8 + 0x10u * static_cast<uintptr_t>(which)));
+    uintptr_t ch = read_at<uintptr_t>(c + (which < 0 ? 0x46c0 : 0x46d0 + 0x10u * static_cast<uintptr_t>(which)));
     if (!ch) return false;
     out.name = read_string(ch + 0x50);
     out.talk_rank = read_at<int8_t>(ch + 0x69);
@@ -569,8 +569,8 @@ bool varc_string(int id, std::string& out) {
 namespace {
 struct GameCache { uintptr_t base, base2, clear; };
 constexpr GameCache kCaches[] = {
-    {0x1288668, 0, 0x6509ec}, {0x11682e0, 0, 0x641808}, {0x18c4d38, 0, 0x655d94},
-    {0x1289b60, 0, 0x6509ec}, {0x128abf8, 0, 0x650bec}, {0x18e8128, 0x18e9620, 0x66e060},
+    {0x12975a8, 0, 0x65ccb4}, {0x1177220, 0, 0x64dacc}, {0x18d3c78, 0, 0x66205c},
+    {0x1298aa0, 0, 0x65ccb4}, {0x1299b38, 0, 0x65ceb4}, {0x18f7230, 0x18f8728, 0x67a350},
 };
 }  // namespace
 
@@ -1928,13 +1928,13 @@ bool connection(std::string& host, int ports[2]) {
 namespace {
 struct ClientInt { uint32_t off; bool byte; };
 constexpr ClientInt kClientInts[] = {
-    {0x894fc, false},  // 0 oculus orb state / camera mode (CAM_MODE writes it; 0x41d0a4 acts on 1 and 2)
+    {0x8950c, false},  // 0 oculus orb state / camera mode (CAM_MODE writes it; 0x41d0a4 acts on 1 and 2)
     {0x89540, false},  // 1 oculus orb focal point X (local units)
     {0x89548, false},  // 2 oculus orb focal point Y
-    {0x413eac, false}, // 3 chat cycle (refreshChat's 0x44141c sets it; the chatbox rebuilds when it changes)
-    {0x413e24, false}, // 4 changed-skills ring count (f_changed_skill_count; queueChangedSkill bumps it)
-    {0x89504, false},  // 5 orb/free camera normal speed (12; 0x41d0a4 moves the focal point this many units a cycle in modes 1 and 2)
-    {0x8955c, true},   // 6 pitch relaxer (u8; pitch range 0x001..0x1040 instead of 0x400..0xbf8; packet case 0x80 sets it)
+    {0x413ebc, false}, // 3 chat cycle (refreshChat's 0x44141c sets it; the chatbox rebuilds when it changes)
+    {0x413e34, false}, // 4 changed-skills ring count (f_changed_skill_count; queueChangedSkill bumps it)
+    {0x89514, false},  // 5 orb/free camera normal speed (12; 0x41d0a4 moves the focal point this many units a cycle in modes 1 and 2)
+    {0x8956c, true},   // 6 pitch relaxer (u8; pitch range 0x001..0x1040 instead of 0x400..0xbf8; packet case 0x80 sets it)
 };
 }  // namespace
 bool client_int(int which, int& out) {
@@ -2210,7 +2210,7 @@ int g_bg_w, g_bg_h;
 bool g_bg_dirty;
 uintptr_t g_bg_applied;      // the left Sprite the plugin's pixels are in, 0 = none
 std::vector<uint32_t> g_bg_saved[2];
-uintptr_t title_sprite(int i) { return read_at<uintptr_t>(g_base + (i ? 0xafd858 : 0xafd848)); }
+uintptr_t title_sprite(int i) { return read_at<uintptr_t>(g_base + (i ? 0xb0b998 : 0xb0b988)); }
 }  // namespace
 void set_login_background(const int32_t* rgb, int w, int h) {
     std::lock_guard lock(g_bg_mutex);
@@ -3238,8 +3238,9 @@ bool sprite_info(int id, int out[6]) {
 bool sprite_array(int which, std::vector<int32_t>& out) {
     uintptr_t c = client();
     if (!g_build || !c || which < 0 || which > 1 || game_state() < 10) return false;
-    uintptr_t obj = read_at<uintptr_t>(c + (which == 0 ? 0x2548 : 0x24f0));
-    if (!obj) return false;
+    // 243.3 holds each array's {count, records} inline in the Client (crosses +0x2548, mapscenes +0x24f8: the
+    // release 0x4350b4 reads ldr [c, #0x2548] / [c, #0x2550]), 242.3 behind a pointer there: obj + 8 / + 0x10 as before.
+    uintptr_t obj = c + (which == 0 ? 0x2540 : 0x24f0);
     uint64_t n = read_at<uint64_t>(obj + 8);
     uintptr_t arr = read_at<uintptr_t>(obj + 0x10);
     if (!arr || n == 0 || n > 4096) return false;

@@ -14,3 +14,9 @@ game.cpp:4344	0x2a8	0x2d8	the menu model moved +0x30 (MenuManager +0x170) with i
 game.cpp:4354	0x2a8	0x2d8	the menu model moved +0x30 (MenuManager +0x170) with its body unchanged (menu_clear_model 0x559758 equals 242.3 0x550810): model +0x168
 game.cpp:4345	0x2ac	0x2dc	the menu model moved +0x30 (MenuManager +0x170) with its body unchanged: model +0x16c
 game.cpp:4355	0x2ac	0x2dc	the menu model moved +0x30 (MenuManager +0x170) with its body unchanged: model +0x16c
+game.cpp:586	0x1289b60	0x1298aa0	the .bss block around it moved +0xef40: ObjType's cache 0x1288668 -> 0x12975a8 (clear 0x65ccb4: adrp/add) and the GOT's 0x1292ac8 -> 0x12a1a08 (clear 0x65ceb4)
+game.cpp:586	0x128abf8	0x1299b38	the .bss block around it moved +0xef40: ObjType's cache 0x1288668 -> 0x12975a8 (clear 0x65ccb4: adrp/add) and the GOT's 0x1292ac8 -> 0x12a1a08 (clear 0x65ceb4)
+game.cpp:1143	0xb98	0xb98	Widget fields are unchanged in 243.3 (every w_ row and the table's other fields, 0xb99 beside it, keep their offsets); the one vote 0x30 is another struct's
+game.cpp:1304	0xb98	0xb98	Widget fields are unchanged in 243.3 (every w_ row and the table's other fields, 0xb99 beside it, keep their offsets); the one vote 0x30 is another struct's
+game.cpp:3254	0x2548	0x2540	objdump: 243.3 keeps the crosses' {count, records} inline at Client +0x2548/+0x2550 (release 0x4350b4: ldr x23, [x19, #9544]; ldr x20, [x19, #9552]), so the reader takes Client + 0x2540 as the holder (+8 count, +0x10 records) instead of a pointer read there
+game.cpp:3254	0x24f0	0x24f0	objdump: the mapscenes' {count, records} likewise inline at Client +0x24f8 (0x41e2ac ldr x9, [x19, #9464]); the reader takes Client + 0x24f0 as the holder
