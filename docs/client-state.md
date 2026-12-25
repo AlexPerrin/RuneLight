@@ -22,7 +22,8 @@ from this file). Tasks and blockers: `python3 ~/osrs-harness/hd.py status`. Last
 ## API probe at build 243.3
 
 The mobile api-probe on the 243.3 build (logged in at spawn on the revision-243 live stack, no run set-up) is 93.8%
-(1175/1252); report in evidence/client-probe-no-leave-game/api-probe.tsv. The probe never calls what changes the session:
+(1175/1252); report in evidence/client-android-243-mobile-gameframe-live/api-probe.tsv. The client plays in the mobile
+gameframe (601, orbs_osm 897, osm_hotkeys 892); the RL and Shift buttons sit between its chat buttons and its hotkeys. The probe never calls what changes the session:
 `Client.setGameState`, `openWorldHopper`, `hopToWorld` and `stopNow` are skipped, each row saying what the call would do,
 so it stays logged in on its world and writes its report on mobile and desktop. Every other row reads as in
 client-port-243's report (94.1%, 1178/1252), where the first three were called live and passed.
