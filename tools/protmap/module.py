@@ -5,14 +5,15 @@
 Writes protmap/<build>/module/ (package net.rsprot.protocol.android.generated):
   AndroidGameServerProt.kt, AndroidGameClientProt.kt   every opcode of mapping.tsv (a dead one as OP_<n>)
   AndroidGeneratedEncoders.kt                         an encoder per server prot whose client layout is complete and
-                                                      whose desktop encoder is straight-line: the desktop's writes in
+                                                      whose desktop encoder the generator reads (straight-line, no
+                                                      payload, or each when branch writing the whole layout): the desktop's writes in
                                                       the client's field order with the client's transforms
   AndroidGeneratedDecoders.kt                         the same for client prots, from the desktop decoders' reads
   AndroidZoneProts.kt                                 the zone index table (the literal each zone prot's dispatcher
                                                       case passes the zone function) and each zone payload's writer
   HAND.md                                             every prot not generated, with its reason
-Fields of one width are taken in the desktop codec's order (the client keeps it in every packet the hand-written
-modules checked); such a choice is counted as a tie. With a hand-written module, compare.md: each codec both have,
+Fields of one width take their identity from roles.tsv, never from an order; without one the codec is a tie hand row.
+With a hand-written module, compare.md: each codec both have,
 the same or each difference with its kind. Extended-info bodies and var-size payloads are hand-written (extinfo.tsv
 is their reference, check-module their check).
 """
@@ -30,23 +31,44 @@ import match
 import rsprot
 
 PKG = 'net.rsprot.protocol.android.generated'
-WRITE = re.compile(r'^\s*buffer\.(p(?:1|2|3|4)(?:Alt[123])?|pCombinedId(?:Alt[123])?)\((.*)\)\s*$')
-READ = re.compile(r'^(\s*val (\w+)(?:: \w+)? = )buffer\.(g(?:1|2|3|4)(?:Alt[123])?|gCombinedId(?:Alt[123])?)\(\)(.*)$')
+WRITE = re.compile(r'^\s*buffer\.(p(?:1|2|3|4)(?:Alt[123])?|pCombinedId(?:Alt[123])?|pboolean)\((.*)\)\s*$')
+READ = re.compile(r'^(\s*val (\w+)(?:: \w+)? = )buffer\.(g(?:1|2|3|4)s?(?:Alt[123])?|gCombinedId(?:Alt[123])?|gboolean)'
+                  r'\(\)(.*)$')
+# the lines of a branching codec around its write groups: each branch writes the client's whole layout
+STRUCT = re.compile(r'^\s*(when \(.*\) \{|is [\w.]+ -> \{|else -> \{|\}|\S.* -> \{)$')
 
 
 def wire(t):
-    """p2Alt1 / gCombinedIdAlt1 -> (width, alt suffix)."""
-    m = re.match(r'[pg](?:(\d)|CombinedId)(Alt\d)?$', t)
+    """p2Alt1 / g2sAlt1 / gCombinedIdAlt1 / pboolean -> (width, alt suffix)."""
+    if t in ('pboolean', 'gboolean'):
+        return 1, ''
+    m = re.match(r'[pg](?:(\d)s?|CombinedId)(Alt\d)?$', t)
     return (int(m.group(1)) if m.group(1) else 4), (m.group(2) or '')
 
 
 def call_name(desktop, client, side):
-    """The desktop call renamed to the client's transform (pCombinedId keeps its name)."""
+    """The desktop call renamed to the client's transform (pCombinedId keeps its name, a signed read its sign, a
+    boolean its name when the client's byte is plain, else the byte call: see boolean_call)."""
     w, alt = wire(client)
     letter = 'p' if side == 's2c' else 'g'
     if 'CombinedId' in desktop:
         return '%sCombinedId%s' % (letter, alt)
-    return '%s%d%s' % (letter, w, alt)
+    if 'boolean' in desktop:
+        return desktop if not alt else '%s1%s' % (letter, alt)
+    return '%s%d%s%s' % (letter, w, 's' if re.match(r'g\ds', desktop) else '', alt)
+
+
+def write_call(desktop, arg, client):
+    """One generated write: a boolean on a transformed byte is written as 1 or 0."""
+    name = call_name(desktop, client, 's2c')
+    if desktop == 'pboolean' and name != desktop:
+        arg = 'if (%s) 1 else 0' % arg
+    return 'buffer.%s(%s)' % (name, arg)
+
+
+def read_call(desktop, client):
+    name = call_name(desktop, client, 'c2s')
+    return 'buffer.%s()%s' % (name, ' != 0' if desktop == 'gboolean' and name != desktop else '')
 
 
 def desktop_units(root, enum):
@@ -95,29 +117,69 @@ def key(expr):
 
 
 def gen_encoder(prot, text, cls, client, roles=None):
-    """(kotlin class, ties) or (None, reason)."""
-    lines = body_of(cls, 'encode')
-    if lines is None:
-        return None, 'the desktop encoder has no encode body the generator reads'
-    writes = [(i, WRITE.match(ln)) for i, ln in enumerate(lines)]
-    other = [ln for (i, m), ln in zip(writes, lines) if not m and ln.strip()]
-    if any(not re.match(r'\s*(val \w+ = .*|//.*)$', ln) for ln in other):
-        return None, 'the desktop encoder is not straight-line (%s)' % other[0].strip()[:60]
-    desk = [(m.group(1), m.group(2)) for _, m in writes if m]
-    order, tie = assign(desk, client, roles)
-    if order is None:
-        return None, 'tie: ' + tie if tie else 'the desktop writes %s, the client reads %s' % (
-            ' '.join(t for t, _ in desk), extract.fmt(client))
+    """(kotlin class, ties) or (None, reason). A codec with no payload (NoOpMessageEncoder) for a client that reads
+    none; a straight-line encoder; a branching one (when) whose every branch writes the client's whole layout, each
+    branch's writes reordered alike."""
     name = re.match(r'public class (\w+)', cls).group(1)
     head = re.match(r'public class \w+([^{]*)\{', cls)
+    if 'NoOpMessageEncoder<' in head.group(1):
+        if client:
+            return None, 'the desktop encoder writes nothing, the client reads %s' % extract.fmt(client)
+        return ('public class Android%s%s{\n    override val prot: ServerProt = AndroidGameServerProt.%s\n}\n' % (
+            name, head.group(1), prot)), None
+    lines = body_of(cls, 'encode')
+    if lines is None and re.search(r'override fun encode\([^)]*\) \{\s*\}', cls, re.S):
+        lines = []  # an empty body: no payload
+    if lines is None:
+        return None, 'the desktop encoder has no encode body the generator reads'
+    bad = [ln for ln in lines if ln.strip() and not WRITE.match(ln) and not STRUCT.match(ln) and
+           not re.match(r'\s*(val \w+ = .*|//.*)$', ln)]
+    if bad:
+        return None, 'the desktop encoder reads or writes other than byte calls (%s)' % bad[0].strip()[:60]
+    groups, cur = [], None  # write groups: runs of writes, vals and comments between structural lines
+    for i, ln in enumerate(lines):
+        if STRUCT.match(ln) or not ln.strip():
+            cur = None
+            continue
+        if cur is None:
+            cur = []
+            groups.append(cur)
+        cur.append(i)
+    body, done = list(lines), set()
+    for g in groups:
+        desk = [(m.group(1), m.group(2)) for m in (WRITE.match(lines[i]) for i in g) if m]
+        if not desk:
+            continue
+        order, tie = assign(desk, client, roles)
+        if order is None:
+            return None, 'tie: ' + tie if tie else 'the desktop writes %s, the client reads %s' % (
+                ' '.join(t for t, _ in desk), extract.fmt(client))
+        ind = re.match(r'\s*', lines[next(i for i in g if WRITE.match(lines[i]))]).group(0)
+        new = [lines[i] for i in g if not WRITE.match(lines[i])] + [
+            ind + write_call(desk[k][0], desk[k][1], n) for k, (_, _, n) in zip(order, client)]
+        for i, t in zip(g, new):
+            body[i] = t
+        done.add(id(g))
+    if not done and client:
+        return None, 'the desktop encoder writes nothing, the client reads %s' % extract.fmt(client)
     sig = re.search(r'override fun encode\(([^)]*)\)', cls, re.S).group(1)
-    body = [ln for ln in other] + ['        buffer.%s(%s)' % (call_name(desk[i][0], n, 's2c'), desk[i][1])
-                                   for i, (_, _, n) in zip(order, client)]
     return ('public class Android%s%s{\n    override val prot: ServerProt = AndroidGameServerProt.%s\n\n'
-            '    override fun encode(%s) {\n%s\n    }\n}\n' % (name, head.group(1), prot, sig, '\n'.join(body))), None
+            '    override fun encode(%s) {\n%s\n    }\n}\n' % (name, head.group(1), prot, sig,
+                                                       '\n'.join(ln for ln in body if ln.strip()))), None
 
 
 def gen_decoder(prot, text, cls, client, roles=None):
+    """(kotlin class, ties) or (None, reason). A decoder with no payload (`decode(...): X = X`) for a client that
+    writes none; else the desktop's leading reads in the client's order and transforms."""
+    name = re.match(r'public class (\w+)', cls).group(1)
+    head = re.match(r'public class \w+([^{]*)\{', cls)
+    noop = re.search(r'override fun decode\(buffer: JagByteBuf\): ([\w<>.]+) = (\w[\w.()]*)\n', cls)
+    if noop:
+        if client:
+            return None, 'the desktop decoder reads nothing, the client writes %s' % extract.fmt(client)
+        return ('public class Android%s%s{\n    override val prot: ClientProt = AndroidGameClientProt.%s\n\n'
+                '    override fun decode(buffer: JagByteBuf): %s = %s\n}\n' % (name, head.group(1), prot,
+                                                                            noop.group(1), noop.group(2))), None
     lines = body_of(cls, 'decode')
     if lines is None:
         return None, 'the desktop decoder has no decode body the generator reads'
@@ -132,10 +194,8 @@ def gen_decoder(prot, text, cls, client, roles=None):
     if order is None:
         return None, 'tie: ' + tie if tie else 'the desktop reads %s, the client writes %s' % (
             ' '.join(t for t, _ in desk), extract.fmt(client))
-    name = re.match(r'public class (\w+)', cls).group(1)
-    head = re.match(r'public class \w+([^{]*)\{', cls)
     ret = re.search(r'override fun decode\(buffer: JagByteBuf\)(: [\w<>.]+)', cls).group(1)
-    body = ['%sbuffer.%s()%s' % (desk[i][1].group(1), call_name(desk[i][0], c, 'c2s'), desk[i][1].group(4))
+    body = ['%s%s%s' % (desk[i][1].group(1), read_call(desk[i][0], c), desk[i][1].group(4))
             for i, (_, _, c) in zip(order, client)] + lines[n:]
     return ('public class Android%s%s{\n    override val prot: ClientProt = AndroidGameClientProt.%s\n\n'
             '    override fun decode(buffer: JagByteBuf)%s {\n%s\n    }\n}\n' % (name, head.group(1), prot, ret,

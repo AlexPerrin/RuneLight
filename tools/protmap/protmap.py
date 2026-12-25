@@ -65,7 +65,7 @@ def main(cmd, rev):
         match.run(rec, work, rs, a.get('prev'), a['revision'])
     if cmd in ('extinfo', 'all') and a.get('extinfo'):
         extinfo.run(rec, work, a['project'], a['extinfo'], a.get('reference') and os.path.expanduser(a['reference']),
-                    a.get('prev'))
+                    a.get('prev'), rs.desktop)
     if cmd in ('check', 'all'):
         if validate.run(rec, work, rs, a['revision']):
             sys.exit(1)

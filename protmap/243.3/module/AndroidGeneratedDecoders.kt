@@ -6,7 +6,10 @@ import net.rsprot.protocol.game.incoming.buttons.If1Button
 import net.rsprot.protocol.game.incoming.buttons.If3Button
 import net.rsprot.protocol.game.incoming.buttons.IfButtonD
 import net.rsprot.protocol.game.incoming.buttons.IfSubOp
+import net.rsprot.protocol.game.incoming.clan.ClanChannelFullRequest
+import net.rsprot.protocol.game.incoming.clan.ClanSettingsFullRequest
 import net.rsprot.protocol.game.incoming.events.EventCameraPosition
+import net.rsprot.protocol.game.incoming.events.EventMouseScroll
 import net.rsprot.protocol.game.incoming.locs.ExamineLoc
 import net.rsprot.protocol.game.incoming.locs.ExamineLocV2
 import net.rsprot.protocol.game.incoming.locs.OpLocTV2
@@ -14,7 +17,12 @@ import net.rsprot.protocol.game.incoming.locs.OpLocTV3
 import net.rsprot.protocol.game.incoming.locs.OpLocV2
 import net.rsprot.protocol.game.incoming.locs.OpLocV3
 import net.rsprot.protocol.game.incoming.misc.client.DetectModifiedClient
+import net.rsprot.protocol.game.incoming.misc.client.Idle
+import net.rsprot.protocol.game.incoming.misc.client.MapBuildComplete
+import net.rsprot.protocol.game.incoming.misc.client.NoTimeout
 import net.rsprot.protocol.game.incoming.misc.client.SoundJingleEnd
+import net.rsprot.protocol.game.incoming.misc.user.CloseModal
+import net.rsprot.protocol.game.incoming.misc.user.ExitFreecam
 import net.rsprot.protocol.game.incoming.misc.user.SetChatFilterSettings
 import net.rsprot.protocol.game.incoming.misc.user.SetHeading
 import net.rsprot.protocol.game.incoming.misc.user.Teleport
@@ -173,6 +181,15 @@ public class AndroidOpPlayer8Decoder : MessageDecoder<OpPlayer> {
             controlKey,
             8,
         )
+    }
+}
+
+public class AndroidClanSettingsFullRequestDecoder : MessageDecoder<ClanSettingsFullRequest> {
+    override val prot: ClientProt = AndroidGameClientProt.CLANSETTINGS_FULL_REQUEST
+
+    override fun decode(buffer: JagByteBuf): ClanSettingsFullRequest {
+        val clanId = buffer.g1s()
+        return ClanSettingsFullRequest(clanId)
     }
 }
 
@@ -376,6 +393,12 @@ public class AndroidOpPlayerTV2Decoder : MessageDecoder<OpPlayerTV2> {
     }
 }
 
+public class AndroidMapBuildCompleteDecoder : MessageDecoder<MapBuildComplete> {
+    override val prot: ClientProt = AndroidGameClientProt.MAP_BUILD_COMPLETE
+
+    override fun decode(buffer: JagByteBuf): MapBuildComplete = MapBuildComplete
+}
+
 public class AndroidExamineLocV2Decoder : MessageDecoder<ExamineLocV2> {
     override val prot: ClientProt = AndroidGameClientProt.EXAMINE_LOC_V2
 
@@ -467,6 +490,15 @@ public class AndroidOpNpc3V2Decoder : MessageDecoder<OpNpcV2> {
     }
 }
 
+public class AndroidEventMouseScrollDecoder : MessageDecoder<EventMouseScroll> {
+    override val prot: ClientProt = AndroidGameClientProt.EVENT_MOUSE_SCROLL
+
+    override fun decode(buffer: JagByteBuf): EventMouseScroll {
+        val rotation = buffer.g2s()
+        return EventMouseScroll(rotation)
+    }
+}
+
 public class AndroidOpNpcTV2Decoder : MessageDecoder<OpNpcTV2> {
     override val prot: ClientProt = AndroidGameClientProt.OPNPCT_V2
 
@@ -484,6 +516,12 @@ public class AndroidOpNpcTV2Decoder : MessageDecoder<OpNpcTV2> {
             selectedObj,
         )
     }
+}
+
+public class AndroidExitFreecamDecoder : MessageDecoder<ExitFreecam> {
+    override val prot: ClientProt = AndroidGameClientProt.EXIT_FREECAM
+
+    override fun decode(buffer: JagByteBuf): ExitFreecam = ExitFreecam
 }
 
 public class AndroidOpLoc1V2Decoder : MessageDecoder<OpLocV2> {
@@ -577,6 +615,21 @@ public class AndroidOpObj3V2Decoder : MessageDecoder<OpObjV2> {
     }
 }
 
+public class AndroidNoTimeoutDecoder : MessageDecoder<NoTimeout> {
+    override val prot: ClientProt = AndroidGameClientProt.NO_TIMEOUT
+
+    override fun decode(buffer: JagByteBuf): NoTimeout = NoTimeout
+}
+
+public class AndroidClanChannelFullRequestDecoder : MessageDecoder<ClanChannelFullRequest> {
+    override val prot: ClientProt = AndroidGameClientProt.CLANCHANNEL_FULL_REQUEST
+
+    override fun decode(buffer: JagByteBuf): ClanChannelFullRequest {
+        val clanId = buffer.g1s()
+        return ClanChannelFullRequest(clanId)
+    }
+}
+
 public class AndroidOpObj5V2Decoder : MessageDecoder<OpObjV2> {
     override val prot: ClientProt = AndroidGameClientProt.OPOBJ5_V2
 
@@ -615,6 +668,12 @@ public class AndroidOpLoc2V3Decoder : MessageDecoder<OpLocV3> {
             subop,
         )
     }
+}
+
+public class AndroidCloseModalDecoder : MessageDecoder<CloseModal> {
+    override val prot: ClientProt = AndroidGameClientProt.CLOSE_MODAL
+
+    override fun decode(buffer: JagByteBuf): CloseModal = CloseModal
 }
 
 public class AndroidResumePauseButtonDecoder : MessageDecoder<ResumePauseButton> {
@@ -791,6 +850,12 @@ public class AndroidOpPlayer6Decoder : MessageDecoder<OpPlayer> {
             6,
         )
     }
+}
+
+public class AndroidIdleDecoder : MessageDecoder<Idle> {
+    override val prot: ClientProt = AndroidGameClientProt.IDLE
+
+    override fun decode(buffer: JagByteBuf): Idle = Idle
 }
 
 public class AndroidOpWorldEntity6Decoder : MessageDecoder<OpWorldEntity6> {

@@ -374,60 +374,6 @@ class BuildToBuild(unittest.TestCase):
         self.assertEqual(rows[('c2s', 0)][0], 'EXAMINE_LOC')
 
 
-class NativeStructs(unittest.TestCase):
-    """A sub-struct of the Client handed to a callee by address moves as one block (243.3: the ambient sound
-    context, Client +0x2f10 in 242.3, moved +0x10), and a person's decided rows live in native-hand.tsv."""
-
-    class Elf:  # caller: mov w8,#0x2f10; add x0,x19,x8; bl callee  /  callee: mov x19,x0; ldr x1,[x19,#8];
-        text_va = 0x1000  # ldrb w2,[x0,#0x20]; bl other; ldr x3,[x19,#0x10]  /  other: ldr x4,[x0,#0x28]
-        words = (0x5285e208, 0x8b080260, 0x94000002, 0xd65f03c0,
-                 0xaa0003f3, 0xf9400661, 0x39408002, 0x94000003, 0xf9400a63, 0xd65f03c0,
-                 0xf9401404, 0xd65f03c0)
-        funcs = [0x1000, 0x1010, 0x1028]
-
-    def test_passed_by_address(self):
-        import port_offsets as po
-        e = self.Elf()
-        self.assertEqual(po.passed_structs(e, 0, 4), [(1, 0x2f10, 0, 2)])
-        # the callee's reads through the pointer and its copy, and those of the callee it hands it on to
-        self.assertEqual(po.arg_fields(e, 0x1010, 0), {0x8, 0x10, 0x20, 0x28})
-
-    ROWS = [('game.cpp:1011', '0x2f10', 'inline', 0x2f10, 0x2f20, 'fields', '0x2f20:4'),
-            ('game.cpp:1012', '0x2f30', 'inline', 0x2f30, 0x2f30, 'fields', '0x2f30:2'),  # stale field votes
-            ('game.cpp:1030', '0x2f18', 'inline', 0x2f18, None, 'neighbours disagree (+0x0 +0x10)', ''),
-            ('game.cpp:1006', '0x2fa0', 'inline', 0x2fa0, 0x2fa0, 'fields', '0x2fa0:3')]  # past the struct
-
-    def structs(self, n=5):
-        import rematch
-        f = frozenset({0, 8, 0x20})
-        return rematch.struct_shifts([(0x2f10, 0x2f20, f, f)] * n + [(0x2f10, None, f, None)])
-
-    def test_moved_substruct_overrules_stale_votes(self):
-        import rematch
-        s = self.structs()
-        self.assertEqual(s[0x2f10][:3], (0x2f20, {0: 0, 8: 8, 0x20: 0x20}, 0x28))
-        rows = rematch.apply_structs(self.ROWS, s, lambda r: True)
-        self.assertEqual([r[4] for r in rows], [0x2f20, 0x2f40, 0x2f28, 0x2fa0])
-        self.assertIn('fields overruled', rows[1][5])
-        self.assertEqual(rows[3], self.ROWS[3])
-
-    def test_unanchored_struct_reads_nothing(self):
-        import rematch
-        rows = [r if r[1] != '0x2f10' else r[:4] + (0x2f10, 'fields', '0x2f10:4') for r in self.ROWS]
-        self.assertEqual(rematch.apply_structs(rows, self.structs(), lambda r: True), rows)
-        split = rematch.struct_shifts([(0x2f10, 0x2f20, {0}, {0}), (0x2f10, 0x2f30, {0}, {0})])
-        self.assertIsNone(split[0x2f10][0])
-        self.assertEqual(rematch.apply_structs(self.ROWS, split, lambda r: True), self.ROWS)
-
-    def test_hand_rows_applied_and_checked(self):
-        import rematch
-        hand = [('game.cpp:1030', '0x2f18', 0x2f28, 'Ghidra'), ('game.cpp:1012', '0x2f30', 0x2f40, 'Ghidra'),
-                ('game.cpp:9', '0x1', 0x1, 'gone')]
-        rows, notes = rematch.apply_hand(self.ROWS, hand)
-        self.assertEqual((rows[2][4], rows[2][5]), (0x2f28, 'hand: Ghidra'))
-        self.assertEqual(rows[1][4], 0x2f40)
-        self.assertIn('1 the tool contradicts: game.cpp:1012 0x2f30 hand 0x2f40, tool 0x2f30 fields', notes[0])
-        self.assertIn('naming no item: game.cpp:9 0x1', notes[0])
 class RenameOnePass(unittest.TestCase):
     """protmap/renames.tsv applied in one pass from the original names (tools/protmap/rename.py, the one applier):
     the 242 -> 243 chains never move a name twice, and a span mapping two names to one is refused."""
@@ -516,6 +462,134 @@ class Coverage(unittest.TestCase):
             'internal val L = listOf(\n        bound(P.SET_HEADING) { b -> SetHeading(b.g1()) },\n'
             '        bound(P.EXAMINE_LOC) { b -> ExamineLoc(b.g2Alt1()) },\n)\n')
         self.assertEqual(rsprot.codecs(d, 'P'), {'SET_HEADING': (['p1'], False), 'EXAMINE_LOC': (['p2Alt1'], False)})
+
+
+class GeneratorShapes(unittest.TestCase):
+    """Codecs with no payload, signed reads, booleans and branching encoders are generated, never hand rows."""
+
+    def test_noop_encoder(self):
+        cls = ('public class LogoutEncoder : NoOpMessageEncoder<Logout> {\n'
+               '    override val prot: ServerProt = GameServerProt.LOGOUT\n}\n')
+        k, why = module.gen_encoder('LOGOUT', '', cls, [])
+        self.assertIn('NoOpMessageEncoder<Logout>', k)
+        self.assertIn('AndroidGameServerProt.LOGOUT', k)
+        self.assertIsNone(module.gen_encoder('LOGOUT', '', cls, [(0, 1, 'p1')])[0])
+
+    def test_noop_decoder_and_signed(self):
+        cls = ('public class IdleDecoder : MessageDecoder<Idle> {\n    override val prot: ClientProt = GameClientProt.IDLE\n\n'
+               '    override fun decode(buffer: JagByteBuf): Idle = Idle\n}\n')
+        self.assertIn('): Idle = Idle', module.gen_decoder('IDLE', '', cls, [])[0])
+        cls = ('public class ClanDecoder : MessageDecoder<Clan> {\n    override val prot: ClientProt = GameClientProt.C\n\n'
+               '    override fun decode(buffer: JagByteBuf): Clan {\n        val clanId = buffer.g1s()\n'
+               '        return Clan(clanId)\n    }\n}\n')
+        self.assertIn('buffer.g1sAlt2()', module.gen_decoder('C', '', cls, [(0, 1, 'p1Alt2')])[0])
+
+    def test_boolean_and_branches(self):
+        enc = ('public class HideEncoder : MessageEncoder<Hide> {\n    override val prot: ServerProt = GameServerProt.H\n\n'
+               '    override fun encode(\n        streamCipher: StreamCipher,\n        buffer: JagByteBuf,\n'
+               '        message: Hide,\n    ) {\n        buffer.pboolean(message.hidden)\n    }\n}\n')
+        self.assertIn('buffer.p1Alt1(if (message.hidden) 1 else 0)', module.gen_encoder('H', '', enc, [(0, 1, 'p1Alt1')])[0])
+        enc = ('public class CamEncoder : MessageEncoder<Cam> {\n    override val prot: ServerProt = GameServerProt.C\n\n'
+               '    override fun encode(\n        streamCipher: StreamCipher,\n        buffer: JagByteBuf,\n'
+               '        message: Cam,\n    ) {\n        when (val type = message.type) {\n            is Cam.A -> {\n'
+               '                buffer.p1Alt2(0)\n                buffer.p4Alt1(type.index)\n            }\n'
+               '            is Cam.B -> {\n                buffer.p1Alt2(1)\n                buffer.p4Alt1(type.packed)\n'
+               '            }\n        }\n    }\n}\n')
+        k, _ = module.gen_encoder('C', '', enc, [(0, 4, 'p4Alt3'), (4, 1, 'p1Alt1')])
+        self.assertEqual(k.count('buffer.p4Alt3('), 2)
+        self.assertLess(k.index('p4Alt3(type.index)'), k.index('p1Alt1(0)'))
+
+
+class ExtInfoNames(unittest.TestCase):
+    def test_alias_skip_and_cond(self):
+        pos, base = '*(long *)(param_6 + 0x18)', '*(long *)(param_6 + 0x10)'
+        size, fl, shapes, _ = extinfo.read_block('\n  *plVar67 = *plVar67 + 3;\n', base, pos, 'param_6', alias='plVar67')
+        self.assertEqual((size, fl, shapes), (3, [], []))
+        row = ['npc', '0', '0x10000', '?', '3', '', '', '', '']
+        self.assertIn('advances the position 3 byte', extinfo.unnamed_reason(row, 0, []))
+
+    def test_by_desktop(self):
+        desk = {'freeze': ([2, 2, 1], 0, False, None), 'transparency': ([2, 2, 1, 1, 1], 0, False, None),
+                'say': ([], 1, False, None), 'name_change': ([], 1, False, None)}
+        row = ['npc', '0', '0x20', '?', '5', '0:p2Alt2 2:p2 4:p1', '', '', '']
+        self.assertEqual(extinfo.by_desktop(row, 0, desk, ['say'])[0], 'freeze')
+        row = ['npc', '0', '0x400', '?', 'var', '', 'call', 'FUN_1', '']
+        self.assertEqual(extinfo.by_desktop(row, 1, desk, ['say'])[0], 'name_change')
+        self.assertIsNone(extinfo.by_desktop(row, 1, desk, []))  # say and name_change: two candidates, no name
+
+
+class BranchPaths(unittest.TestCase):
+    def test_paths_and_sequence(self):
+        u = ('    override fun encode(a) {\n        buffer.pSmart1or2(message.type)\n        if (name != null) {\n'
+             '            buffer.p1(1)\n            buffer.pjstr(name)\n        } else {\n            buffer.p1(0)\n'
+             '        }\n        huffmanCodec.encode(buffer, message.text)\n    }')
+        t = rsprot.tokens(u)
+        self.assertIsInstance(t, rsprot.Branches)
+        self.assertEqual(t.paths, [['smart', 'p1', 'str', 'huffman'], ['smart', 'p1', 'huffman']])
+        rnd = __import__('random').Random(1)
+        self.assertIsNone(validate.sequence(t, [[], [(0, 1, 'p1')], []], ['smart', 'str', 'huffman'][:1] + ['huffman'], rnd))
+        self.assertEqual(validate.sequence(t, [[], [(0, 1, 'p1Alt1')], [], []], ['smart', 'str', 'huffman'], rnd)[0], 'fail')
+
+    def test_splice(self):
+        import extract
+        segs, calls = extract.splice([[[0, 1, 'p1']], [[0, 2, 'p2']]], [[[0, 4, 'p4Alt1']]])
+        self.assertEqual((segs, calls), ([[[0, 1, 'p1'], [1, 4, 'p4Alt1'], [5, 2, 'p2']]], []))
+        segs, calls = extract.splice([[[0, 1, 'p1']], []], ['str'])
+        self.assertEqual(calls, ['str'])
+class NativeStructs(unittest.TestCase):
+    """A sub-struct of the Client handed to a callee by address moves as one block (243.3: the ambient sound
+    context, Client +0x2f10 in 242.3, moved +0x10), and a person's decided rows live in native-hand.tsv."""
+
+    class Elf:  # caller: mov w8,#0x2f10; add x0,x19,x8; bl callee  /  callee: mov x19,x0; ldr x1,[x19,#8];
+        text_va = 0x1000  # ldrb w2,[x0,#0x20]; bl other; ldr x3,[x19,#0x10]  /  other: ldr x4,[x0,#0x28]
+        words = (0x5285e208, 0x8b080260, 0x94000002, 0xd65f03c0,
+                 0xaa0003f3, 0xf9400661, 0x39408002, 0x94000003, 0xf9400a63, 0xd65f03c0,
+                 0xf9401404, 0xd65f03c0)
+        funcs = [0x1000, 0x1010, 0x1028]
+
+    def test_passed_by_address(self):
+        import port_offsets as po
+        e = self.Elf()
+        self.assertEqual(po.passed_structs(e, 0, 4), [(1, 0x2f10, 0, 2)])
+        # the callee's reads through the pointer and its copy, and those of the callee it hands it on to
+        self.assertEqual(po.arg_fields(e, 0x1010, 0), {0x8, 0x10, 0x20, 0x28})
+
+    ROWS = [('game.cpp:1011', '0x2f10', 'inline', 0x2f10, 0x2f20, 'fields', '0x2f20:4'),
+            ('game.cpp:1012', '0x2f30', 'inline', 0x2f30, 0x2f30, 'fields', '0x2f30:2'),  # stale field votes
+            ('game.cpp:1030', '0x2f18', 'inline', 0x2f18, None, 'neighbours disagree (+0x0 +0x10)', ''),
+            ('game.cpp:1006', '0x2fa0', 'inline', 0x2fa0, 0x2fa0, 'fields', '0x2fa0:3')]  # past the struct
+
+    def structs(self, n=5):
+        import rematch
+        f = frozenset({0, 8, 0x20})
+        return rematch.struct_shifts([(0x2f10, 0x2f20, f, f)] * n + [(0x2f10, None, f, None)])
+
+    def test_moved_substruct_overrules_stale_votes(self):
+        import rematch
+        s = self.structs()
+        self.assertEqual(s[0x2f10][:3], (0x2f20, {0: 0, 8: 8, 0x20: 0x20}, 0x28))
+        rows = rematch.apply_structs(self.ROWS, s, lambda r: True)
+        self.assertEqual([r[4] for r in rows], [0x2f20, 0x2f40, 0x2f28, 0x2fa0])
+        self.assertIn('fields overruled', rows[1][5])
+        self.assertEqual(rows[3], self.ROWS[3])
+
+    def test_unanchored_struct_reads_nothing(self):
+        import rematch
+        rows = [r if r[1] != '0x2f10' else r[:4] + (0x2f10, 'fields', '0x2f10:4') for r in self.ROWS]
+        self.assertEqual(rematch.apply_structs(rows, self.structs(), lambda r: True), rows)
+        split = rematch.struct_shifts([(0x2f10, 0x2f20, {0}, {0}), (0x2f10, 0x2f30, {0}, {0})])
+        self.assertIsNone(split[0x2f10][0])
+        self.assertEqual(rematch.apply_structs(self.ROWS, split, lambda r: True), self.ROWS)
+
+    def test_hand_rows_applied_and_checked(self):
+        import rematch
+        hand = [('game.cpp:1030', '0x2f18', 0x2f28, 'Ghidra'), ('game.cpp:1012', '0x2f30', 0x2f40, 'Ghidra'),
+                ('game.cpp:9', '0x1', 0x1, 'gone')]
+        rows, notes = rematch.apply_hand(self.ROWS, hand)
+        self.assertEqual((rows[2][4], rows[2][5]), (0x2f28, 'hand: Ghidra'))
+        self.assertEqual(rows[1][4], 0x2f40)
+        self.assertIn('1 the tool contradicts: game.cpp:1012 0x2f30 hand 0x2f40, tool 0x2f30 fields', notes[0])
+        self.assertIn('naming no item: game.cpp:9 0x1', notes[0])
 
 
 class NativeItems(unittest.TestCase):
