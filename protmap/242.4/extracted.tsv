@@ -93,7 +93,7 @@ s2c	90	4	0:p2Alt3 2:p2Alt2
 s2c	91	4	0:p1 1:p1 2:p1 3:p1
 s2c	92	5	0:p2 2:p2 4:p1Alt3
 s2c	93	6	0:p2Alt2 2:p1Alt3 3:p1 4:p1 5:p1
-s2c	94	8	0:p2Alt2 2:p1 4:p1 5:p1Alt2 6:p2Alt1
+s2c	94	8	0:p2Alt2 2:p1 3:p1 4:p1 5:p1Alt2 6:p2Alt1
 s2c	95	4	0:p4
 s2c	96	27	0:p2Alt2 2:p2Alt3 4:p1 5:p1 6:p1 7:p1 8:p2Alt2 10:p1Alt2 11:p2Alt2 13:p2Alt3 15:p3Alt3 18:p3Alt2 21:p2 23:p4Alt3
 s2c	97	6	0:p4Alt3 4:p2Alt2

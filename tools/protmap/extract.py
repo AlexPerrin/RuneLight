@@ -143,9 +143,16 @@ def extract(rev_dir, so, project, program, dispatcher, desktop_s2c, desktop_c2s,
     def callee_fp(a):  # a stub case (`FUN_x(buf, len)`) differs from its twin only in what it calls
         f = os.path.join(cdec, a + '.c')
         return ' '.join(fingerprint(open(f).read()).split()[:300]) if os.path.exists(f) else ''
+    def reader(a):  # a reader given the buffer object: a string when it scans its bytes for the terminator
+        f = os.path.join(cdec, a[4:] + '.c')
+        t = open(f).read() if os.path.exists(f) else ''
+        return 'str' if re.search(r"\(param_1 \+ 0x10\)", t) and re.search(r"[!=]= '\\0'", t) else 'call ' + a
     for op, body in own.items():  # the tail after a joined_r label is code shared with other cases
         s2c[op] = {'size': s_sizes[op], 'fields': cparse.read_layout(body, sym),
                    'fp': ' | '.join([fingerprint(body)] + [callee_fp(a) for a in callees[op]])}
+        segs, calls = cparse.read_tokens(body, sym, b)
+        if calls:
+            s2c[op]['segments'], s2c[op]['calls'] = segs, [reader(a) for a in calls]
     for op in range(s_n):
         s2c.setdefault(op, {'size': s_sizes[op], 'fields': [], 'fp': '', 'nocase': True})
     ctor_name = 'FUN_%08x' % (ctor + GBASE)

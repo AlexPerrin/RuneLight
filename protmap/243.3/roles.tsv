@@ -104,6 +104,7 @@ s2c	RESET_INTERACTION_MODE	worldId	the verified module ~/src/rsprot-243/protocol
 s2c	SEND_PING	value1 value2	the verified module ~/src/rsprot-243/protocol/osrs-243/osrs-243-android at the same wire position (its transforms equal the client's)
 s2c	SET_MAP_FLAG_V2	coordGrid	the verified module ~/src/rsprot-243/protocol/osrs-243/osrs-243-android at the same wire position (its transforms equal the client's)
 s2c	SET_NPC_UPDATE_ORIGIN	originX originZ	the verified module ~/src/rsprot-243/protocol/osrs-243/osrs-243-android at the same wire position (its transforms equal the client's)
+s2c	SOUND_AREA_V2	id delay coordInZonePacked loops range dropOffRange	the verified module ~/src/rsprot-243/protocol/osrs-243/osrs-243-android, its zone writer at the same wire position (its transforms equal the zone function's)
 s2c	SYNTH_SOUND	id loops delay	the verified module ~/src/rsprot-243/protocol/osrs-243/osrs-243-android at the same wire position (its transforms equal the client's)
 s2c	UPDATE_RUNENERGY_V2	runenergy	the verified module ~/src/rsprot-243/protocol/osrs-243/osrs-243-android at the same wire position (its transforms equal the client's)
 s2c	UPDATE_RUNWEIGHT	runweight	the verified module ~/src/rsprot-243/protocol/osrs-243/osrs-243-android at the same wire position (its transforms equal the client's)

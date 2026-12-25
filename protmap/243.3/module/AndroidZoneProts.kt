@@ -11,6 +11,7 @@ import net.rsprot.protocol.game.outgoing.zone.payload.ObjCustomise
 import net.rsprot.protocol.game.outgoing.zone.payload.ObjDelV3
 import net.rsprot.protocol.game.outgoing.zone.payload.ObjEnabledOps
 import net.rsprot.protocol.game.outgoing.zone.payload.ObjUncustomise
+import net.rsprot.protocol.game.outgoing.zone.payload.SoundAreaV2
 
 /** Zone prots of protmap/243.3: the index the dispatcher passes the zone function (also the sub-opcode in UPDATE_ZONE_PARTIAL_ENCLOSED) and each payload in the zone function's order and transforms. */
 public object AndroidZoneProts {
@@ -63,6 +64,16 @@ public object AndroidZoneProts {
         buffer.p2(message.id)
         buffer.p1Alt3(message.coordInZonePacked)
         buffer.p4Alt1(message.newQuantity)
+    }
+
+    /** SOUND_AREA_V2, zone index 9. */
+    public fun writeSoundAreaV2(buffer: JagByteBuf, message: SoundAreaV2) {
+        buffer.p2Alt3(message.id)
+        buffer.p1(message.delay)
+        buffer.p1Alt3(message.coordInZonePacked)
+        buffer.p1Alt3(message.loops)
+        buffer.p1(message.range)
+        buffer.p1(message.dropOffRange)
     }
 
     /** LOC_ANIM, zone index 10. */

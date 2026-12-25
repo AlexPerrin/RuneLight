@@ -6,8 +6,8 @@
  "compile": "ok",
  "decoders": 42,
  "encoders": 64,
- "hand": 144,
+ "hand": 143,
  "same-width codecs settled by roles.tsv": 59,
  "ties (hand rows)": 4,
- "zone": 9
+ "zone": 10
 }

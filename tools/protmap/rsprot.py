@@ -60,6 +60,29 @@ def layout(unit):
     return [norm(c) for c in CALL.findall(unit)]
 
 
+TOKEN = re.compile(r'\b(?:buffer|buf|b)\.([pg](?:1|2|3|4|8|CombinedId)(?:Alt[123])?|[pg]1s|g2s|[pg]jstr2?|[pg]Smart\w*|'
+                   r'[pg]VarInt\w*|[pg]data\w*|[pg]Bytes\w*)\(')
+BLOCK = re.compile(r'^\s*(?:\}\s*else\b|if\s*\(|for\s*\(|while\s*\(|when\b|repeat\(|.*\.forEach\b|.*\bfor \(|else\b)')
+
+
+def tokens(unit):
+    """A codec's wire tokens in order: a fixed-width transform (p2Alt1), str, smart (pSmart*), or another variable
+    call by name; None when a call sits in a branch or a loop (the codec's shape is not one sequence)."""
+    out, depth, opened = [], 0, []
+    for line in unit.split('\n'):
+        if BLOCK.match(line) and '{' in line:
+            opened.append(depth)
+        for m in TOKEN.finditer(line):
+            if opened:
+                return None
+            t = m.group(1)
+            out.append(norm(t) or ('str' if 'jstr' in t else 'smart' if 'Smart' in t else t))
+        depth += line.count('{') - line.count('}')
+        while opened and depth <= opened[-1]:
+            opened.pop()
+    return out
+
+
 def codecs(root, ref):
     """{prot: (layout, delegates)} of every codec under root that names exactly one prot of `ref`."""
     out = {}
@@ -95,6 +118,34 @@ class Rev:
         if not f or not g:
             return None
         return prots(f[0]), prots(g[0])
+
+    def android_tokens(self):
+        """{('s2c'|'c2s', prot): tokens or None} of the module's codecs (a delegating one: the desktop codec's)."""
+        out, self.zone_writers = {}, set()
+        for side, ref, droot, dref in (('s2c', 'AndroidGameServerProt', 'outgoing', 'GameServerProt'),
+                                       ('c2s', 'AndroidGameClientProt', 'incoming', 'GameClientProt')):
+            desk = {}
+            for f in sorted(glob.glob(os.path.join(self.desktop, 'net/rsprot/protocol/game', droot, '**', '*.kt'),
+                                      recursive=True)):
+                for prot, u in units(open(f).read(), dref):
+                    desk.setdefault(prot, tokens(u))
+            alltext = '\n'.join(open(f).read() for f in glob.glob(os.path.join(self.android, '**', '*.kt'), recursive=True))
+            writers = {m.group(1): m.group(2) for m in re.finditer(
+                r'fun (write\w+)\(buffer: JagByteBuf, message: \w+\) \{\n(.*?)\n    \}\n', alltext, re.S)}
+            for f in sorted(glob.glob(os.path.join(self.android, '**', '*.kt'), recursive=True)):
+                text = open(f).read()
+                for prot, u in units(text, ref):  # an encoder that calls a zone payload writer: the writer's tokens
+                    w = re.search(r'\b(write\w+)\(buffer, message\)', u)
+                    if w and w.group(1) in writers and not TOKEN.search(u):
+                        out[(side, prot)] = tokens(writers[w.group(1)])
+                        self.zone_writers.add(prot)
+                for prot in re.findall(r'AndroidDelegating(?:En|De)coder\(\s*(?:%s|P)\.([A-Z][A-Z0-9_]*)' % ref, text):
+                    out.setdefault((side, prot), desk.get(prot))
+                for prot, u in units(text, ref):
+                    t = tokens(u)
+                    if t or (side, prot) not in out:
+                        out.setdefault((side, prot), t) if not t else out.__setitem__((side, prot), t)
+        return out
 
     def android_codecs(self):
         """{('s2c'|'c2s', prot): layout} of the Android module; delegating codecs take desktop's."""

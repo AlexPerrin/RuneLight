@@ -74,7 +74,7 @@
 | 67 | NPC_HEADICON_SPECIFIC | 9 | carry-over | 0:p1Alt1 1:p2 3:p4Alt3 7:p2 |
 | 68 | REBUILD_NORMAL_V3 | -2 | carry-over | - |
 | 69 | OCULUS_SYNC | 4 | carry-over | 0:p4 |
-| 70 | MAP_ANIM_SPECIFIC | 8 | carry-over | 0:p2Alt2 2:p2Alt2 4:p1Alt2 6:p1 7:p1 |
+| 70 | MAP_ANIM_SPECIFIC | 8 | carry-over | 0:p2Alt2 2:p2Alt2 4:p1Alt2 5:p1 6:p1 7:p1 |
 | 71 | UPDATE_STAT_V2 | 7 | widths | 0:p1 1:p1 2:p1Alt1 3:p4Alt1 |
 | 72 | VARP_RESET | 0 | carry-over | - |
 | 73 | MINIMAP_TOGGLE | 1 | carry-over | 0:p1 |

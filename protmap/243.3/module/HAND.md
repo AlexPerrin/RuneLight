@@ -1,6 +1,6 @@
 Zone index table (16 of 16 indices): LOC_ADD_CHANGE_V3 0 (dispatcher case), SCRIPTEDPROJ_ADD 1 (size), OBJ_UNCUSTOMISE 2 (by hand: zone function 0057707c case 2 calls FUN_00560140, which finds the tile obj of that id and quantity, clears its customisation (+0x48, +0x50) and releases it, the obj kept: an uncustomise; the twin of index 4 (both 7 bytes, widths 4 2 1)), LOC_ADD_CHANGE_V4 3 (dispatcher case), OBJ_DEL_V3 4 (by hand: zone function 0057707c case 4 calls FUN_0055f87c, which finds the tile obj of that id and quantity, unlinks it from the tile list and decrements the count: a delete; twin of index 2), LOC_MERGE 5 (dispatcher case), MAP_PROJANIM_V5 6 (size), OBJ_CUSTOMISE 7 (size and widths), OBJ_COUNT_V2 8 (size and widths), SOUND_AREA_V2 9 (dispatcher case), LOC_ANIM 10 (dispatcher case), OBJ_ENABLED_OPS 11 (size and widths), SCRIPTEDPROJ_CHANGE 12 (size), MAP_ANIM 13 (dispatcher case), OBJ_ADD_V3 14 (size and widths), LOC_DEL 15 (dispatcher case)
 
-# Not generated (144): each hand-written, with its reason
+# Not generated (143): each hand-written, with its reason
 
 Extended-info block bodies (extinfo.tsv; check-module checks a writer against it) and the prots below.
 
@@ -104,7 +104,7 @@ Extended-info block bodies (extinfo.tsv; check-module checks a writer against it
 - s2c 64 VARCLAN: var-size
 - s2c 65 UPDATE_UID192: the client layout is not fully read ()
 - s2c 68 REBUILD_NORMAL_V3: var-size
-- s2c 70 MAP_ANIM_SPECIFIC: the client layout is not fully read (0:p2Alt2 2:p2Alt2 4:p1Alt2 6:p1 7:p1)
+- s2c 70 MAP_ANIM_SPECIFIC: the desktop writes p3Alt3 p1 p2 p2Alt3, the client reads 0:p2Alt2 2:p2Alt2 4:p1Alt2 5:p1 6:p1 7:p1
 - s2c 72 VARP_RESET: the desktop encoder has no encode body the generator reads
 - s2c 75 RUNCLIENTSCRIPT: var-size
 - s2c 77 MESSAGE_PRIVATE: var-size
@@ -146,7 +146,6 @@ Extended-info block bodies (extinfo.tsv; check-module checks a writer against it
 - s2c 3 LOC_ADD_CHANGE_V4: zone index 3: the client layout is not fully read (0:p1Alt2 1:p1 2:p1Alt2 3:p1 4:p3Alt1 7:p1Alt3)
 - s2c 5 LOC_MERGE: zone index 5: no desktop encoder
 - s2c 6 MAP_PROJANIM_V5: zone index 6: the desktop writes p2 p1Alt3 p4 p1Alt1 p2Alt1 p2Alt2 p2Alt2 p2 p2Alt3 p3Alt1 p3Alt1, the client reads 0:p2Alt1 2:p1 3:p3Alt1 6:p1Alt3 7:p2 9:p2Alt3 11:p2Alt2 13:p2 15:p2Alt2 17:p1 18:p1 19:p1 20:p1 21:p3Alt3
-- s2c 9 SOUND_AREA_V2: zone index 9: tie: fields of one width (1 bytes: dropOffRange, loops, range, coordInZonePacked, delay) and no verified role in roles.tsv
 - s2c 12 SCRIPTEDPROJ_CHANGE: zone index 12: the client layout is not fully read (0:p3Alt3 3:p2 5:p2Alt1 7:p2 9:p2 11:p2Alt1 13:p1 15:p2Alt1 17:p1Alt1)
 
 # Fields of one width, each identified by roles.tsv (59 codecs)

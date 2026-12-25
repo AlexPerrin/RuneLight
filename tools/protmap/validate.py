@@ -62,6 +62,41 @@ def round_trip(codec, client, rnd):
     return None
 
 
+def sequence(codec, segs, calls, rnd):
+    """A codec's token sequence against the client's segments and reader calls: None when every fixed run round-trips
+    and each reader is the codec's token there, ('fail', why), or ('skip', the reason it is not compared)."""
+    if codec == 'none':
+        return 'skip', 'no Android codec'
+    if codec is None:
+        return 'skip', 'the codec branches or loops'
+    if any(not c.startswith('call ') and c not in ('str', 'smart') for c in calls):
+        return 'skip', next(c for c in calls if not c.startswith('call ') and c not in ('str', 'smart'))
+    if any(c.startswith('call ') for c in calls):
+        return 'skip', 'a reader call the extractor does not classify (%s)' % ', '.join(c[5:] for c in calls if c.startswith('call '))
+    runs, kinds = [[]], []
+    for t in codec:
+        if t in ('str', 'smart') or not re.match(r'p\d', t):
+            kinds.append(t)
+            runs.append([])
+        else:
+            runs[-1].append(t)
+    for seg in segs:
+        if seg and (sorted(seg)[0][0] != 0 or any(a[0] + a[1] != b[0] for a, b in zip(sorted(seg), sorted(seg)[1:]))):
+            return 'skip', 'a segment between reader calls not fully read'
+    if any(not seg and run for seg, run in zip(segs, runs)) and len(runs) == len(segs):
+        return 'skip', 'a segment between reader calls not read'
+    if any(rsprot.width(t[1:]) == 8 for run in runs for t in run):
+        return 'skip', 'a p8 field (the round-trip compares widths 1 to 4)'
+    if kinds != calls or len(runs) != len(segs):
+        return 'fail', 'codec %s, client %s' % (' '.join(codec), ' '.join(
+            x for i, seg in enumerate(segs) for x in [n for _, _, n in sorted(seg)] + ([calls[i]] if i < len(calls) else [])))
+    for run, seg in zip(runs, segs):
+        err = round_trip(run, seg, rnd)
+        if err:
+            return 'fail', err[1]
+    return None
+
+
 def reference(anchor, work, rev):
     """The hand-made Android module: a directory, or a .patch whose new android files are unpacked."""
     path = os.path.expanduser(anchor)
@@ -84,6 +119,11 @@ def run(rec, work, rs, revision=None):
     rs.android = ref or rs.android
     refp = rs.android_prots()
     codec = rs.android_codecs()
+    toks = rs.android_tokens()
+    zfn, zstubs, zlay = match.zone_of(work, x)
+    zfn = zfn or 'none'
+    named = {'call FUN_%08x' % int(v, 16): 'the %s extended-info reader (extinfo.tsv; check-module checks the writers)' % k
+             for k, v in a.get('extinfo', {}).items()}
     if refp:  # the hand-made module may keep a prot's older name (OPLOC1 for RSProt's OPLOC1_V2)
         for side, enum in zip(('s2c', 'c2s'), refp):
             desk = rs.s2c if side == 's2c' else rs.c2s
@@ -116,6 +156,29 @@ def run(rec, work, rs, revision=None):
         why = 'var-size' if size < 0 else 'no Android codec' if c is None else \
             'codec not straight-line' if None in c else 'client layout not fully read' if not match.complete(cf, size) \
             else None
+        if why and why != 'no Android codec' and e.get('segments') is not None:  # a reader call cuts the layout
+            segs, calls = e['segments'], list(e['calls'])
+            if side == 's2c' and op in zstubs and calls == ['call ' + zfn] and not any(segs):  # a zone stub
+                segs, calls = [zlay.get(zstubs[op], (0, []))[1]], []
+                if zlay.get(zstubs[op], ('var',))[0] == 'var':
+                    segs, calls = [[]], ['the zone payload is var-size']
+                elif prot not in rs.zone_writers:
+                    segs, calls = [[]], ['the module writes it with no zone payload writer to compare']
+            calls = [named.get(c, c) for c in calls]
+            err = sequence(toks.get((side, prot), 'none'), segs, calls, rnd)
+            if err is None:
+                rt['pass'] += 1
+                continue
+            if err[0] == 'fail':
+                rt['fail'] += 1
+                fails.append('%s %d %s round-trip (sequence): %s' % (side, op, prot, err[1]))
+                continue
+            why = err[1]
+        elif why == 'var-size':
+            why = 'var-size, the %s not read' % ('sender\'s variable part (strings, loops)' if side == 'c2s' else
+                                                 'handler\'s reads past the fixed part (no reader call found)')
+        elif why == 'client layout not fully read':
+            why += ' (%s)' % ('a field read in pieces or through a helper' if cf else 'no field read')
         if why:
             rt['skip'] += 1
             notrun[why] = notrun.get(why, 0) + 1

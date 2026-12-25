@@ -59,6 +59,9 @@ def statements(body):
     text = re.sub(r'(?m)^\s*\w+:(?!:)', '', text)  # labels
     for s in re.split(r'[;{}]', text):
         s = ' '.join(s.split())
+        if s.startswith('('):  # a condition's embedded assignments (`(x = (uint)b, x != 0x80) && ..`) come first
+            for m in re.finditer(r'(?<=[(,]) ?(\w+) = ((?:[^,()]|\([^()]*\))+)(?=[,)])', s):
+                yield '%s = %s' % (m.group(1), m.group(2).strip())
         if s and not re.match(r'^(?:else|do|break|return|goto|case|default|LAB_|switchD|code|continue)\b', s):
             yield s
 
@@ -170,9 +173,25 @@ class Seq:
     """One packet's accesses: sym tracks B / P aliases, ptr tracks pointers into the buffer, reads the
     byte tokens R<k>w<n>; uses collects every expression that consumes a token (or is stored at k)."""
 
-    def __init__(self, sym, write=False):
+    SEG = 1000  # offsets after the n-th reader call are n * SEG + k: the reader's length is the packet's, not known
+
+    def __init__(self, sym, write=False, obj=None):
         self.sym, self.ptr, self.val, self.write = dict(sym), {}, {}, write
         self.uses, self.stores, self.loads = [], {}, {}
+        self.obj, self.calls = obj, []  # obj: the buffer object's name; calls: [(segment, function)]
+
+    def reader_call(self, s):
+        """A call given the buffer object (`FUN_x(auStack_1d0,..)`): it reads on from the position, so what follows
+        is a new segment whose offsets count from where the call leaves the position."""
+        m = re.match(r'^(?:\w+ = )?(FUN_[0-9a-f]+)\((.*)\)$', s)
+        if not m or not self.obj or not any(a.strip().lstrip('&') == self.obj for a in _top_split(m.group(2))):
+            return False
+        self.calls.append((len(self.calls) + 1, m.group(1)))
+        base = len(self.calls) * self.SEG
+        for n, v in list(self.sym.items()):
+            if v != 'B':
+                self.sym[n] = 'P%d' % base
+        return True
 
     def _access(self, m_type, addr):
         k = offset(addr, self.sym)
@@ -214,6 +233,8 @@ class Seq:
         return IDENT.sub(lambda m: '(%s)' % self.val[m.group(0)] if m.group(0) in self.val else m.group(0), e)
 
     def step(self, s):
+        if self.reader_call(s):
+            return
         cond, self.cond = getattr(self, 'cond', None), None
         m = re.match(r'^(.*?[^=!<>])=([^=].*)$', s)
         c = re.fullmatch(r'\(*(\w+) (==|!=) (?:\(\w+\))?(?:0x0|0)\)*', s)
@@ -523,6 +544,27 @@ def read_layout(body, sym, seq=None):
     for st in statements(body):
         s.step(st)
     return fields(s)
+
+
+def buffer_object(base):
+    """The stack object holding the buffer whose base is the stack variable `base` (its +0x10): Ghidra names stack
+    variables by their offset, so lStack_1c0's object is the variable at 0x1d0 (auStack_1d0)."""
+    m = re.match(r'^\w*?(?:Stack|local)_([0-9a-f]+)$', base)
+    return None if not m else '%x' % (int(m.group(1), 16) + 0x10)
+
+
+def read_tokens(body, sym, base, seq=None):
+    """(segments, calls): a handler's reads cut at each call given the buffer object (a string or other reader):
+    segments[i] the fields of segment i (offsets from its start), calls[i] the function between i and i + 1."""
+    off = buffer_object(base)
+    obj = next(iter(re.findall(r'\b(\w+_%s)\b' % off, body)), None) if off else None
+    s = (seq or Seq)(sym, obj=obj)
+    for st in statements(body):
+        s.step(st)
+    fl = fields(s)
+    segs = [[(k - i * Seq.SEG, w, t) for k, w, t in fl if i * Seq.SEG <= k < (i + 1) * Seq.SEG]
+            for i in range(len(s.calls) + 1)]
+    return segs, [f for _, f in s.calls]
 
 
 NE = re.compile(r'if \((\w+) != (0x[0-9a-f]+|\d+)\) (goto|\{|return)')

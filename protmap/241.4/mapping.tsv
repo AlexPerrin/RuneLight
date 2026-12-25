@@ -212,7 +212,7 @@ s2c	107	TRIGGER_ONDIALOGABORT	0	by hand		241 hand map
 s2c	108	CAM_TARGET_V4	5	by hand	0:p4 4:p1Alt3	241 hand map
 s2c	109	OBJ_DEL_SPECIFIC	10	by hand	0:p4Alt1 4:p2Alt2 6:p4Alt1	241 hand map
 s2c	110	OP_110	-1	dead		241 hand map
-s2c	111	MAP_ANIM_SPECIFIC	8	by hand	0:p2Alt3 2:p1Alt3 4:p1 5:p1 6:p2Alt3	241 hand map
+s2c	111	MAP_ANIM_SPECIFIC	8	by hand	0:p2Alt3 2:p1Alt3 3:p1 4:p1 5:p1 6:p2Alt3	241 hand map
 s2c	112	SET_PLAYER_OP	-1	by hand	0:p1Alt1 1:p1Alt1	241 hand map
 s2c	113	HIDENPCOPS	1	by hand	0:p1	241 hand map
 s2c	114	RESET_INTERACTION_MODE	2	by hand	0:p2	241 hand map

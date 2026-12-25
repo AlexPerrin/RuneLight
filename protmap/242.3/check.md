@@ -1,11 +1,13 @@
 # protmap check, rev 242.3
 
-Round-trip: 120 pass, 0 fail, 130 not run (var-size 69, client layout not fully read 33, no Android codec 18, shapes differ 8, codec not straight-line 2).
+Round-trip: 127 pass, 2 fail, 121 not run (var-size, the sender's variable part (strings, loops) not read 25, no Android codec 23, the codec branches or loops 20, client layout not fully read (a field read in pieces or through a helper) 13, client layout not fully read (no field read) 9, shapes differ 9, var-size, the handler's reads past the fixed part (no reader call found) not read 5, a reader call the extractor does not classify (FUN_00874b0c) 4, a reader call the extractor does not classify (FUN_00647694) 2, a reader call the extractor does not classify (FUN_0056f4c8) 2, a reader call the extractor does not classify (FUN_00574a70) 1, a reader call the extractor does not classify (FUN_005eb960) 1, a reader call the extractor does not classify (FUN_00572b04) 1, a segment between reader calls not read 1, a reader call the extractor does not classify (FUN_005b2880) 1, a reader call the extractor does not classify (FUN_005747b8, FUN_00542c50) 1, a p8 field (the round-trip compares widths 1 to 4) 1, codec not straight-line 1, a reader call the extractor does not classify (FUN_005ebc8c) 1).
 
-## Failures (0)
+## Failures (2)
 
+- s2c 49 SET_PLAYER_OP round-trip (sequence): field 0: codec p1Alt3, client p1Alt1
+- s2c 60 MAP_ANIM round-trip (sequence): field 0: codec p1, client p1Alt2
 
-## Shapes not compared (13)
+## Shapes not compared (15)
 
 The client reads a field in pieces (a packed coordinate or colour byte by byte), or the codec branches, so field-by-field comparison does not apply; the size check still does.
 
@@ -16,6 +18,8 @@ The client reads a field in pieces (a packed coordinate or colour byte by byte),
 - s2c 77 HIDENPCOPS round-trip not compared: codec , client p1
 - s2c 93 LOC_ANIM_SPECIFIC: client widths [1, 1, 1, 1, 2], RSProt [1, 2, 3]
 - s2c 93 LOC_ANIM_SPECIFIC round-trip not compared: codec p2Alt2 p1Alt3 p3Alt2, client p2Alt2 p1Alt3 p1 p1 p1
+- s2c 94 MAP_ANIM_SPECIFIC: client widths [1, 1, 1, 1, 2, 2], RSProt [1, 2, 2, 3]
+- s2c 94 MAP_ANIM_SPECIFIC round-trip not compared: codec p2Alt2 p3Alt1 p1 p2Alt1, client p2Alt2 p1 p1 p1 p1Alt2 p2Alt1
 - s2c 96 PROJANIM_SPECIFIC_V4: client widths [1, 1, 1, 1, 1, 2, 2, 2, 2, 2, 2, 3, 3, 4], RSProt [1, 2, 2, 2, 2, 2, 2, 3, 3, 4, 4]
 - s2c 96 PROJANIM_SPECIFIC_V4 round-trip not compared: codec p2Alt2 p2Alt3 p4Alt2 p2Alt2 p1Alt2 p2Alt2 p2Alt3 p3Alt3 p3Alt2 p2 p4Alt3, client p2Alt2 p2Alt3 p1 p1 p1 p1 p2Alt2 p1Alt2 p2Alt2 p2Alt3 p3Alt3 p3Alt2 p2 p4Alt3
 - s2c 107 HIDELOCOPS round-trip not compared: codec , client p1

@@ -10,6 +10,7 @@ import explain  # noqa: E402
 import extinfo  # noqa: E402
 import index  # noqa: E402
 import module  # noqa: E402
+import rsprot  # noqa: E402
 import validate  # noqa: E402
 
 T = ['p1', 'p1Alt1', 'p1Alt2', 'p1Alt3', 'p2', 'p2Alt1', 'p2Alt2', 'p2Alt3', 'p3', 'p3Alt1', 'p3Alt2', 'p3Alt3',
@@ -187,6 +188,40 @@ class ExtInfo(unittest.TestCase):
                          [(0xb, 1, [(0, 1, 'p1Alt1')], []),
                           (4, 'var', [(0, 1, 'p1Alt1'), (1, 1, 'p1Alt2'), (2, 2, 'p2Alt1')], ['loop']),
                           (5, 'var', [], ['call'])])
+
+
+class Tokens(unittest.TestCase):
+    def test_read_segments(self):  # 243.3 s2c 10 SET_PLAYER_OP: a byte, the string reader on the buffer object, a byte
+        body = """
+    cVar15 = *(char *)(lStack_1c0 + local_1b8);
+    local_1b8 = local_1b8 + 1;
+    FUN_005961d0(auStack_1d0,&local_620,0);
+    uVar49 = local_1b8 + 1;
+    pbVar84 = (byte *)(lStack_1c0 + local_1b8);
+    local_1b8 = uVar49;
+    if (*pbVar84 != 0) {
+      FUN_005d645c(x,*pbVar84 - 1,&local_520,cVar15 != -0x80);
+    }
+"""
+        sym = {'lStack_1c0': 'B', 'local_1b8': 'P'}
+        self.assertEqual(cparse.read_tokens(body, sym, 'lStack_1c0'),
+                         ([[(0, 1, 'p1Alt1')], [(0, 1, 'p1')]], ['FUN_005961d0']))
+
+    def test_codec_tokens(self):
+        self.assertEqual(rsprot.tokens('buffer.p1Alt3(message.a)\nbuffer.pjstr(message.s)\nbuffer.pSmart1or2(x)'),
+                         ['p1Alt3', 'str', 'smart'])
+        self.assertIsNone(rsprot.tokens('if (x) {\n    buffer.pjstr(message.s)\n}'))
+
+    def test_sequence(self):
+        rnd = __import__('random').Random(1)
+        segs = [[(0, 1, 'p1Alt1')], [(0, 1, 'p1')]]
+        self.assertIsNone(validate.sequence(['p1Alt1', 'str', 'p1'], segs, ['str'], rnd))
+        self.assertEqual(validate.sequence(['p1Alt3', 'str', 'p1'], segs, ['str'], rnd)[0], 'fail')
+        self.assertEqual(validate.sequence(['p1', 'str'], segs, ['call FUN_1'], rnd)[0], 'skip')
+
+    def test_condition_assignment(self):  # 243.3 SOUND_AREA_V2 byte 4: read inside a condition, used as 128 - x
+        body = "    bVar9 = *(byte *)(B + P + 4);\n    if ((uVar29 = (uint)bVar9, uVar29 != 0x80)) {\n      F(-0x80 - uVar29);\n    }\n"
+        self.assertEqual(cparse.read_layout(body, {'B': 'B', 'P': 'P'}), [(4, 1, 'p1Alt3')])
 
 
 class Constants(unittest.TestCase):
