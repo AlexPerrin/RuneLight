@@ -9,6 +9,7 @@
   protmap.py all <rev>       the five in order
   protmap.py module <build>  the generated RSProt Android module in protmap/<build>/module, compared with the reference
   protmap.py check-module <build> <module dir>   an RSProt Android module against the build's tables (checkmod.py)
+  protmap.py compile <build> [<module dir>]      the generated module compiled against RSProt (compile.py; module runs it)
 
 <rev> is a build (243.3) or a record (242r, 243). Inputs: protmap/<rev>/anchors.json ({so, project, program, dispatcher, rsprot,
 prev, revision}; tools/protmap/re-build.sh <build> <previous build> writes it from the previous build's by function matching)
@@ -25,6 +26,7 @@ sys.path.insert(0, HERE)
 REPO = os.path.abspath(os.path.join(HERE, '..', '..'))
 
 import checkmod  # noqa: E402
+import compile as compile_  # noqa: E402
 import extinfo  # noqa: E402
 import module  # noqa: E402
 import extract  # noqa: E402
@@ -64,12 +66,24 @@ def main(cmd, rev):
     if cmd == 'module':
         if a.get('reference'):
             module.seed_roles(rec, rs, os.path.expanduser(a['reference']), a.get('prev'), work)
-        print(module.generate(rec, work, rs, a.get('reference') and os.path.expanduser(a['reference'])))
+        counts = module.generate(rec, work, rs, a.get('reference') and os.path.expanduser(a['reference']))
+        ok, report = compile_.run(a['rsprot'], a['revision'], work, os.path.join(rec, 'module'))
+        module.record_compile(rec, report)
+        print(counts, '\n'.join(report))
+        if not ok:
+            sys.exit(1)
     if cmd in ('generate', 'all'):
         match.generate(rec, rev)
 
 
 if __name__ == '__main__':
+    if len(sys.argv) in (3, 4) and sys.argv[1] == 'compile':
+        a = anchors(sys.argv[2])
+        work = os.path.join(os.path.expanduser(a.get('work', '~/osrs-plugins-reverse/re/protmap')), sys.argv[2])
+        ok, report = compile_.run(a['rsprot'], a['revision'], work, sys.argv[3] if len(sys.argv) == 4 else
+                                  os.path.join(REPO, 'protmap', sys.argv[2], 'module'))
+        print('\n'.join(report))
+        sys.exit(0 if ok else 1)
     if len(sys.argv) == 4 and sys.argv[1] == 'check-module':
         sys.exit(checkmod.main(sys.argv[2], sys.argv[3], REPO))
     if len(sys.argv) != 3:
