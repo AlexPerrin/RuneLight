@@ -73,6 +73,7 @@ class Branches(str):
     """A codec that branches or loops: the reason (a str, as before) and .paths, each path's token sequence (an if
     without else taken and not, each else / when arm one path, a loop's body once)."""
     paths = ()
+    calls = ()  # every call's token in the source's order
 
 
 MAXPATHS = 256
@@ -99,8 +100,8 @@ def close_of(lines, i):
     return len(lines) - 1
 
 
-def paths(lines):
-    """[token sequence] of every path through Kotlin lines (see Branches); None past MAXPATHS."""
+def paths(lines, token=token):
+    """[token sequence] of every path through Kotlin lines (see Branches); None past MAXPATHS. token: a call's token."""
     res, i = [[]], 0
     while i < len(lines):
         s = lines[i].strip()
@@ -110,7 +111,7 @@ def paths(lines):
             if re.match(r'(?:else )?if\s*\(', s):
                 k, has_else = i, False
                 while True:
-                    alts.append(paths(lines[k + 1:j]))
+                    alts.append(paths(lines[k + 1:j], token))
                     m = re.match(r'\}\s*else\b(.*)\{$', lines[j].strip())
                     if not m:
                         break
@@ -124,14 +125,14 @@ def paths(lines):
                     t = body[a].strip()
                     if t.endswith('{') and '->' in t:
                         e = close_of(body, a)
-                        alts.append(paths(body[a + 1:e]))
+                        alts.append(paths(body[a + 1:e], token))
                         a = e + 1
                     else:
                         if '->' in t:
                             alts.append([[token(m.group(1)) for m in TOKEN.finditer(t)]])
                         a += 1
             else:  # a loop (its body once) or any other block (a scope, a function)
-                alts.append(paths(lines[i + 1:j]))
+                alts.append(paths(lines[i + 1:j], token))
             flat = [p for a in alts if a is not None for p in a]
             if any(a is None for a in alts) or len(res) * len(flat) > MAXPATHS:
                 return None
@@ -197,6 +198,7 @@ def tokens(unit):
                 b = Branches('the codec %s (%s %s)' % (kinds[-1], 'a write in' if 'outgoing' in unit or 'buffer.p' in unit
                                                        else 'a read in', line.strip()[:50]))
                 b.paths = paths(unit.split('\n')) or ()
+                b.calls = [token(t) for t in TOKEN.findall(unit)]
                 return b
             out.append(token(m.group(1)))
         depth += line.count('{') - line.count('}')

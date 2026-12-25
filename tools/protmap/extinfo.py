@@ -9,7 +9,8 @@ reader's top level; its fields are the straight-line reads of the block (cparse,
 counted loop's first entry), its shapes the rest: `loop` (entries repeated by a count), `call` (a reader function
 given the buffer: a string, a huffman text, the appearance; named in the last column), `copy` (a byte copy of a length read before).
 Rows: kind (player | npc), order, flag (1 << n), block (the previous build's name at the same flag and layout, else the
-reference module's, else '?'), size (fixed bytes, or 'var'), fields (offset:transform), shapes.
+reference module's, else '?'), size (fixed bytes, or 'var'), fields (offset:transform; in a loop's entry smarts by
+name and '?' after a conditional field, loop_text), shapes.
 """
 import glob
 import json
@@ -110,6 +111,28 @@ def read_block(body, base, pos, obj, fixed=False, alias=None):
     return size, fl, shapes, calls
 
 
+def loop_text(body, base, pos, alias=None):
+    """The fields column of a block that loops over entries (cparse.walk: a loop's entry once, along one path):
+    offset:transform, the offset left out after a smart or a conditional field (the length before it varies), a smart
+    by name (smart1or2, smart2or4, with null when the value is one less), '?' after a field read under a condition;
+    None when the code is not followed."""
+    if alias:
+        body = re.sub(r'\*%s\b' % re.escape(alias), pos, body)
+    fl = cparse.walk(body.replace(base, 'BUFB').replace(pos, 'BUFP'), {'BUFB': 'B', 'BUFP': 'P'})
+    if not fl:
+        return None
+    out, fixed = [], True
+    for k, w, t, cond in fl:
+        out.append(('%d:' % k if fixed else '') + (t or 'w%d?' % w) + ('?' if cond and t else ''))
+        fixed = fixed and not cond and not t.startswith('smart') if t else fixed
+    return ' '.join(out)
+
+
+def field_names(col):
+    """The transforms of a fields column, without offsets and the conditional marks."""
+    return [f.split(':')[-1] if re.search(r'w\d\?$', f) else f.split(':')[-1].rstrip('?') for f in col.split()]
+
+
 def zone_layouts(work, dispatcher):
     """(zone function, {opcode: index}, {index: (size, fields)}): the dispatcher's zone stubs (a case that only calls
     one function with a literal: the zone function and the zone prot's index) and each case of the zone function read
@@ -184,7 +207,7 @@ def flat(name):
 def by_desktop(row, string_calls, desk, taken):
     """(name, how) of a block whose layout exactly one desktop encoder not already taken has, else None."""
     size, fl, shapes = row[4], row[5], row[6].split()
-    widths = [int(t[1]) if t[1].isdigit() else 4 for t in (f.split(':')[1] for f in fl.split())] if fl else []
+    widths = [int(t[1]) if t[1].isdigit() else 4 for t in field_names(fl)]
     free = {n: v for n, v in desk.items() if not any(flat(n) == flat(t) or flat(n).endswith(flat(t)) for t in taken)}
     if not shapes and size != 'var' and widths:
         c = [n for n, (w, st, cond, _) in free.items() if not cond and not st and w == widths]
@@ -243,6 +266,8 @@ def run(rec, work, project, readers, module=None, prev=None, desktop=None):
             size, fl, shapes, calls = read_block(body, base, pos, obj, alias=alias)
             flag = '0x%x' % (1 << n)
             lay = extract.fmt(fl)
+            if shapes == ['loop']:
+                lay = loop_text(body, base, pos, alias) or lay
             strs = sum(len(re.findall(r'\b%s\(%s\b' % (c, re.escape(obj)), body)) for c in calls if is_string(cdec, c))
             row = [kind, str(order), flag, '?', str(size), lay, ' '.join(shapes), ' '.join(calls), '']
             h, p = hand.get((kind, flag)), before.get((kind, flag))
@@ -264,7 +289,7 @@ def run(rec, work, project, readers, module=None, prev=None, desktop=None):
                 row[8] = unnamed_reason(row, strs, row[7].split())
         rows += krows
     with open(os.path.join(rec, 'extinfo.tsv'), 'w') as f:
-        f.write('# kind\torder\tflag\tblock\tsize\tfields (offset:transform)\tshapes\treaders called (Ghidra)\t'
+        f.write('# kind\torder\tflag\tblock\tsize\tfields (offset:transform; ? = under a condition, no offset after a smart or one)\tshapes\treaders called (Ghidra)\t'
                 'named by (or why unnamed)\n')
         f.write(''.join('\t'.join(r) + '\n' for r in rows))
     return rows

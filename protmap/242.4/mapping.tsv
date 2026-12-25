@@ -133,7 +133,7 @@ s2c	20	LOC_DEL	2	carry-over		from 242.3 s2c 20 (same opcode, same revision, same
 s2c	21	TRIGGER_ONDIALOGABORT	0	carry-over		from 242.3 s2c 21 (same opcode, same revision, same layout)
 s2c	22	VARP_LONG	10	carry-over	0:p2Alt3	from 242.3 s2c 22 (same opcode, same revision, same layout)
 s2c	23	PLAYER_SPOTANIM_SPECIFIC	9	carry-over	0:p2Alt3 2:p2Alt3 4:p4 8:p1Alt2	from 242.3 s2c 23 (same opcode, same revision, same layout)
-s2c	24	UPDATE_INV_PARTIAL	-2	carry-over	0:p4 4:p2 6:p1 7:p2 9:p1	from 242.3 s2c 24 (same opcode, same revision, same layout)
+s2c	24	UPDATE_INV_PARTIAL	-2	carry-over	0:p4 4:p2 6:p1 7:p2 9:p1 10:p4	from 242.3 s2c 24 (same opcode, same revision, same layout)
 s2c	25	IF_MOVESUB	8	carry-over	0:p4Alt2 4:p4Alt2	from 242.3 s2c 25 (same opcode, same revision, same layout)
 s2c	26	MESSAGE_GAME	-1	carry-over	0:p1 3:p1	from 242.3 s2c 26 (same opcode, same revision, same layout)
 s2c	27	REBUILD_WORLDENTITY_V4	-2	carry-over		from 242.3 s2c 27 (same opcode, same revision, same layout)

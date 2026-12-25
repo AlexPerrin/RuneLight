@@ -13,7 +13,7 @@ Checked, each failure named:
   extinfo     the player and NPC writers against extinfo.tsv: each named block the client reads written (none dropped),
               each block written at a flag the client reads, in the
               client's order, its encoder's transforms the block's fields (a fixed block: equal and filling its size;
-              a counted loop: the count and one entry equal); blocks read through a called reader are named, not compared
+              a counted loop: the count and one entry equal, smarts by name); blocks read through a called reader are named, not compared
 """
 import json
 import os
@@ -22,10 +22,15 @@ import re
 
 import extinfo
 import match
+import module
 import rsprot
 import validate
 
-CALL = re.compile(r'\b(?:buffer|buf|b|it)\.(p(?:1|2|3|4)(?:Alt[123])?|pCombinedId(?:Alt[123])?)\(')
+CALL = re.compile(r'\b(?:buffer|buf|b|it)\.(p(?:1|2|3|4)(?:Alt[123])?|pCombinedId(?:Alt[123])?|pSmart\w+)\(')
+# a count written after its entries, at the byte skipped for it: `val m = buffer.writerIndex(); buffer.skipWrite(1)`
+# .. `buffer.writerIndex(m); buffer.p1Alt2(count)`
+COUNT = re.compile(r'val (\w+) = buffer\.writerIndex\(\)\s*buffer\.skipWrite\(\d\)(.*?)buffer\.writerIndex\(\1\)\s*'
+                   r'(buffer\.p\w+\([^\n]*)', re.S)
 
 
 def kotlin_root(module):
@@ -49,7 +54,9 @@ def classes(root):
 
 
 def enc_layout(body):
-    return [rsprot.norm('p' + c[1:]) if not c.startswith('pCombinedId') else rsprot.norm(c) for c in CALL.findall(body)]
+    """An encoder's writes in wire order: a fixed one by its transform, a smart by its name (smart1or2)."""
+    body = COUNT.sub(r'\3\n\2', body)
+    return [c[1].lower() + c[2:] if c.startswith('pSmart') else rsprot.norm('p' + c[1:]) if not c.startswith('pCombinedId') else rsprot.norm(c) for c in CALL.findall(body)]
 
 
 def writers(root, cls):
@@ -91,7 +98,7 @@ def check_extinfo(rec, root, cls):
                 fails.append('extinfo %s %s: flag 0x%x is no block the client reads' % (kind, field, flag or 0))
                 continue
             shapes = r[6].split() if len(r) > 6 else []
-            want = [t for _, t in (f.split(':') for f in r[5].split())] if r[5] else []
+            want = extinfo.field_names(r[5])
             if enc is None or enc not in cls:
                 notes.append('extinfo %s %s (0x%x): desktop encoder %s, not compared' % (kind, field, flag, enc))
                 continue
@@ -99,7 +106,7 @@ def check_extinfo(rec, root, cls):
             if {'call', 'copy', 'unrolled'} & set(shapes):
                 notes.append('extinfo %s %s (0x%x): the client reads it through %s, not compared' % (
                     kind, field, flag, ' '.join(shapes)))
-            elif 'loop' in shapes and len(got) != len(want):
+            elif 'loop' in shapes and len(got) != len(want) and not any(t.startswith('smart') for t in want):
                 notes.append('extinfo %s %s (0x%x): a loop of another shape (encoder %s, client %s), not compared' % (
                     kind, field, flag, ' '.join(got), ' '.join(want)))
             elif got != want or (r[4] != 'var' and sum(int(t[1]) for t in got) != int(r[4])):
@@ -114,13 +121,20 @@ def check_extinfo(rec, root, cls):
     return fails, notes
 
 
-def check(build, module, repo):
+def codec_text(layout, toks):
+    """A codec's tokens as text (each path's when it branches), else its fixed layout."""
+    if isinstance(toks, rsprot.Branches):
+        return module.shown(toks.paths) if toks.paths else str(toks)
+    return ' '.join(toks) if toks else ' '.join(t or '?' for t in layout or []) or 'nothing'
+
+
+def check(build, moddir, repo):
     rec = os.path.join(repo, 'protmap', build)
     a = json.load(open(os.path.join(rec, 'anchors.json')))
     rev = a.get('revision', re.match(r'\d+', build).group(0))
     work = os.path.join(os.path.expanduser(a.get('work', '~/osrs-plugins-reverse/re/protmap')), build)
     rs = rsprot.Rev(os.path.expanduser(a['rsprot']), rev)
-    root = kotlin_root(os.path.expanduser(module))
+    root = kotlin_root(os.path.expanduser(moddir))
     rs.android = root
     enums = rs.android_prots()
     fails, notes = [], []
@@ -161,16 +175,18 @@ def check(build, module, repo):
         res, why = validate.row_check(side, op, prot, size, x[side][str(op)], codec.get(key), toks.get(key, 'none'),
                                       ctx, rnd)
         if key in fb:
-            desk_f = ' '.join(t or '?' for t in codec[key]) if codec[key] else ' '.join(map(str, toks.get(key) or []))
-            client = ' '.join(n or '?' for _, _, n in sorted(match.client_fields(x[side][str(op)]))) or '(none read)'
+            desk_f = codec_text(codec.get(key), toks.get(key))
+            e = x[side][str(op)]
+            client = module.shown(validate.client_paths(side, size, e, ctx)[0] or [
+                [n or '?' for _, _, n in sorted(match.client_fields(e))] or ['(none read)']])
             line = 'round-trip %s %d %s: %s: %s, client %s' % (side, op, prot, fb[key], desk_f,
                                                                                     client)
         else:
             line = 'round-trip %s %d %s' % (side, op, prot)
         if res == 'pass':
             rt['pass'] += 1
-            rt.setdefault('passes', []).append(line if key in fb else line + ': the module\'s codec %s' % (
-                ' '.join(t or '?' for t in codec[key]) if codec.get(key) else ' '.join(map(str, toks.get(key) or []))))
+            rt.setdefault('passes', []).append(line if key in fb else line + ': the module\'s codec %s' % codec_text(
+                codec.get(key), toks.get(key)))
         elif res == 'fail':
             rt['fail'] += 1
             fails.append(line + ('' if key in fb else ': ' + why) + ('' if key not in fb else ' (%s)' % why))
@@ -184,9 +200,9 @@ def check(build, module, repo):
     return fails + ef, notes + en, rt
 
 
-def main(build, module, repo):
-    fails, notes, rt = check(build, module, repo)
-    print('check-module %s %s' % (build, module))
+def main(build, moddir, repo):
+    fails, notes, rt = check(build, moddir, repo)
+    print('check-module %s %s' % (build, moddir))
     if rt:
         print('round-trip: %(pass)d pass, %(fail)d fail, %(not run)d not run' % rt)
         print('not run by reason:')

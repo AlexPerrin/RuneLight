@@ -87,6 +87,23 @@ def repeats(kind, call, last, rnd):
     return None if err is None else 'loop entry: %s' % err[1]
 
 
+def flat(segs, calls):
+    """The client's sequence as codec tokens: each segment's transforms ('?' unread), a reader call by its name, a
+    counted loop as 'loop(<its entry's transforms>)'."""
+    out = []
+    for i, seg in enumerate(segs):
+        out += [n or '?' for _, _, n in sorted(seg)]
+        if i < len(calls):
+            fl = entry(calls[i])
+            out.append(calls[i] if fl is None else 'loop(%s)' % ' '.join(n or '?' for _, _, n in fl))
+    return out
+
+
+def kind(t):
+    """What a token is whatever its transform: a fixed field's width, a loop, else the token (str, smart, ..)."""
+    return t[1] if re.match(r'p\d', t) else 'loop' if t.startswith('loop(') or t == 'rest' else t
+
+
 def sequence(codec, segs, calls, rnd):
     """A codec's token sequence against the client's segments and reader calls: None when every fixed run round-trips
     and each reader is the codec's token there, ('fail', why), or ('skip', the reason it is not compared)."""
@@ -102,9 +119,11 @@ def sequence(codec, segs, calls, rnd):
         skips = [r for r in res if r[0] == 'skip']
         if skips and len(skips) == len(res):
             return skips[0]
+        order = next((p for p in codec.paths if sorted(map(kind, p)) == sorted(map(kind, flat(segs, calls)))), None)
+        if order is not None:  # the same parts in another order: the codec's order is wrong, not a path unread
+            return 'fail', 'codec path %s, client %s' % (' '.join(order), ' '.join(flat(segs, calls)))
         return 'skip', 'the client\'s reads (%s) are no path of the branching codec (%s): the client branches too' % (
-            ' '.join(x for i, seg in enumerate(segs) for x in [n or '?' for _, _, n in sorted(seg)] +
-                     ([calls[i]] if i < len(calls) else [])), ' | '.join(' '.join(p) for p in codec.paths[:4]))
+            ' '.join(flat(segs, calls)), ' | '.join(' '.join(p) for p in codec.paths[:4]))
     if codec is None or isinstance(codec, str):
         return 'skip', codec or 'the codec branches or loops'
     if any(not c.startswith(('call ', 'loop:')) and c not in READERS for c in calls):
@@ -129,7 +148,10 @@ def sequence(codec, segs, calls, rnd):
         else:
             runs[-1].append(t)
     reps = [i for i, k in enumerate(kinds) if k == 'rest' or k.startswith('loop(')]
-    if reps != [i for i, c in enumerate(calls) if c.startswith('loop:')]:
+    cloops = [i for i, c in enumerate(calls) if c.startswith('loop:')]
+    if reps != cloops and len(reps) == len(cloops):
+        return 'fail', 'codec %s, client %s' % (' '.join(codec), ' '.join(flat(segs, calls)))
+    if reps != cloops:
         if not reps:
             return 'skip', 'the client loops (%s) where the codec reads no loop (%s)' % (
                 ', '.join(c for c in calls if c.startswith('loop:')), ' '.join(codec))
@@ -142,15 +164,12 @@ def sequence(codec, segs, calls, rnd):
     for seg in segs:
         if seg and (sorted(seg)[0][0] != 0 or any(a[0] + a[1] != b[0] for a, b in zip(sorted(seg), sorted(seg)[1:]))):
             return 'skip', 'a segment between reader calls not fully read'
-    if any(not seg and run for seg, run in zip(segs, runs)) and len(runs) == len(segs):
-        return 'skip', 'a segment between reader calls not read'
     blind = [(k, w) for seg in segs for k, w, n in seg if n is None]
     if blind:
         return 'skip', 'a field whose transform the extractor does not read (%d bytes)' % blind[0][1]
     if kinds != calls or len(runs) != len(segs):
-        return 'fail', 'codec %s, client %s' % (' '.join(codec), ' '.join(
-            x for i, seg in enumerate(segs) for x in [n for _, _, n in sorted(seg)] + ([calls[i]] if i < len(calls) else [])))
-    for run, seg in zip(runs, segs):
+        return 'fail', 'codec %s, client %s' % (' '.join(codec), ' '.join(flat(segs, calls)))
+    for run, seg in zip(runs, segs):  # an empty segment is known empty: every call around it is a reader the extractor read
         err = round_trip(run, seg, rnd)
         if err:
             return 'fail', err[1]
@@ -165,6 +184,58 @@ def context(work, x, a, rs):
              for k, v in a.get('extinfo', {}).items()}
     return {'zfn': zfn or 'none', 'zstubs': zstubs, 'zlay': zlay, 'named': named,
             'zone_writers': getattr(rs, 'zone_writers', set())}
+
+
+def unread(side, cf, size):
+    """Why a fixed-size row's fields are not the client's whole layout."""
+    got = {k + i for k, w, _ in cf for i in range(w)}
+    gone = [k for k in range(size) if k not in got]
+    if not cf:
+        return 'client layout not fully read: the %s reads no byte the extractor follows' % (
+            'sender' if side == 'c2s' else 'case')
+    if not gone:
+        blind = [k for k, w, n in cf if n is None]
+        return 'client layout not fully read: %s' % (
+            'a field whose transform the extractor does not read' if blind else
+            'fields that overlap (one byte read as part of two fields)')
+    return 'client layout not fully read: byte%s %s of %d not read (read in pieces, or through a call)' % (
+        's' if len(gone) > 1 else '', ', '.join(map(str, gone)), size)
+
+
+def uncut(side, e):
+    """Why a var-size row has no sequence."""
+    return 'var-size, %s' % (('the sender\'s writes not cut into a sequence: ' + e.get('why', 'no sender'))
+                             if side == 'c2s' else 'the handler\'s reads past the fixed part not read (no '
+                             'reader call given the buffer)')
+
+
+def client_paths(side, size, e, ctx=None):
+    """([token sequence], None): the client's whole sequence of a row, one per path when its handler or senders
+    branch, every part read (a transform, str, smart, huffman, 'loop(<entry>)'); or (None, why)."""
+    cf = match.client_fields(e)
+    if size >= 0 and match.complete(cf, size):
+        return [[n for _, _, n in sorted(cf)]], None
+    seqs = e.get('variants') or ([(e['segments'], e['calls'])] if e.get('segments') is not None else [])
+    if not seqs:
+        return None, uncut(side, e) if size < 0 else unread(side, cf, size)
+    out = []
+    for segs, calls in seqs:
+        named = [((ctx or {}).get('named', {})).get(c.split(':')[0], c) for c in calls]
+        bad = next((c for c in named if c not in READERS and not c.startswith('loop:')), None)
+        if bad:
+            return None, bad if not bad.startswith('call ') else \
+                'a call given the buffer the extractor does not follow (%s)' % bad[5:]
+        for seg in [sorted(x) for x in segs] + [entry(c) for c in calls if entry(c) is not None]:
+            if any(n is None for _, _, n in seg):
+                return None, 'a field whose transform the extractor does not read'
+            if seg and (seg[0][0] != 0 or any(a[0] + a[1] != b[0] for a, b in zip(seg, seg[1:]))):
+                return None, 'a segment between reader calls not fully read'
+        if size >= 0 and not calls and sum(w for s in segs for _, w, _ in s) != size:
+            return None, unread(side, cf, size)
+        toks = flat(segs, calls)
+        if toks not in out:
+            out.append(toks)
+    return out, None
 
 
 def row_check(side, op, prot, size, e, c, tok, ctx, rnd):
@@ -189,8 +260,11 @@ def row_check(side, op, prot, size, e, c, tok, ctx, rnd):
                  for k in calls]  # a known reader: the zone function, an extended-info reader
         if side == 's2c' and op in zs and calls == ['call ' + ctx['zfn']] and not any(segs):  # a zone stub
             segs, calls = [zl.get(zs[op], (0, []))[1]], []
-            if zl.get(zs[op], ('var',))[0] == 'var':
+            zsize = zl.get(zs[op], ('var',))[0]
+            if zsize == 'var':
                 segs, calls = [[]], ['the zone payload is var-size']
+            elif zsize and not segs[0]:
+                segs, calls = [[]], ['the zone payload\'s %s bytes not read' % zsize]
             elif prot not in ctx['zone_writers']:
                 segs, calls = [[]], ['the module writes it with no zone payload writer to compare']
         err = sequence(tok, segs, calls, rnd)
@@ -198,22 +272,9 @@ def row_check(side, op, prot, size, e, c, tok, ctx, rnd):
             return 'pass', None
         return ('fail', '(sequence) ' + err[1]) if err[0] == 'fail' else ('skip', err[1])
     if why == 'var-size':
-        return 'skip', 'var-size, %s' % (('the sender\'s writes not cut into a sequence: ' + e.get('why', 'no sender'))
-                                         if side == 'c2s' else 'the handler\'s reads past the fixed part not read (no '
-                                         'reader call given the buffer)')
+        return 'skip', uncut(side, e)
     if why == 'client layout not fully read':
-        got = {k + i for k, w, _ in cf for i in range(w)}
-        gone = [k for k in range(size) if k not in got]
-        if not cf:
-            return 'skip', 'client layout not fully read: the %s reads no byte the extractor follows' % (
-                'sender' if side == 'c2s' else 'case')
-        if not gone:
-            blind = [k for k, w, n in cf if n is None]
-            return 'skip', 'client layout not fully read: %s' % (
-                'a field whose transform the extractor does not read' if blind else
-                'fields that overlap (one byte read as part of two fields)')
-        return 'skip', 'client layout not fully read: byte%s %s of %d not read (read in pieces, or through a call)' % (
-            's' if len(gone) > 1 else '', ', '.join(map(str, gone)), size)
+        return 'skip', unread(side, cf, size)
     if why:
         return 'skip', why
     if isinstance(tok, rsprot.Branches) and tok.paths:  # a fixed layout against each path of a branching codec

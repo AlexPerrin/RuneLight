@@ -1,22 +1,25 @@
 # The generated module against ~/src/rsprot-243/protocol/osrs-243/osrs-243-android
 
-Each compared codec's fields are split: decided from the client's own code (a field whose width is unique in the client's layout: order, width and transform read from the .so) or taken from the reference (one of several fields of a width: its property is roles.tsv's, from the verified module, so equal by construction). Equality is reported over the first only.
+Each compared codec's fields are split: decided from the client's own code (a field whose width or kind is unique in the client's sequence: order, width and transform read from the .so) or taken from the reference (one of several fields of a width or kind: its property is roles.tsv's, from the verified module, so equal by construction). Equality is reported over the first only.
 
-Codecs: all fields from the reference 39, same over the fields decided from the client 94
+Codecs: all fields from the reference 41, generated only 1, same over the fields decided from the client 125
 
-Fields: decided from the client, equal 140, taken from the reference (roles.tsv) 280
+Fields: decided from the client, equal 197, decided from the client, no hand-written codec 1, taken from the reference (roles.tsv) 305
 
+- s2c 134 SET_WEBSITE_TOKEN: generated (str); the hand-written module has no codec
 
-
-## Fields taken from the reference (74 codecs): the roles.tsv row each came from
+## Fields taken from the reference (84 codecs): the roles.tsv row each came from
 
 - s2c 0 CHAT_FILTER_SETTINGS: tradeChatFilter publicChatFilter from roles.tsv (the verified module ~/src/rsprot-243/protocol/osrs-243/osrs-243-android at the same wire position (its transforms equal the client's))
 - s2c 7 NPC_ANIM_SPECIFIC: index id from roles.tsv (the verified module ~/src/rsprot-243/protocol/osrs-243/osrs-243-android at the same wire position (its transforms equal the client's))
 - s2c 9 UPDATE_ZONE_PARTIAL_FOLLOWS_V2: zoneZ zoneX level from roles.tsv (the verified module ~/src/rsprot-243/protocol/osrs-243/osrs-243-android at the same wire position (its transforms equal the client's))
+- s2c 10 SET_PLAYER_OP: priority id from roles.tsv (the verified module ~/src/rsprot-243/protocol/osrs-243/osrs-243-android at the same wire position (its transforms equal the client's))
 - s2c 12 SYNTH_SOUND: id delay from roles.tsv (the verified module ~/src/rsprot-243/protocol/osrs-243/osrs-243-android at the same wire position (its transforms equal the client's))
 - s2c 15 IF_SETPLAYERMODEL_OBJ: obj combinedId from roles.tsv (the verified module ~/src/rsprot-243/protocol/osrs-243/osrs-243-android at the same wire position (its transforms equal the client's))
 - s2c 19 NPC_SPOTANIM_SPECIFIC_V2: id index from roles.tsv (the verified module ~/src/rsprot-243/protocol/osrs-243/osrs-243-android at the same wire position (its transforms equal the client's))
 - s2c 25 SEND_PING: value1 value2 from roles.tsv (the verified module ~/src/rsprot-243/protocol/osrs-243/osrs-243-android at the same wire position (its transforms equal the client's))
+- s2c 26 MESSAGE_GAME: 1 name 0 message from roles.tsv (the verified module ~/src/rsprot-243/protocol/osrs-243/osrs-243-android call by call, its paths the client's (its transforms equal the client's))
+- s2c 28 MESSAGE_CLANCHANNEL: clanType chatCrownType from roles.tsv (the verified module ~/src/rsprot-243/protocol/osrs-243/osrs-243-android at the same wire position (its transforms equal the client's))
 - s2c 36 MIDI_SONG_V2: fadeOutDelay id fadeInSpeed fadeInDelay fadeOutSpeed from roles.tsv (the verified module ~/src/rsprot-243/protocol/osrs-243/osrs-243-android at the same wire position (its transforms equal the client's))
 - s2c 37 PROJANIM_SPECIFIC_V5: start startTime id targetIndex sourceIndex end endTime endHeight startHeight progress from roles.tsv (the verified module ~/src/rsprot-243/protocol/osrs-243/osrs-243-android at the same wire position (its transforms equal the client's))
 - s2c 42 OBJ_ADD_SPECIFIC: neverBecomesPublic id timeUntilPublic coordGrid ownershipType opFlags quantity timeUntilDespawn from roles.tsv (the verified module ~/src/rsprot-243/protocol/osrs-243/osrs-243-android at the same wire position (its transforms equal the client's))
@@ -48,6 +51,7 @@ Fields: decided from the client, equal 140, taken from the reference (roles.tsv)
 - s2c 151 OBJ_UNCUSTOMISE_SPECIFIC: coordGrid quantity from roles.tsv (the verified module ~/src/rsprot-243/protocol/osrs-243/osrs-243-android at the same wire position (its transforms equal the client's))
 - s2c 152 CAM_MOVETO_V3: z x heightRelative rate height rate2 from roles.tsv (the verified module ~/src/rsprot-243/protocol/osrs-243/osrs-243-android at the same wire position (its transforms equal the client's))
 - c2s 4 OPNPC1_V2: controlKey subop from roles.tsv (the verified module ~/src/rsprot-243/protocol/osrs-243/osrs-243-android at the same wire position (its transforms equal the client's))
+- c2s 5 EVENT_MOUSE_CLICK: packed x y from roles.tsv (the verified module ~/src/rsprot-243/protocol/osrs-243/osrs-243-android at the same wire position (its transforms equal the client's))
 - c2s 8 OPOBJ2_V2: subop controlKey x id z from roles.tsv (the verified module ~/src/rsprot-243/protocol/osrs-243/osrs-243-android at the same wire position (its transforms equal the client's))
 - c2s 10 WINDOW_STATUS: frameWidth frameHeight from roles.tsv (the verified module ~/src/rsprot-243/protocol/osrs-243/osrs-243-android at the same wire position (its transforms equal the client's))
 - c2s 12 TELEPORT: z x from roles.tsv (the verified module ~/src/rsprot-243/protocol/osrs-243/osrs-243-android at the same wire position (its transforms equal the client's))
@@ -56,7 +60,10 @@ Fields: decided from the client, equal 140, taken from the reference (roles.tsv)
 - c2s 21 OPLOCT_V2: x selectedObj selectedSub z id from roles.tsv (the verified module ~/src/rsprot-243/protocol/osrs-243/osrs-243-android at the same wire position (its transforms equal the client's))
 - c2s 25 OPOBJT_V2: x z id selectedSub selectedObj from roles.tsv (the verified module ~/src/rsprot-243/protocol/osrs-243/osrs-243-android at the same wire position (its transforms equal the client's))
 - c2s 26 SEND_PING_REPLY: value1 value2 gcPercentTime fps from roles.tsv (the verified module ~/src/rsprot-243/protocol/osrs-243/osrs-243-android at the same wire position (its transforms equal the client's))
+- c2s 28 MOVE_GAMECLICK: x z from roles.tsv (the verified module ~/src/rsprot-243/protocol/osrs-243/osrs-243-android at the same wire position (its transforms equal the client's))
 - c2s 31 OPLOCT_V3: x selectedObj selectedSub z from roles.tsv (the verified module ~/src/rsprot-243/protocol/osrs-243/osrs-243-android at the same wire position (its transforms equal the client's))
+- c2s 36 AFFINEDCLANSETTINGS_SETMUTED_FROMCHANNEL: clanId muted from roles.tsv (the verified module ~/src/rsprot-243/protocol/osrs-243/osrs-243-android at the same wire position (its transforms equal the client's))
+- c2s 37 HISCORE_REQUEST: requestId type from roles.tsv (the verified module ~/src/rsprot-243/protocol/osrs-243/osrs-243-android at the same wire position (its transforms equal the client's))
 - c2s 42 OPLOC4_V3: controlKey z x subop from roles.tsv (the verified module ~/src/rsprot-243/protocol/osrs-243/osrs-243-android at the same wire position (its transforms equal the client's))
 - c2s 43 OPPLAYERT_V2: selectedObj selectedSub index from roles.tsv (the verified module ~/src/rsprot-243/protocol/osrs-243/osrs-243-android at the same wire position (its transforms equal the client's))
 - c2s 47 EVENT_CAMERA_POSITION: angleY angleX from roles.tsv (the verified module ~/src/rsprot-243/protocol/osrs-243/osrs-243-android at the same wire position (its transforms equal the client's))
@@ -75,17 +82,20 @@ Fields: decided from the client, equal 140, taken from the reference (roles.tsv)
 - c2s 73 OPLOC2_V3: z subop x controlKey from roles.tsv (the verified module ~/src/rsprot-243/protocol/osrs-243/osrs-243-android at the same wire position (its transforms equal the client's))
 - c2s 74 IF_CRMVIEW_OP: behaviour3 behaviour1 combinedId behaviour2 serverTarget from roles.tsv (the verified module ~/src/rsprot-243/protocol/osrs-243/osrs-243-android at the same wire position (its transforms equal the client's))
 - c2s 81 OPOBJ4_V2: z x controlKey subop id from roles.tsv (the verified module ~/src/rsprot-243/protocol/osrs-243/osrs-243-android at the same wire position (its transforms equal the client's))
+- c2s 83 IF_SCRIPT_TRIGGER: combinedId crc obj sub from roles.tsv (the verified module ~/src/rsprot-243/protocol/osrs-243/osrs-243-android at the same wire position (its transforms equal the client's))
 - c2s 86 IF_BUTTOND: targetSub targetObj targetCombinedId selectedCombinedId selectedObj selectedSub from roles.tsv (the verified module ~/src/rsprot-243/protocol/osrs-243/osrs-243-android at the same wire position (its transforms equal the client's))
 - c2s 87 SET_CHATFILTERSETTINGS: publicChatFilter privateChatFilter tradeChatFilter from roles.tsv (the verified module ~/src/rsprot-243/protocol/osrs-243/osrs-243-android at the same wire position (its transforms equal the client's))
 - c2s 88 OPLOC2_V2: z id controlKey x subop from roles.tsv (the verified module ~/src/rsprot-243/protocol/osrs-243/osrs-243-android at the same wire position (its transforms equal the client's))
 - c2s 89 OPNPC4_V2: controlKey subop from roles.tsv (the verified module ~/src/rsprot-243/protocol/osrs-243/osrs-243-android at the same wire position (its transforms equal the client's))
 - c2s 91 OPLOC5_V2: id controlKey z x subop from roles.tsv (the verified module ~/src/rsprot-243/protocol/osrs-243/osrs-243-android at the same wire position (its transforms equal the client's))
+- c2s 102 SEND_SNAPSHOT: ruleId mute from roles.tsv (the verified module ~/src/rsprot-243/protocol/osrs-243/osrs-243-android at the same wire position (its transforms equal the client's))
 - c2s 105 OPNPC5_V2: subop controlKey from roles.tsv (the verified module ~/src/rsprot-243/protocol/osrs-243/osrs-243-android at the same wire position (its transforms equal the client's))
 - c2s 106 IF_BUTTONX: sub obj from roles.tsv (the verified module ~/src/rsprot-243/protocol/osrs-243/osrs-243-android at the same wire position (its transforms equal the client's))
 - c2s 107 OPLOC5_V3: x z subop controlKey from roles.tsv (the verified module ~/src/rsprot-243/protocol/osrs-243/osrs-243-android at the same wire position (its transforms equal the client's))
+- c2s 108 BUG_REPORT: description instructions from roles.tsv (the verified module ~/src/rsprot-243/protocol/osrs-243/osrs-243-android at the same wire position (its transforms equal the client's))
 - c2s 109 OPLOC3_V3: x controlKey z subop from roles.tsv (the verified module ~/src/rsprot-243/protocol/osrs-243/osrs-243-android at the same wire position (its transforms equal the client's))
 
-## Fields of one width: where the desktop order and the evidence disagree (47)
+## Fields of one width: where the desktop order and the evidence disagree (49)
 
 - c2s 8 OPOBJ2_V2: the desktop order would give controlKey subop x z id; the evidence gives subop controlKey x id z (the verified module ~/src/rsprot-243/protocol/osrs-243/osrs-243-android at the same wire position (its transforms equal the client's)); the hand-written module agrees with the evidence
 - c2s 12 TELEPORT: the desktop order would give level x oculusSyncValue z; the evidence gives level z oculusSyncValue x (the verified module ~/src/rsprot-243/protocol/osrs-243/osrs-243-android at the same wire position (its transforms equal the client's)); the hand-written module agrees with the evidence
@@ -111,9 +121,11 @@ Fields: decided from the client, equal 140, taken from the reference (roles.tsv)
 - c2s 89 OPNPC4_V2: the desktop order would give subop index controlKey; the evidence gives controlKey index subop (the verified module ~/src/rsprot-243/protocol/osrs-243/osrs-243-android at the same wire position (its transforms equal the client's)); the hand-written module agrees with the evidence
 - c2s 91 OPLOC5_V2: the desktop order would give x subop z id controlKey; the evidence gives id controlKey z x subop (the verified module ~/src/rsprot-243/protocol/osrs-243/osrs-243-android at the same wire position (its transforms equal the client's)); the hand-written module agrees with the evidence
 - c2s 107 OPLOC5_V3: the desktop order would give id x z controlKey subop; the evidence gives id x z subop controlKey (the verified module ~/src/rsprot-243/protocol/osrs-243/osrs-243-android at the same wire position (its transforms equal the client's)); the hand-written module agrees with the evidence
+- c2s 108 BUG_REPORT: the desktop order would give instructions description type; the evidence gives description instructions type (the verified module ~/src/rsprot-243/protocol/osrs-243/osrs-243-android at the same wire position (its transforms equal the client's)); the hand-written module agrees with the evidence
 - c2s 109 OPLOC3_V3: the desktop order would give x subop z controlKey id; the evidence gives x controlKey z subop id (the verified module ~/src/rsprot-243/protocol/osrs-243/osrs-243-android at the same wire position (its transforms equal the client's)); the hand-written module agrees with the evidence
 - s2c 0 CHAT_FILTER_SETTINGS: the desktop order would give publicChatFilter tradeChatFilter; the evidence gives tradeChatFilter publicChatFilter (the verified module ~/src/rsprot-243/protocol/osrs-243/osrs-243-android at the same wire position (its transforms equal the client's)); the hand-written module agrees with the evidence
 - s2c 9 UPDATE_ZONE_PARTIAL_FOLLOWS_V2: the desktop order would give level zoneX zoneZ; the evidence gives zoneZ zoneX level (the verified module ~/src/rsprot-243/protocol/osrs-243/osrs-243-android at the same wire position (its transforms equal the client's)); the hand-written module agrees with the evidence
+- s2c 10 SET_PLAYER_OP: the desktop order would give id op priority; the evidence gives priority op id (the verified module ~/src/rsprot-243/protocol/osrs-243/osrs-243-android at the same wire position (its transforms equal the client's)); the hand-written module agrees with the evidence
 - s2c 19 NPC_SPOTANIM_SPECIFIC_V2: the desktop order would give index id slot height; the evidence gives id index slot height (the verified module ~/src/rsprot-243/protocol/osrs-243/osrs-243-android at the same wire position (its transforms equal the client's)); the hand-written module agrees with the evidence
 - s2c 36 MIDI_SONG_V2: the desktop order would give id fadeOutSpeed fadeInDelay fadeInSpeed fadeOutDelay; the evidence gives fadeOutDelay id fadeInSpeed fadeInDelay fadeOutSpeed (the verified module ~/src/rsprot-243/protocol/osrs-243/osrs-243-android at the same wire position (its transforms equal the client's)); the hand-written module agrees with the evidence
 - s2c 37 PROJANIM_SPECIFIC_V5: the desktop order would give end startTime angle id targetIndex sourceIndex start startHeight endTime endHeight progress; the evidence gives start startTime angle id targetIndex sourceIndex end endTime endHeight startHeight progress (the verified module ~/src/rsprot-243/protocol/osrs-243/osrs-243-android at the same wire position (its transforms equal the client's)); the hand-written module agrees with the evidence
@@ -135,6 +147,8 @@ Fields: decided from the client, equal 140, taken from the reference (roles.tsv)
 - s2c 149 CAM_MOVETO_ARC_V3: the desktop order would give heightRelative cycles height centerZ easing centerX destinationX ignoreTerrain destinationZ; the evidence gives ignoreTerrain cycles destinationX destinationZ easing height centerX heightRelative centerZ (the verified module ~/src/rsprot-243/protocol/osrs-243/osrs-243-android at the same wire position (its transforms equal the client's)); the hand-written module agrees with the evidence
 - s2c 152 CAM_MOVETO_V3: the desktop order would give x height rate rate2 z heightRelative; the evidence gives z x heightRelative rate height rate2 (the verified module ~/src/rsprot-243/protocol/osrs-243/osrs-243-android at the same wire position (its transforms equal the client's)); the hand-written module agrees with the evidence
 
-## Ties left to a person (1): no verified module codec at the same wire position, the client's destinations not read
+## Ties left to a person (3): no verified module codec at the same wire position, the client's destinations not read
 
-- c2s 63 EVENT_NATIVE_MOUSE_CLICK_V2: tie: fields of one width (2 bytes: x, y, packed) and no verified role in roles.tsv
+- c2s 46 MOVE_MINIMAPCLICK: tie: fields of one width, 1 bytes (keyCombination, minimapWidth, minimapHeight, checkpoint1, checkpoint2, checkpoint3, checkpoint4, checkpoint5); width, 2 bytes (x, z, cameraAngleY, fineX, fineZ) and no verified role in roles.tsv
+- c2s 57 CONNECTION_TELEMETRY: tie: fields of one width, 2 bytes (connectionLostDuration, loginDuration, unusedDuration, clientState, unused1, loginCount, unused2) and no verified role in roles.tsv; the verified module names only connectionLostDuration loginDuration clientState loginCount of the 7
+- c2s 63 EVENT_NATIVE_MOUSE_CLICK_V2: tie: fields of one width, 2 bytes (x, y, packed) and no verified role in roles.tsv; the verified module names only code y rightClick x of the 4
