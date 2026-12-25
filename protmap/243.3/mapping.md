@@ -54,7 +54,7 @@
 | 47 | CAM_RESET | 0 | carry-over | - |
 | 48 | PLAYER_INFO_V2 | -2 | carry-over | - |
 | 49 | IF_OPENTOP | 2 | carry-over | 0:p2Alt3 |
-| 50 | LOC_ADD_CHANGE_V4 | -2 | by hand | - |
+| 50 | LOC_ADD_CHANGE_V3 | -2 | carry-over | - |
 | 51 | IF_RESYNC_V2 | -2 | carry-over | 0:p2 2:p2 4:p4 8:p2 10:p1 11:p4 15:p2 17:p2 19:p4 23:p4 |
 | 52 | IF_SETPOSITION | 8 | carry-over | 0:p4 4:p2Alt3 6:p2Alt2 |
 | 53 | IF_SETROTATESPEED | 8 | carry-over | 0:p4Alt2 4:p2Alt1 6:p2 |
@@ -103,7 +103,7 @@
 | 96 | SERVER_TICK_END | 0 | carry-over | - |
 | 97 | VARCLAN_DISABLE | 0 | carry-over | - |
 | 98 | IF_SETPLAYERMODEL_BASECOLOUR | 6 | carry-over | 0:p1Alt3 1:p4Alt1 5:p1Alt1 |
-| 99 | LOC_ADD_CHANGE_V3 | -2 | by hand | - |
+| 99 | LOC_ADD_CHANGE_V4 | -2 | carry-over | - |
 | 100 | CAM_MODE | 1 | carry-over | 0:p1 |
 | 101 | UPDATE_FRIENDCHAT_CHANNEL_SINGLEUSER | -1 | carry-over | - |
 | 102 | VARP_SYNC | 0 | carry-over | - |

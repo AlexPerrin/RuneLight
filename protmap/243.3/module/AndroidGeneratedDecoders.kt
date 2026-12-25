@@ -3,7 +3,6 @@ package net.rsprot.protocol.android.generated
 import net.rsprot.buffer.JagByteBuf
 import net.rsprot.protocol.ClientProt
 import net.rsprot.protocol.game.incoming.buttons.If1Button
-import net.rsprot.protocol.game.incoming.events.EventNativeMouseClickV2
 import net.rsprot.protocol.game.incoming.locs.ExamineLoc
 import net.rsprot.protocol.game.incoming.locs.ExamineLocV2
 import net.rsprot.protocol.game.incoming.locs.OpLocTV2
@@ -11,16 +10,12 @@ import net.rsprot.protocol.game.incoming.locs.OpLocV2
 import net.rsprot.protocol.game.incoming.locs.OpLocV3
 import net.rsprot.protocol.game.incoming.misc.client.DetectModifiedClient
 import net.rsprot.protocol.game.incoming.misc.client.SoundJingleEnd
-import net.rsprot.protocol.game.incoming.misc.user.SetChatFilterSettings
 import net.rsprot.protocol.game.incoming.misc.user.SetHeading
-import net.rsprot.protocol.game.incoming.misc.user.Teleport
 import net.rsprot.protocol.game.incoming.npcs.ExamineNpc
 import net.rsprot.protocol.game.incoming.npcs.OpNpcTV2
 import net.rsprot.protocol.game.incoming.npcs.OpNpcV2
-import net.rsprot.protocol.game.incoming.objs.ExamineObjV2
 import net.rsprot.protocol.game.incoming.objs.OpObjV2
 import net.rsprot.protocol.game.incoming.players.OpPlayer
-import net.rsprot.protocol.game.incoming.players.OpPlayerTV2
 import net.rsprot.protocol.game.incoming.resumed.ResumePauseButton
 import net.rsprot.protocol.game.incoming.worldentities.OpWorldEntity
 import net.rsprot.protocol.message.codec.MessageDecoder
@@ -93,11 +88,11 @@ public class AndroidOpObj2V2Decoder : MessageDecoder<OpObjV2> {
     override val prot: ClientProt = AndroidGameClientProt.OPOBJ2_V2
 
     override fun decode(buffer: JagByteBuf): OpObjV2 {
-        val controlKey = buffer.g1() == 1
-        val subop = buffer.g1Alt2()
+        val subop = buffer.g1()
+        val controlKey = buffer.g1Alt2() == 1
         val x = buffer.g2()
-        val z = buffer.g2()
         val id = buffer.g2()
+        val z = buffer.g2()
         return OpObjV2(
             id,
             x,
@@ -105,23 +100,6 @@ public class AndroidOpObj2V2Decoder : MessageDecoder<OpObjV2> {
             controlKey,
             2,
             subop,
-        )
-    }
-}
-
-public class AndroidTeleportDecoder : MessageDecoder<Teleport> {
-    override val prot: ClientProt = AndroidGameClientProt.TELEPORT
-
-    override fun decode(buffer: JagByteBuf): Teleport {
-        val level = buffer.g1Alt3()
-        val x = buffer.g2Alt1()
-        val oculusSyncValue = buffer.g4()
-        val z = buffer.g2()
-        return Teleport(
-            oculusSyncValue,
-            x,
-            z,
-            level,
         )
     }
 }
@@ -139,10 +117,10 @@ public class AndroidOpObj1V2Decoder : MessageDecoder<OpObjV2> {
     override val prot: ClientProt = AndroidGameClientProt.OPOBJ1_V2
 
     override fun decode(buffer: JagByteBuf): OpObjV2 {
-        val x = buffer.g2Alt1()
-        val subop = buffer.g1Alt2()
-        val z = buffer.g2()
-        val controlKey = buffer.g1() == 1
+        val z = buffer.g2Alt1()
+        val controlKey = buffer.g1Alt2() == 1
+        val x = buffer.g2()
+        val subop = buffer.g1()
         val id = buffer.g2Alt1()
         return OpObjV2(
             id,
@@ -201,13 +179,13 @@ public class AndroidOpLocTV2Decoder : MessageDecoder<OpLocTV2> {
     override val prot: ClientProt = AndroidGameClientProt.OPLOCT_V2
 
     override fun decode(buffer: JagByteBuf): OpLocTV2 {
-        val selectedObj = buffer.g2Alt2()
+        val x = buffer.g2Alt2()
         val selectedCombinedId = buffer.gCombinedIdAlt3()
-        val x = buffer.g2Alt1()
+        val selectedObj = buffer.g2Alt1()
         val controlKey = buffer.g1Alt2() == 1
-        val z = buffer.g2Alt1()
+        val selectedSub = buffer.g2Alt1()
+        val z = buffer.g2Alt3()
         val id = buffer.g2Alt3()
-        val selectedSub = buffer.g2Alt3()
         return OpLocTV2(
             id,
             x,
@@ -290,8 +268,8 @@ public class AndroidOpLoc4V3Decoder : MessageDecoder<OpLocV3> {
     override fun decode(buffer: JagByteBuf): OpLocV3 {
         val id = buffer.g3Alt3()
         val controlKey = buffer.g1Alt3() == 1
-        val x = buffer.g2Alt2()
-        val z = buffer.g2Alt1()
+        val z = buffer.g2Alt2()
+        val x = buffer.g2Alt1()
         val subop = buffer.g1Alt2()
         return OpLocV3(
             id,
@@ -300,25 +278,6 @@ public class AndroidOpLoc4V3Decoder : MessageDecoder<OpLocV3> {
             controlKey,
             4,
             subop,
-        )
-    }
-}
-
-public class AndroidOpPlayerTV2Decoder : MessageDecoder<OpPlayerTV2> {
-    override val prot: ClientProt = AndroidGameClientProt.OPPLAYERT_V2
-
-    override fun decode(buffer: JagByteBuf): OpPlayerTV2 {
-        val controlKey = buffer.g1Alt1() == 1
-        val selectedSub = buffer.g2Alt2()
-        val index = buffer.g2Alt3()
-        val selectedCombinedId = buffer.gCombinedIdAlt2()
-        val selectedObj = buffer.g2()
-        return OpPlayerTV2(
-            index,
-            controlKey,
-            selectedCombinedId,
-            selectedSub,
-            selectedObj,
         )
     }
 }
@@ -405,11 +364,11 @@ public class AndroidOpLoc1V2Decoder : MessageDecoder<OpLocV2> {
     override val prot: ClientProt = AndroidGameClientProt.OPLOC1_V2
 
     override fun decode(buffer: JagByteBuf): OpLocV2 {
-        val subop = buffer.g1()
-        val x = buffer.g2Alt2()
-        val controlKey = buffer.g1Alt3() == 1
-        val z = buffer.g2Alt1()
-        val id = buffer.g2()
+        val controlKey = buffer.g1() == 1
+        val z = buffer.g2Alt2()
+        val subop = buffer.g1Alt3()
+        val id = buffer.g2Alt1()
+        val x = buffer.g2()
         return OpLocV2(
             id,
             x,
@@ -425,11 +384,11 @@ public class AndroidOpLoc3V2Decoder : MessageDecoder<OpLocV2> {
     override val prot: ClientProt = AndroidGameClientProt.OPLOC3_V2
 
     override fun decode(buffer: JagByteBuf): OpLocV2 {
-        val id = buffer.g2()
+        val x = buffer.g2()
         val subop = buffer.g1Alt3()
         val controlKey = buffer.g1Alt2() == 1
-        val z = buffer.g2Alt3()
-        val x = buffer.g2Alt2()
+        val id = buffer.g2Alt3()
+        val z = buffer.g2Alt2()
         return OpLocV2(
             id,
             x,
@@ -437,26 +396,6 @@ public class AndroidOpLoc3V2Decoder : MessageDecoder<OpLocV2> {
             controlKey,
             3,
             subop,
-        )
-    }
-}
-
-public class AndroidEventNativeMouseClickV2Decoder : MessageDecoder<EventNativeMouseClickV2> {
-    override val prot: ClientProt = AndroidGameClientProt.EVENT_NATIVE_MOUSE_CLICK_V2
-
-    override fun decode(buffer: JagByteBuf): EventNativeMouseClickV2 {
-        val code = buffer.g1Alt1()
-        val x = buffer.g2()
-        val y = buffer.g2Alt1()
-        val packed = buffer.g2Alt2()
-        val rightClick = packed and 0x1 != 0
-        val lastTransmittedMouseClick = packed ushr 1
-        return EventNativeMouseClickV2(
-            lastTransmittedMouseClick,
-            code,
-            rightClick,
-            x,
-            y,
         )
     }
 }
@@ -477,29 +416,14 @@ public class AndroidOpNpc2V2Decoder : MessageDecoder<OpNpcV2> {
     }
 }
 
-public class AndroidExamineObjV2Decoder : MessageDecoder<ExamineObjV2> {
-    override val prot: ClientProt = AndroidGameClientProt.EXAMINE_OBJ_V2
-
-    override fun decode(buffer: JagByteBuf): ExamineObjV2 {
-        val x = buffer.g2Alt3()
-        val z = buffer.g2Alt3()
-        val id = buffer.g2Alt1()
-        return ExamineObjV2(
-            id,
-            x,
-            z,
-        )
-    }
-}
-
 public class AndroidOpObj3V2Decoder : MessageDecoder<OpObjV2> {
     override val prot: ClientProt = AndroidGameClientProt.OPOBJ3_V2
 
     override fun decode(buffer: JagByteBuf): OpObjV2 {
         val controlKey = buffer.g1() == 1
-        val x = buffer.g2Alt1()
-        val id = buffer.g2Alt2()
         val z = buffer.g2Alt1()
+        val x = buffer.g2Alt2()
+        val id = buffer.g2Alt1()
         val subop = buffer.g1Alt1()
         return OpObjV2(
             id,
@@ -517,9 +441,9 @@ public class AndroidOpObj5V2Decoder : MessageDecoder<OpObjV2> {
 
     override fun decode(buffer: JagByteBuf): OpObjV2 {
         val subop = buffer.g1Alt2()
-        val x = buffer.g2Alt2()
-        val id = buffer.g2Alt1()
         val z = buffer.g2Alt2()
+        val id = buffer.g2Alt1()
+        val x = buffer.g2Alt2()
         val controlKey = buffer.g1Alt1() == 1
         return OpObjV2(
             id,
@@ -592,11 +516,11 @@ public class AndroidOpObj4V2Decoder : MessageDecoder<OpObjV2> {
     override val prot: ClientProt = AndroidGameClientProt.OPOBJ4_V2
 
     override fun decode(buffer: JagByteBuf): OpObjV2 {
-        val x = buffer.g2()
-        val id = buffer.g2Alt1()
+        val z = buffer.g2()
+        val x = buffer.g2Alt1()
         val controlKey = buffer.g1() == 1
         val subop = buffer.g1Alt2()
-        val z = buffer.g2Alt1()
+        val id = buffer.g2Alt1()
         return OpObjV2(
             id,
             x,
@@ -622,30 +546,15 @@ public class AndroidOpWorldEntity5Decoder : MessageDecoder<OpWorldEntity> {
     }
 }
 
-public class AndroidSetChatFilterSettingsDecoder : MessageDecoder<SetChatFilterSettings> {
-    override val prot: ClientProt = AndroidGameClientProt.SET_CHATFILTERSETTINGS
-
-    override fun decode(buffer: JagByteBuf): SetChatFilterSettings {
-        val publicChatFilter = buffer.g1()
-        val privateChatFilter = buffer.g1()
-        val tradeChatFilter = buffer.g1()
-        return SetChatFilterSettings(
-            publicChatFilter,
-            privateChatFilter,
-            tradeChatFilter,
-        )
-    }
-}
-
 public class AndroidOpLoc2V2Decoder : MessageDecoder<OpLocV2> {
     override val prot: ClientProt = AndroidGameClientProt.OPLOC2_V2
 
     override fun decode(buffer: JagByteBuf): OpLocV2 {
-        val id = buffer.g2()
-        val z = buffer.g2Alt2()
-        val subop = buffer.g1Alt1()
+        val z = buffer.g2()
+        val id = buffer.g2Alt2()
+        val controlKey = buffer.g1Alt1() == 1
         val x = buffer.g2Alt3()
-        val controlKey = buffer.g1Alt2() == 1
+        val subop = buffer.g1Alt2()
         return OpLocV2(
             id,
             x,
@@ -661,9 +570,9 @@ public class AndroidOpNpc4V2Decoder : MessageDecoder<OpNpcV2> {
     override val prot: ClientProt = AndroidGameClientProt.OPNPC4_V2
 
     override fun decode(buffer: JagByteBuf): OpNpcV2 {
-        val subop = buffer.g1()
+        val controlKey = buffer.g1() == 1
         val index = buffer.g2()
-        val controlKey = buffer.g1Alt2() == 1
+        val subop = buffer.g1Alt2()
         return OpNpcV2(
             index,
             controlKey,
@@ -677,11 +586,11 @@ public class AndroidOpLoc5V2Decoder : MessageDecoder<OpLocV2> {
     override val prot: ClientProt = AndroidGameClientProt.OPLOC5_V2
 
     override fun decode(buffer: JagByteBuf): OpLocV2 {
-        val x = buffer.g2Alt1()
-        val subop = buffer.g1Alt2()
-        val z = buffer.g2Alt1()
-        val id = buffer.g2Alt2()
+        val id = buffer.g2Alt1()
         val controlKey = buffer.g1Alt2() == 1
+        val z = buffer.g2Alt1()
+        val x = buffer.g2Alt2()
+        val subop = buffer.g1Alt2()
         return OpLocV2(
             id,
             x,
@@ -730,8 +639,8 @@ public class AndroidOpLoc5V3Decoder : MessageDecoder<OpLocV3> {
         val id = buffer.g3Alt1()
         val x = buffer.g2Alt1()
         val z = buffer.g2Alt1()
-        val controlKey = buffer.g1Alt2() == 1
-        val subop = buffer.g1Alt1()
+        val subop = buffer.g1Alt2()
+        val controlKey = buffer.g1Alt1() == 1
         return OpLocV3(
             id,
             x,
@@ -748,9 +657,9 @@ public class AndroidOpLoc3V3Decoder : MessageDecoder<OpLocV3> {
 
     override fun decode(buffer: JagByteBuf): OpLocV3 {
         val x = buffer.g2()
-        val subop = buffer.g1()
-        val z = buffer.g2Alt2()
         val controlKey = buffer.g1() == 1
+        val z = buffer.g2Alt2()
+        val subop = buffer.g1()
         val id = buffer.g3Alt3()
         return OpLocV3(
             id,

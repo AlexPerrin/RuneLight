@@ -86,6 +86,29 @@ def read_block(body, base, pos, obj, fixed=False):
     return size, fl, shapes, calls
 
 
+def zone_layouts(work, dispatcher):
+    """(zone function, {opcode: index}, {index: (size, fields)}): the dispatcher's zone stubs (a case that only calls
+    one function with a literal: the zone function and the zone prot's index) and each case of the zone function read
+    as a fixed payload."""
+    disp = open(os.path.join(work, 're', 'decomp', '%08x.c' % dispatcher)).read()
+    stubs = {}
+    for op, body in cparse.cases(disp).items():
+        m = re.match(r'\s*(FUN_[0-9a-f]+)\(param_1,(0x[0-9a-f]+|\d+),\w+\);', body)
+        if m:
+            stubs[op] = (m.group(1), int(m.group(2), 0))
+    if not stubs:
+        return None, {}, {}
+    fn = Counter(f for f, _ in stubs.values()).most_common(1)[0][0]
+    path = os.path.join(work, 'callees', 're', 'decomp', fn[4:] + '.c')
+    text = re.sub(r'/\*.*?\*/', '', open(path).read(), flags=re.S)
+    base, pos, obj = buffer_exprs(text)
+    lay = {}
+    for i, body in cparse.cases(text).items():
+        size, fl, _, _ = read_block(body.split('joined_r')[0], base, pos, obj, fixed=True)
+        lay[i] = (size, fl)
+    return fn, {op: i for op, (f, i) in stubs.items() if f == fn}, lay
+
+
 def module_names(module, kind):
     """{flag: block name} from a module's extended-info writer constants (`private const val SPOTANIM = 0x10`)."""
     out = {}

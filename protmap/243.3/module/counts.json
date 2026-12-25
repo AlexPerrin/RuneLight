@@ -1,12 +1,12 @@
 {
  "compare": {
-  "generated only": 12,
-  "prot differs": 2,
+  "generated only": 7,
   "same": 98
  },
- "decoders": 46,
+ "decoders": 41,
  "encoders": 64,
- "hand": 141,
- "tied codecs": 32,
- "zone": 8
+ "hand": 145,
+ "same-width codecs settled by roles.tsv": 58,
+ "ties (hand rows)": 5,
+ "zone": 9
 }

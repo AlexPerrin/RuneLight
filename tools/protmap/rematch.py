@@ -2,6 +2,7 @@
 """Carry one archived build's reversing to the next: function matching, protocol anchors, native offsets.
 
     rematch.py <re/prev build> <re/build>        (tools/protmap/re-build.sh <build> <prev> runs it)
+    rematch.py --functions <re/prev> <re/build>  only match/functions.tsv (a record made before the build chain)
 
 Writes re/<build>/match/functions.tsv: every function of the previous .so (.eh_frame_hdr starts) and its match:
 same (its normalised body, relocations masked, is unique in both and equal), calls (the positional callee of a same
@@ -295,12 +296,11 @@ def fmt(v):
     return '%#x' % v
 
 
-def main(prev_dir, cur_dir):
+def main(prev_dir, cur_dir, functions_only=False):
     old, new = po.Elf(os.path.join(prev_dir, 'osclient.so')), po.Elf(os.path.join(cur_dir, 'osclient.so'))
     prev, build = os.path.basename(prev_dir.rstrip('/')), os.path.basename(cur_dir.rstrip('/'))
     out, rec = os.path.join(cur_dir, 'match'), os.path.join(REPO, 'protmap', build)
     os.makedirs(out, exist_ok=True)
-    os.makedirs(rec, exist_ok=True)
     idx = [po.Index(new, n) for n in (16, 32, 64)]
     fmap, added = match_functions(old, new, idx)
     hows = Counter(h for _, h in fmap.values())
@@ -314,6 +314,9 @@ def main(prev_dir, cur_dir):
         for a in old.funcs:
             b, how = fmap.get(a, (None, 'none'))
             f.write('%#x\t%s\t%s\n' % (a, fmt(b), how + (' changed' if a in changed_set else '')))
+    if functions_only:  # a record made before the build chain (242.3, 243): its function map alone, for match.py
+        return
+    os.makedirs(rec, exist_ok=True)
     summary = ['functions %s -> %s: %d old, %d new; matched %d (same %d, calls %d, window %d, order %d), of which '
                'code changed %d; unmatched old %d, new without a match %d' % (
                    prev, build, len(old.funcs), len(new.funcs), len(fmap), hows['same'], hows['calls'],
@@ -394,6 +397,8 @@ def main(prev_dir, cur_dir):
 
 
 if __name__ == '__main__':
+    if len(sys.argv) == 4 and sys.argv[1] == '--functions':
+        sys.exit(main(sys.argv[2], sys.argv[3], True))
     if len(sys.argv) != 3:
         sys.exit(__doc__)
     main(sys.argv[1], sys.argv[2])

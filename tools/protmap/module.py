@@ -66,23 +66,23 @@ def body_of(cls, fun):
 
 
 def assign(desk, client, roles=None):
-    """[(desktop index)] per client field: the field roles.tsv names for that slot (a revision's verified module),
-    else the first unused desktop field of the same width (counted as a tie when another could take it)."""
+    """([desktop index per client field], None) or (None, why). A client field's desktop field is the one of its
+    width; fields sharing a width take their identity from roles.tsv (a verified module's codec by wire position),
+    never from an order: without a role such a codec is left to a person (why names the tied fields)."""
     if roles:
         keys = [key(d[1]) for d in desk]
         order = [keys.index(r) if r in keys else None for r in roles]
         if None not in order and sorted(order) == list(range(len(desk))) and len(roles) == len(client) and \
                 all(wire(desk[i][0])[0] == w for i, (_, w, _) in zip(order, client)):
-            return order, 0
-    used, out, ties = set(), [], 0
-    for _, w, _ in client:
-        cands = [i for i, (t, _) in enumerate(desk) if i not in used and wire(t)[0] == w]
-        if not cands:
-            return None, 0
-        ties += len(cands) > 1 and len({desk[i][1] for i in cands}) > 1
-        used.add(cands[0])
-        out.append(cands[0])
-    return (out, ties) if len(used) == len(desk) else (None, 0)
+            return order, None
+    if sorted(wire(t)[0] for t, _ in desk) != sorted(w for _, w, _ in client):
+        return None, None
+    tied = sorted({w for _, w, _ in client if sum(1 for _, w2, _ in client if w2 == w) > 1 and
+                   len({key(d[1]) for d in desk if wire(d[0])[0] == w}) > 1})
+    if tied:
+        return None, 'fields of one width (%s) and no verified role in roles.tsv' % '; '.join(
+            '%d bytes: %s' % (w, ', '.join(key(d[1]) for d in desk if wire(d[0])[0] == w)) for w in tied)
+    return [next(i for i, (t, _) in enumerate(desk) if wire(t)[0] == w) for _, w, _ in client], None
 
 
 def key(expr):
@@ -103,16 +103,17 @@ def gen_encoder(prot, text, cls, client, roles=None):
     if any(not re.match(r'\s*(val \w+ = .*|//.*)$', ln) for ln in other):
         return None, 'the desktop encoder is not straight-line (%s)' % other[0].strip()[:60]
     desk = [(m.group(1), m.group(2)) for _, m in writes if m]
-    order, ties = assign(desk, client, roles)
+    order, tie = assign(desk, client, roles)
     if order is None:
-        return None, 'the desktop writes %s, the client reads %s' % (' '.join(t for t, _ in desk), extract.fmt(client))
+        return None, 'tie: ' + tie if tie else 'the desktop writes %s, the client reads %s' % (
+            ' '.join(t for t, _ in desk), extract.fmt(client))
     name = re.match(r'public class (\w+)', cls).group(1)
     head = re.match(r'public class \w+([^{]*)\{', cls)
     sig = re.search(r'override fun encode\(([^)]*)\)', cls, re.S).group(1)
     body = [ln for ln in other] + ['        buffer.%s(%s)' % (call_name(desk[i][0], n, 's2c'), desk[i][1])
                                    for i, (_, _, n) in zip(order, client)]
     return ('public class Android%s%s{\n    override val prot: ServerProt = AndroidGameServerProt.%s\n\n'
-            '    override fun encode(%s) {\n%s\n    }\n}\n' % (name, head.group(1), prot, sig, '\n'.join(body))), ties
+            '    override fun encode(%s) {\n%s\n    }\n}\n' % (name, head.group(1), prot, sig, '\n'.join(body))), None
 
 
 def gen_decoder(prot, text, cls, client, roles=None):
@@ -126,9 +127,10 @@ def gen_decoder(prot, text, cls, client, roles=None):
     if any(READ.match(ln) for ln in lines[n:]) or re.search(r'buffer\.', '\n'.join(lines[n:])):
         return None, 'the desktop decoder is not straight-line (reads after other code)'
     desk = [(m.group(3), m) for m in reads[:n] if m]
-    order, ties = assign(desk, client, roles)
+    order, tie = assign(desk, client, roles)
     if order is None:
-        return None, 'the desktop reads %s, the client writes %s' % (' '.join(t for t, _ in desk), extract.fmt(client))
+        return None, 'tie: ' + tie if tie else 'the desktop reads %s, the client writes %s' % (
+            ' '.join(t for t, _ in desk), extract.fmt(client))
     name = re.match(r'public class (\w+)', cls).group(1)
     head = re.match(r'public class \w+([^{]*)\{', cls)
     ret = re.search(r'override fun decode\(buffer: JagByteBuf\)(: [\w<>.]+)', cls).group(1)
@@ -136,7 +138,11 @@ def gen_decoder(prot, text, cls, client, roles=None):
             for i, (_, _, c) in zip(order, client)] + lines[n:]
     return ('public class Android%s%s{\n    override val prot: ClientProt = AndroidGameClientProt.%s\n\n'
             '    override fun decode(buffer: JagByteBuf)%s {\n%s\n    }\n}\n' % (name, head.group(1), prot, ret,
-                                                                            '\n'.join(body))), ties
+                                                                            '\n'.join(body))), None
+
+
+def role_sources(rec):
+    return {(r[0], r[1]): r[3] if len(r) > 3 else '' for r in match.read_tsv(os.path.join(rec, 'roles.tsv'))}
 
 
 def read_roles(rec):
@@ -147,19 +153,48 @@ def read_roles(rec):
     return out
 
 
-def seed_roles(rec, rs, hand, prev=None):
+def seed_roles(rec, rs, hand, prev=None, work=None):
     """roles.tsv: the previous build's rows (one revision, one server), then for every codec of the verified
     hand-written module whose transforms are the client's, the properties it writes in wire order."""
-    rows = {(r[0], r[1]): r for r in match.read_tsv(os.path.join(rec, '..', prev, 'roles.tsv'))} if prev else {}
+    mapping = {(r[0], r[2]): r for r in match.read_tsv(os.path.join(rec, 'mapping.tsv'))}
+    pmap = {(r[0], r[2]): r for r in match.read_tsv(os.path.join(rec, '..', prev, 'mapping.tsv'))} if prev else {}
+    rows = {}
+    for r in (match.read_tsv(os.path.join(rec, '..', prev, 'roles.tsv')) if prev else []):
+        a, b = mapping.get((r[0], r[1])), pmap.get((r[0], r[1]))
+        if a and b and a[5] and a[5] == b[5]:  # the prot's wire shape unchanged: the roles carry by wire position
+            rows[(r[0], r[1])] = r[:3] + [r[3] if r[3].startswith('carried') else 'carried from %s (%s)' % (prev, r[3])]
     rs.android = hand
     hc = rs.android_codecs()
-    mapping = {(r[0], r[2]): r for r in match.read_tsv(os.path.join(rec, 'mapping.tsv'))}
+    desks = {'s2c': desktop_units(os.path.join(rs.desktop, 'net/rsprot/protocol/game/outgoing'), 'GameServerProt'),
+             'c2s': desktop_units(os.path.join(rs.desktop, 'net/rsprot/protocol/game/incoming'), 'GameClientProt')}
     for (side, prot), lay in sorted(hc.items()):
         r = mapping.get((side, prot))
-        p = props(hand, side, prot, True)
+        p = props(hand, side, prot, True, desks[side])
         if not r or not p or None in lay or len(p) != len(lay) or ' '.join(f.split(':')[1] for f in r[5].split()) != ' '.join(lay):
             continue
-        rows.setdefault((side, prot), [side, prot, ' '.join(p), 'from %s' % hand.replace(os.path.expanduser('~'), '~')])
+        rows.setdefault((side, prot), [side, prot, ' '.join(p), 'the verified module %s at the same wire position (its transforms equal the client\'s)' % hand.replace(os.path.expanduser('~'), '~')])
+    if work:  # the zone payloads: the module's zone writers (`write...(buffer, message: MapAnim)`) by message class
+        x = json.load(open(os.path.join(work, 'extracted.json')))
+        index, zlay = zone(work, x, match.read_tsv(os.path.join(rec, 'mapping.tsv')))
+        zone_by_widths(index, zlay, rs, rec)
+        cls = {}
+        for p_, (_, c) in desks['s2c'].items():
+            m = re.search(r'ZoneProtEncoder<(\w+)>', c)
+            if m:
+                cls[m.group(1)] = p_
+        for f in sorted(glob.glob(os.path.join(hand, '**', '*.kt'), recursive=True)):
+            for m in re.finditer(r'fun write\w+\(buffer: JagByteBuf, message: (\w+)\) \{\n(.*?)\n    \}\n',
+                                 open(f).read(), re.S):
+                prot = cls.get(m.group(1))
+                if prot not in index:
+                    continue
+                lay = [rsprot.norm(c) for c in rsprot.CALL.findall(m.group(2))]
+                p = [key(e) for e in re.findall(r'buffer\.p\w+\((.*)\)\s*$', m.group(2), re.M)]
+                client = [t for _, _, t in sorted(zlay.get(index[prot], (0, []))[1])]
+                if p and None not in lay and lay == client and len(p) == len(lay):
+                    rows.setdefault(('s2c', prot), ['s2c', prot, ' '.join(p), 'the verified module %s, its zone '
+                                    'writer at the same wire position (its transforms equal the zone function\'s)' %
+                                    hand.replace(os.path.expanduser('~'), '~')])
     with open(os.path.join(rec, 'roles.tsv'), 'w') as f:
         f.write('# side\tprot\tmessage property per client field (wire order)\tsource\n')
         f.write(''.join('\t'.join(v) + '\n' for _, v in sorted(rows.items())))
@@ -175,29 +210,13 @@ def imports(texts, drop):
 
 def zone(work, x, rows):
     """({prot: index}, {index: (size, fields)}) from the dispatcher's zone stubs and the zone function's cases."""
-    disp = open(os.path.join(work, 're', 'decomp', '%08x.c' % x['dispatcher'])).read()
-    cases = cparse.cases(disp)
-    stubs = {}
-    for op, body in cases.items():
-        m = re.match(r'\s*(FUN_[0-9a-f]+)\(param_1,(0x[0-9a-f]+|\d+),\w+\);', body)
-        if m:
-            stubs[op] = (m.group(1), int(m.group(2), 0))
-    if not stubs:
-        return {}, {}
-    fn = Counter(f for f, _ in stubs.values()).most_common(1)[0][0]
-    names = {int(r[1]): r[2] for r in rows if r[0] == 's2c'}
-    index = {names[op]: i for op, (f, i) in stubs.items() if f == fn and op in names}
-    path = os.path.join(work, 'callees', 're', 'decomp', fn[4:] + '.c')
-    text = re.sub(r'/\*.*?\*/', '', open(path).read(), flags=re.S)
-    base, pos, obj = extinfo.buffer_exprs(text)
-    lay = {}
-    for i, body in cparse.cases(text).items():
-        size, fl, shapes, _ = extinfo.read_block(body.split('joined_r')[0], base, pos, obj, fixed=True)
-        lay[i] = (size, fl)
+    fn, stubs, lay = extinfo.zone_layouts(work, x['dispatcher'])
+    names = {int(r[1]): r[2] for r in rows if r[0] == 's2c' and r[4] != 'open'}
+    index = {names[op]: i for op, i in stubs.items() if op in names}
     return index, lay
 
 
-def zone_by_widths(index, lay, rs):
+def zone_by_widths(index, lay, rs, rec=None):
     """The zone indices no dispatcher case names (prots sent only inside UPDATE_ZONE_PARTIAL_ENCLOSED): the one
     desktop zone prot left of the same size and field widths."""
     enc = desktop_units(os.path.join(rs.desktop, 'net/rsprot/protocol/game/outgoing'), 'GameServerProt')
@@ -214,6 +233,20 @@ def zone_by_widths(index, lay, rs):
             index[c[0]] = i
             how[c[0]] = 'size and widths'
             del free[c[0]]
+    size = {p: sum(wire(t)[0] for t in l) if all(l) else None for p, l in free.items()}
+    for i, (sz, fl) in sorted(lay.items()):  # the one free index of its size and the one free prot of that size
+        if i in index.values() or sz == 'var':
+            continue
+        c = [p for p in free if size[p] == sz]
+        if len(c) == 1 and sum(1 for j, (s2, _) in lay.items() if s2 == sz and j not in index.values()) == 1:
+            index[c[0]] = i
+            how[c[0]] = 'size'
+            del free[c[0]]
+    for r in match.read_tsv(os.path.join(rec, 'hand.tsv')) if rec else []:  # a person's zone row, with its reason
+        if r[0] == 'zone' and r[2] in free and int(r[1]) not in index.values():
+            index[r[2]] = int(r[1])
+            how[r[2]] = 'by hand: ' + r[3]
+            del free[r[2]]
     return how
 
 
@@ -235,11 +268,11 @@ def generate(rec, work, rs, hand=None):
                 PKG, kind, os.path.basename(rec), enum, kind, '\n'.join(body)))
     enc = desktop_units(os.path.join(rs.desktop, 'net/rsprot/protocol/game/outgoing'), 'GameServerProt')
     dec = desktop_units(os.path.join(rs.desktop, 'net/rsprot/protocol/game/incoming'), 'GameClientProt')
-    gen, hand_rows, ties, texts = {'s2c': [], 'c2s': []}, [], 0, {'s2c': [], 'c2s': []}
-    roles = read_roles(rec)
-    tied = []
+    gen, hand_rows, texts = {'s2c': [], 'c2s': []}, [], {'s2c': [], 'c2s': []}
+    roles, sources = read_roles(rec), role_sources(rec)
+    settled = []
     zindex, zlay = zone(work, x, rows)
-    zhow = zone_by_widths(zindex, zlay, rs)
+    zhow = zone_by_widths(zindex, zlay, rs, rec)
     for r in rows:
         side, op, prot, size, how = r[0], int(r[1]), r[2], int(r[3]), r[4]
         if how == 'dead':
@@ -264,9 +297,9 @@ def generate(rec, work, rs, hand=None):
             continue
         gen[side].append(k)
         texts[side].append(text)
-        ties += t
-        if t:
-            tied.append((side, op, prot, t))
+        if len({w for _, w, _ in cf}) < len(cf):
+            settled.append((side, op, prot, ' '.join(roles.get((side, prot), [])), sources.get((side, prot), ''),
+                            ' '.join(order_guess(cls, side, sorted(cf)))))
     for side, fname, extra in (('s2c', 'AndroidGeneratedEncoders.kt', 'import net.rsprot.protocol.ServerProt'),
                                ('c2s', 'AndroidGeneratedDecoders.kt', 'import net.rsprot.protocol.ClientProt')):
         imp = imports(texts[side], r'\.prot\.Game(Server|Client)Prot$')
@@ -274,7 +307,7 @@ def generate(rec, work, rs, hand=None):
                                                   'protmap/%s: the desktop codecs in the client\'s field order and '
                                                   'transforms.\n\n%s' % (PKG, '\n'.join(sorted(set(imp + [extra]))),
                                                                          os.path.basename(rec), '\n'.join(gen[side])))
-    zgen, zhand = zone_file(out, rec, rs, zindex, zlay)
+    zgen, zhand = zone_file(out, rec, rs, zindex, zlay, roles)
     hand_rows += zhand
     hand_rows += [('s2c', i, '(zone)', 'zone index %d: no prot identified (no dispatcher case names it; size %s, '
                    '%s: no single desktop zone prot of that size and widths)' % (i, s, extract.fmt(f) or 'no fields read'))
@@ -286,17 +319,20 @@ def generate(rec, work, rs, hand=None):
         f.write('Extended-info block bodies (extinfo.tsv; check-module checks a writer against it) and the prots '
                 'below.\n\n')
         f.write(''.join('- %s %d %s: %s\n' % h for h in hand_rows))
-        f.write('\n# Generated with a width tie (%d): fields of one width in the desktop order, no verified role in '
-                'roles.tsv\n\n' % len(tied) + ''.join('- %s %d %s: %d tied slots\n' % t for t in tied))
+        f.write('\n# Fields of one width, each identified by roles.tsv (%d codecs)\n\nThe property of each client '
+                'field in wire order and where it comes from: the previous build\'s verified module at the same wire '
+                'position (its transforms equal the client\'s), carried within a revision.\n\n' % len(settled) +
+                ''.join('- %s %d %s: %s (%s)\n' % t[:5] for t in settled))
+    tied = [h for h in hand_rows if h[3].startswith('tie')]
     counts = {'encoders': len(gen['s2c']), 'decoders': len(gen['c2s']), 'zone': zgen, 'hand': len(hand_rows),
-              'tied codecs': len(tied)}
+              'ties (hand rows)': len(tied), 'same-width codecs settled by roles.tsv': len(settled)}
     if hand:
-        counts['compare'] = compare(rec, out, rs, hand, zindex)
+        counts['compare'] = compare(rec, out, rs, hand, zindex, settled, tied)
     json.dump(counts, open(os.path.join(out, 'counts.json'), 'w'), indent=1, sort_keys=True)
     return counts
 
 
-def zone_file(out, rec, rs, zindex, zlay):
+def zone_file(out, rec, rs, zindex, zlay, roles=None):
     enc = desktop_units(os.path.join(rs.desktop, 'net/rsprot/protocol/game/outgoing'), 'GameServerProt')
     funs, hand, texts = [], [], []
     for prot, i in sorted(zindex.items(), key=lambda p: p[1]):
@@ -308,7 +344,7 @@ def zone_file(out, rec, rs, zindex, zlay):
             hand.append(('s2c', i, prot, 'zone index %d: the client layout is not fully read (%s)' % (i, extract.fmt(fl))))
             continue
         text, cls = enc[prot]
-        k, t = gen_encoder(prot, text, cls, sorted(fl))
+        k, t = gen_encoder(prot, text, cls, sorted(fl), (roles or {}).get(('s2c', prot)))
         if k is None:
             hand.append(('s2c', i, prot, 'zone index %d: %s' % (i, t)))
             continue
@@ -331,18 +367,69 @@ def zone_file(out, rec, rs, zindex, zlay):
 _PROPS = {}
 
 
-def props(root, side, prot, older=False):
-    """The message properties a codec writes (encoder: `message.x`) or reads into (decoder: `val x =`), in order."""
+def args(text):
+    """The top-level arguments of a call's argument text."""
+    out, depth, cur = [], 0, ''
+    for ch in text:
+        depth += {'(': 1, ')': -1}.get(ch, 0)
+        if ch == ',' and depth == 0:
+            out.append(cur.strip())
+            cur = ''
+        else:
+            cur += ch
+    return [a for a in out + [cur.strip()] if a]
+
+
+def desk_props(cls, side):
+    """A desktop codec's properties in its own wire order."""
+    if side == 's2c':
+        return [key(e) for e in re.findall(r'buffer\.p\w+\((.*)\)\s*$', cls, re.M)]
+    return re.findall(r'val (\w+)(?:: \w+)? = buffer\.g\w+\(', cls)
+
+
+def spec_props(spec, hand_text, cls):
+    """A spec row's ("x:p2a1 ctrl:p1 ...") fields as the desktop decoder's properties: the hand-written module builds
+    the message from the spec names (`Msg(f.getValue("id"), ...)`), the desktop decoder from its vals, argument by
+    argument."""
+    msg = re.search(r'MessageDecoder<(\w+)>', cls)
+    ret = re.search(r'return (\w+)\(((?:[^()]|\([^()]*\))*)\)', cls)
+    if not msg or not ret:
+        return []
+    dargs = [re.match(r'(\w+)', a).group(1) if re.match(r'\w+', a) else None for a in args(ret.group(2))]
+    for m in re.finditer(r'\b%s\(' % msg.group(1), hand_text):
+        depth, i = 1, m.end()
+        while depth and i < len(hand_text):
+            depth += {'(': 1, ')': -1}.get(hand_text[i], 0)
+            i += 1
+        hargs = [re.search(r'getValue\("(\w+)"\)', a) for a in args(hand_text[m.end():i - 1])]
+        if any(hargs) and len(hargs) == len(dargs):
+            name = {h.group(1): d for h, d in zip(hargs, dargs) if h}
+            return [name.get(f.split(':')[0]) for f in spec.split()]
+    return []
+
+
+def props(root, side, prot, older=False, desk=None):
+    """The message properties a codec writes (encoder: `message.x`) or reads into (decoder: `val x =`), in order:
+    a delegating codec's are the desktop codec's, a spec row's ("id:p3 x:p2a1 ...") the desktop decoder's
+    properties its names stand for (desk: {prot: (file text, class text)} of the desktop codecs)."""
     k = (root, side)
     if k not in _PROPS:
         enum = 'AndroidGameServerProt' if side == 's2c' else 'AndroidGameClientProt'
         found = {}
-        for f in glob.glob(os.path.join(root, '**', '*.kt'), recursive=True):
-            for p, u in rsprot.units(open(f).read(), enum):
-                if side == 's2c':
-                    found.setdefault(p, [key(e) for e in re.findall(r'buffer\.p\w+\((.*)\)\s*$', u, re.M)])
-                else:
-                    found.setdefault(p, re.findall(r'val (\w+)(?:: \w+)? = buffer\.g\w+\(', u))
+        texts = [open(f).read() for f in sorted(glob.glob(os.path.join(root, '**', '*.kt'), recursive=True))]
+        alltext = '\n'.join(texts)
+        for t in texts:
+            for ref in (enum, 'P'):
+                for p, u in rsprot.units(t, ref):
+                    spec = rsprot.SPECSTR.search(u)
+                    if re.search(r'AndroidDelegating(?:En|De)coder\(', u) and desk and p in desk:
+                        v = desk_props(desk[p][1], side)
+                    elif spec and desk and p in desk:
+                        v = spec_props(spec.group(1).strip(), alltext, desk[p][1])
+                    else:
+                        v = desk_props(u, side)
+                    if v and None not in v:
+                        found.setdefault(p, v)
         _PROPS[k] = found
     got = _PROPS[k].get(prot)
     if got is None and older:
@@ -351,7 +438,23 @@ def props(root, side, prot, older=False):
     return got or []
 
 
-def compare(rec, out, rs, hand, zindex):
+def order_guess(cls, side, client):
+    """The properties the client's fields would get in the desktop codec's order (the first unused field of each
+    width): what an order fallback would generate, kept only to show where it differs from the evidence."""
+    rx = WRITE if side == 's2c' else READ
+    desk = [(m.group(1), key(m.group(2))) if side == 's2c' else (m.group(3), m.group(2))
+            for m in (rx.match(ln) for ln in (body_of(cls, 'encode' if side == 's2c' else 'decode') or [])) if m]
+    used, out = set(), []
+    for _, w, _ in client:
+        i = next((i for i, (t, _) in enumerate(desk) if i not in used and wire(t)[0] == w), None)
+        if i is None:
+            return []
+        used.add(i)
+        out.append(desk[i][1])
+    return out
+
+
+def compare(rec, out, rs, hand, zindex, settled=(), tied=()):
     """compare.md: the generated codecs against the hand-written module's; returns the counts."""
     rs.android = hand
     hp = rs.android_prots()
@@ -387,8 +490,19 @@ def compare(rec, out, rs, hand, zindex):
             else:
                 c['transforms differ'] += 1
                 lines.append('- %s %d %s: generated %s, hand-written %s' % (side, o, n, ' '.join(gk), ' '.join(hk)))
+    ev = []
+    for side, op, prot, got, src, guess in settled:
+        hp_ = props(hand, side, prot, True)
+        if guess != got:
+            ev.append('- %s %d %s: the desktop order would give %s; the evidence gives %s (%s); the hand-written module '
+                      '%s' % (side, op, prot, guess, got, src, 'agrees with the evidence' if ' '.join(hp_) == got else
+                              'has %s' % (' '.join(hp_) or 'no codec')))
     with open(os.path.join(out, 'compare.md'), 'w') as f:
         f.write('# The generated module against %s\n\n%s\n\n%s\n' % (
             hand.replace(os.path.expanduser('~'), '~'), ', '.join('%s %d' % kv for kv in sorted(c.items())),
             '\n'.join(lines)))
+        f.write('\n## Fields of one width: where the desktop order and the evidence disagree (%d)\n\n%s\n' % (
+            len(ev), '\n'.join(ev)))
+        f.write('\n## Ties left to a person (%d): no verified module codec at the same wire position, the client\'s '
+                'destinations not read\n\n%s\n' % (len(tied), '\n'.join('- %s %d %s: %s' % t for t in tied)))
     return dict(c)
