@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Android game-protocol mapping per revision.
+"""Android game-protocol mapping per official build (241, 242, 242r keep their revision-named records).
 
   protmap.py extract <rev>   size tables, constructor, decompiled dispatcher + senders, read/write sequences
   protmap.py match <rev>     opcode -> prot: size, field widths, carry-over from the previous revision, hand
@@ -7,11 +7,14 @@
   protmap.py generate <rev>  enum rows and the docs table from mapping.tsv
   protmap.py all <rev>       the four in order
 
-Inputs per revision: protmap/<rev>/anchors.json ({so, project, program, dispatcher, rsprot, prev}) and
-protmap/<rev>/hand.tsv (by-hand rows). Bulky work (decompiled C, objdump) goes under re/protmap/<rev>/.
+<rev> is a build (243.3) or a revision. Inputs: protmap/<rev>/anchors.json ({so, project, program, dispatcher, rsprot,
+prev, revision}; tools/protmap/re-build.sh <build> <previous build> writes it from the previous build's by function matching)
+and protmap/<rev>/hand.tsv (by-hand rows). "revision" (default: the leading digits of <rev>) names RSProt's
+protocol/osrs-<revision>. Bulky work (decompiled C, objdump) goes under re/protmap/<rev>/.
 """
 import json
 import os
+import re
 import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -26,6 +29,7 @@ import validate  # noqa: E402
 
 def anchors(rev):
     a = json.load(open(os.path.join(REPO, 'protmap', rev, 'anchors.json')))
+    a.setdefault('revision', re.match(r'\d+', rev).group(0))
     for k in ('so', 'project', 'rsprot'):
         a[k] = os.path.expanduser(a[k])
     return a
@@ -35,7 +39,7 @@ def main(cmd, rev):
     a = anchors(rev)
     rec = os.path.join(REPO, 'protmap', rev)
     work = os.path.join(os.path.expanduser(a.get('work', '~/osrs-plugins-reverse/re/protmap')), rev)
-    rs = rsprot.Rev(a['rsprot'], rev)
+    rs = rsprot.Rev(a['rsprot'], a['revision'])
     if cmd in ('extract', 'all'):
         x = extract.extract(work, a['so'], a['project'], a.get('program', 'osclient.so'), int(a['dispatcher'], 0),
                             list(rs.s2c.values()), list(rs.c2s.values()))
@@ -44,9 +48,9 @@ def main(cmd, rev):
         with open(os.path.join(rec, 'extracted.tsv'), 'w') as f:
             f.write(extract.tsv(x))
     if cmd in ('match', 'all'):
-        match.run(rec, work, rs, a.get('prev'))
+        match.run(rec, work, rs, a.get('prev'), a['revision'])
     if cmd in ('check', 'all'):
-        if validate.run(rec, work, rs):
+        if validate.run(rec, work, rs, a['revision']):
             sys.exit(1)
     if cmd in ('generate', 'all'):
         match.generate(rec, rev)

@@ -1,0 +1,4 @@
+functions 242.4 -> 243.1: 23747 old, 23811 new; matched 23702 (same 13608, calls 1814, window 7808, order 472), of which code changed 828; unmatched old 45, new without a match 109
+dispatcher 0x5489ac -> 0x549384 (Ghidra), protmap/243.1/anchors.json
+native addresses carried through 242.4: 139 agree with the direct port, 0 differ
+native offsets 242.3 -> 243.1: 600 items, 169 changed, 431 unchanged, 0 undecided

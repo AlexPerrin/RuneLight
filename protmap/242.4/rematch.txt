@@ -1,0 +1,3 @@
+functions 242 -> 242.4: 23742 old, 23747 new; matched 23736 (same 13956, calls 1915, window 7410, order 455), of which code changed 488; unmatched old 6, new without a match 11
+dispatcher 0x5487d4 -> 0x5489ac (Ghidra), protmap/242.4/anchors.json
+native offsets 242.3 -> 242.4: 600 items, 142 changed, 458 unchanged, 0 undecided

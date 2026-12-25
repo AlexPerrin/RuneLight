@@ -76,11 +76,11 @@ def reference(anchor, work, rev):
     return os.path.join(out, 'protocol', 'osrs-%s' % rev, 'osrs-%s-android' % rev)
 
 
-def run(rec, work, rs):
+def run(rec, work, rs, revision=None):
     a = json.load(open(os.path.join(rec, 'anchors.json')))
     x = json.load(open(os.path.join(work, 'extracted.json')))
     rows = match.read_tsv(os.path.join(rec, 'mapping.tsv'))
-    ref = reference(a['reference'], work, os.path.basename(rec)) if a.get('reference') else None
+    ref = reference(a['reference'], work, revision or os.path.basename(rec)) if a.get('reference') else None
     rs.android = ref or rs.android
     refp = rs.android_prots()
     codec = rs.android_codecs()
@@ -92,7 +92,7 @@ def run(rec, work, rs):
             for n, d in ren.items():
                 if (side, n) in codec and d != n:
                     codec[(side, d)] = codec.pop((side, n))
-    rnd = random.Random(int(os.path.basename(rec)))
+    rnd = random.Random(int(os.path.basename(rec)) if os.path.basename(rec).isdigit() else os.path.basename(rec))
     fails, shapes, bench = [], [], []
     rt = {'pass': 0, 'fail': 0, 'skip': 0}
     for r in rows:

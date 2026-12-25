@@ -1,0 +1,9 @@
+{
+ "so": "~/osrs-plugins-reverse/re/243.1/osclient.so",
+ "project": "~/osrs-plugins-reverse/re/243.1/ghidra/osclient",
+ "dispatcher": "0x549384",
+ "rsprot": "~/src/rsprot-243",
+ "prev": "242.4",
+ "revision": "243",
+ "reference": "~/src/rsprot-243/protocol/osrs-243/osrs-243-android"
+}

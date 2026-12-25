@@ -1,0 +1,5 @@
+# side	opcode	prot (or dead)	reason
+s2c	29	IF_SETNPCHEAD	twin of 86: the case sets the component model type to 2 (npc head), as 242 IF_SETNPCHEAD (s2c 74); carry-over by code similarity had them swapped
+s2c	86	IF_SETNPCHEAD_ACTIVE	twin of 29: the case sets the component model type to 6 (active npc), as 242 IF_SETNPCHEAD_ACTIVE (s2c 80)
+c2s	17	CLANSETTINGS_FULL_REQUEST	twin of 70: both senders are identical 1-byte writers, so code similarity ties; the dispatcher callers decide it as in 242 (0054a4f8:1288 and :1937 in 243.2, evidence/fork-revision-243 codec-fixes-run584.md)
+c2s	70	CLANCHANNEL_FULL_REQUEST	twin of 17, same evidence

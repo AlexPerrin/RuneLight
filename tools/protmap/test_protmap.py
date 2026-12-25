@@ -89,5 +89,56 @@ LAB_end:
         self.assertIsNone(match.successor('OPOBJ1', 8, pool))
 
 
+class BuildToBuild(unittest.TestCase):
+    """A build carried from its predecessor: unchanged code at the same opcode keeps its row (twins included),
+    and a predecessor of another revision is read in this revision's RSProt names (protmap/renames.tsv)."""
+
+    class Rs:
+        s2c = {'IF_SETNPCHEAD': 4, 'IF_SETNPCHEAD_ACTIVE': 4, 'CAM_TARGET_V3': 6}
+        c2s = {'EXAMINE_LOC': 2}
+        enc, dec = {}, {}
+
+    def setUp(self):
+        import json
+        import tempfile
+        self.root = tempfile.mkdtemp()
+        self.work = os.path.join(self.root, 'work')
+
+        def s2c(fp):
+            return {'size': 4, 'fields': [(0, 2, 'p2'), (2, 2, 'p2')], 'fp': fp}
+        cam = {'size': 6, 'fields': [], 'fp': 'cam'}
+        x = {'s2c': {'0': s2c('model 2'), '1': s2c('model 6'), '2': cam},
+             'c2s': {'0': {'size': 2, 'senders': [{'func': 'f', 'idx': 0, 'fields': [], 'fp': 'ex', 'guard': None}],
+                           'sites': 1}}}
+        for d in ('242.9', '243.1', '243.2'):
+            os.makedirs(os.path.join(self.work, d))
+            os.makedirs(os.path.join(self.root, 'protmap', d))
+            json.dump(x, open(os.path.join(self.work, d, 'extracted.json'), 'w'))
+        with open(os.path.join(self.root, 'protmap', 'renames.tsv'), 'w') as f:
+            f.write('242\t243\tCAM_TARGET_V4\tCAM_TARGET_V3\n242\t243\tOPLOC6_V1\tEXAMINE_LOC\n')
+        hdr = '# side\topcode\tprot\tsize\tidentified\tlayout\tnote\n'
+        open(os.path.join(self.root, 'protmap', '243.1', 'mapping.tsv'), 'w').write(
+            hdr + 's2c\t0\tIF_SETNPCHEAD_ACTIVE\t4\tby hand\t\t\ns2c\t1\tIF_SETNPCHEAD\t4\tby hand\t\t\n'
+                  's2c\t2\tCAM_TARGET_V3\t6\tsize\t\t\nc2s\t0\tEXAMINE_LOC\t2\tsize\t\t\n')
+        open(os.path.join(self.root, 'protmap', '242.9', 'mapping.tsv'), 'w').write(
+            hdr + 's2c\t2\tCAM_TARGET_V4\t6\tsize\t\t\nc2s\t0\tOPLOC6_V1\t2\tsize\t\t\n')
+
+    def run_match(self, build, prev):
+        rows = match.run(os.path.join(self.root, 'protmap', build), os.path.join(self.work, build), self.Rs, prev,
+                         '243')
+        return {(s, op): (r[2], r[4], r[6]) for (s, op), r in rows.items()}
+
+    def test_twins_carried_by_same_code(self):
+        rows = self.run_match('243.2', '243.1')
+        self.assertEqual(rows[('s2c', 0)][:2], ('IF_SETNPCHEAD_ACTIVE', 'carry-over'))
+        self.assertEqual(rows[('s2c', 1)][:2], ('IF_SETNPCHEAD', 'carry-over'))
+        self.assertIn('same opcode, same revision', rows[('s2c', 1)][2])
+
+    def test_previous_revision_renamed(self):
+        rows = self.run_match('243.1', '242.9')
+        self.assertEqual(rows[('s2c', 2)][0], 'CAM_TARGET_V3')
+        self.assertEqual(rows[('c2s', 0)][0], 'EXAMINE_LOC')
+
+
 if __name__ == '__main__':
     unittest.main()

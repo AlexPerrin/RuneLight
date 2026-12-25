@@ -1,0 +1,21 @@
+{
+ "buffer": [
+  "lStack_1c0",
+  "local_1b8"
+ ],
+ "c2s_table": [
+  1100464,
+  110,
+  6
+ ],
+ "constructor": 8094240,
+ "dispatcher": 5547348,
+ "nonliteral_sites": 0,
+ "s2c_table": [
+  1081976,
+  153,
+  1
+ ],
+ "size": 11254136,
+ "so": "osclient.so"
+}

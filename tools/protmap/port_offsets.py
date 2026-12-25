@@ -326,6 +326,26 @@ def struct_map(old, new, idx, offs, top=12):
     return votes, used
 
 
+def port(old, new, idx, a):
+    """(Counter of votes for address a's value in new, how): code by windows (an entry by its callers' calls),
+    a vtable or pointer table slot by slot, data through the code that references it."""
+    if old.in_text(a):
+        v, how = map_code(old, new, idx, a), 'code'
+        if a in old.funcset:  # an entry maps to an entry, and its callers' matches call it
+            if any(c in new.funcset for c in v): v = Counter({c: n for c, n in v.items() if c in new.funcset})
+            cv = map_by_callers(old, new, idx, a)
+            if cv:  # the callers decide: a short function's windows run into its neighbours
+                agree = v and v.most_common(1)[0][0] == cv.most_common(1)[0][0]
+                how = 'calls' if agree else 'calls (windows said %s)' % (' '.join('%#x:%d' % kv for kv in v.most_common(2)) or 'nothing')
+                v = cv
+        return v, how
+    if a in old.rel:
+        t = map_table(old, new, idx, a)
+        if t: return t, 'table'
+    v, exact = map_data(old, new, idx, a)
+    return v, 'data' if exact else 'data-near'
+
+
 def main():
     old, new = Elf(sys.argv[1]), Elf(sys.argv[2])
     if sys.argv[3] in ('--struct', '--fields'): idx = LooseIndex(new)
@@ -349,20 +369,7 @@ def main():
         return
     for arg in sys.argv[3:]:
         a = int(arg, 16)
-        if old.in_text(a):
-            v, how = map_code(old, new, idx, a), 'code'
-            if a in old.funcset:  # an entry maps to an entry, and its callers' matches call it
-                if any(c in new.funcset for c in v): v = Counter({c: n for c, n in v.items() if c in new.funcset})
-                cv = map_by_callers(old, new, idx, a)
-                if cv:  # the callers decide: a short function's windows run into its neighbours
-                    agree = v and v.most_common(1)[0][0] == cv.most_common(1)[0][0]
-                    how = 'calls' if agree else 'calls (windows said %s)' % (' '.join('%#x:%d' % kv for kv in v.most_common(2)) or 'nothing')
-                    v = cv
-        elif a in old.rel and map_table(old, new, idx, a):
-            v, how = map_table(old, new, idx, a), 'table'
-        else:
-            v, exact = map_data(old, new, idx, a)
-            how = 'data' if exact else 'data-near'
+        v, how = port(old, new, idx, a)
         if not v:
             print('%#x ? none' % a); continue
         best, n = v.most_common(1)[0]

@@ -2,7 +2,9 @@
 
   size       the only Android opcode of its size against the only desktop prot of that size
   widths     the client's field widths (in order) equal exactly one remaining desktop prot's
-  carry-over the previous revision's opcode with the most similar code (mutual best, same size)
+  carry-over the previous build's row at the same opcode (same_code: same revision and layout, or the same code),
+             else the previous
+             build's opcode with the most similar code (mutual best, same size)
   by hand    a row of hand.tsv (a person's decision, with its reason)
   dead       no dispatcher case / no sender, and no hand row
   open       none of the above: listed with its candidates for a person
@@ -52,6 +54,19 @@ def similarity(a, b):
     return best
 
 
+def same_code(e, pe, same_revision):
+    """Two builds' entries of one opcode that are one prot. Builds of one revision talk to one server, so its
+    opcodes are theirs: the size and the client's layout agreeing is enough (Ghidra types a changed function's
+    unchanged code differently, so their fingerprints differ). Across revisions the code itself must be equal
+    (fingerprints and layout): an unchanged handler or sender (twins included)."""
+    if client_fields(e) != client_fields(pe) or bool(e.get('nocase')) != bool(pe.get('nocase')):
+        return False
+    if same_revision:
+        return True
+    a, b = fps(e), fps(pe)
+    return bool(a) and sorted(a) == sorted(b)
+
+
 def successor(prot, size, pool):
     """prot's name in pool ({name: size}) at this size: itself, else the one prot of its base name
     (RSProt versions a prot whose layout changes: OPLOC1 -> OPLOC1_V2, and adds OPLOC1_V3 beside it)."""
@@ -68,12 +83,16 @@ def read_tsv(path):
     return [line.rstrip('\n').split('\t') for line in open(path) if line.strip() and not line.startswith('#')]
 
 
-def run(rec, work, rs, prev):
+def run(rec, work, rs, prev, revision=None):
     x = json.load(open(os.path.join(work, 'extracted.json')))
     hand = {(r[0], int(r[1])): (r[2], r[3] if len(r) > 3 else '') for r in read_tsv(os.path.join(rec, 'hand.tsv'))}
     pmap, px = {}, None
     if prev:
         pmap = {(r[0], int(r[1])): r for r in read_tsv(os.path.join(rec, '..', prev, 'mapping.tsv'))}
+        span = (re.match(r'\d+', prev).group(0), revision or re.match(r'\d+', os.path.basename(rec)).group(0))
+        ren = {r[2]: r[3] for r in read_tsv(os.path.join(rec, '..', 'renames.tsv')) if tuple(r[:2]) == span}
+        for r in pmap.values():  # a previous build of another revision: its prots in this revision's RSProt names
+            r[2] = ren.get(r[2], r[2])
         px = json.load(open(os.path.join(work, '..', prev, 'extracted.json')))
     rows = {}
     for side in SIDES:
@@ -92,6 +111,13 @@ def run(rec, work, rs, prev):
                 prot, note = hand[(side, op)]
                 prot = successor(prot, ops[op]['size'], desk) or prot
                 take(op, prot if prot != 'dead' else 'OP_%d' % op, 'by hand' if prot != 'dead' else 'dead', note)
+        for op, e in sorted(ops.items()) if px else ():  # the previous build's row where the code is unchanged
+            r, pe = pmap.get((side, op)), px[side].get(str(op))
+            prot = r and r[4] not in ('dead', 'open') and successor(r[2], e['size'], free)
+            if op not in got and prot and pe and pe['size'] == e['size'] and \
+                    same_code(e, pe, span[0] == span[1]):
+                take(op, prot, 'carry-over', 'from %s %s %d (same opcode, %s)' % (
+                    prev, side, op, 'same revision, same layout' if span[0] == span[1] else 'same code'))
         changed = True
         while changed:
             changed = False

@@ -8,7 +8,7 @@ readelf/objdump). The Ghidra project in `re/ghidra` loads the library at image b
 
 The native code and the host target 242.3 (`store.sha256` pins its APK pair under `re/`; the 242.3 `.so`, its Ghidra
 project and objdump are in `re/242/`). The 241.4 table below is the reference: its addresses map to 242.3 with
-`tools/port_offsets.py re/osclient.so re/242/osclient.so ADDR...` (code by relocation-masked instruction windows and,
+`tools/protmap/port_offsets.py re/osclient.so re/242/osclient.so ADDR...` (code by relocation-masked instruction windows and,
 for a function entry, by its callers' matched calls; data through the ADRP and GOT references to it; vtables slot by
 slot). Comments in the code name 242.3 addresses where the code uses them; other comment addresses are 241.4.
 
