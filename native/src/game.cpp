@@ -1917,7 +1917,7 @@ bool connection(std::string& host, int ports[2]) {
     uintptr_t c = client();
     if (!c) return false;
     host = read_string(c + 0x30f0);
-    ports[0] = read_at<int32_t>(c + 0x30f0);
+    ports[0] = read_at<int32_t>(c + 0x3108);
     ports[1] = read_at<int32_t>(c + 0x310c);
     return true;
 }
