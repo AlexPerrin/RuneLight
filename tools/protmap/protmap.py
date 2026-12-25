@@ -9,6 +9,8 @@
   protmap.py all <rev>       the five in order
   protmap.py module <build>  the generated RSProt Android module in protmap/<build>/module, compared with the reference
   protmap.py check-module <build> <module dir>   an RSProt Android module against the build's tables (checkmod.py)
+  protmap.py explain <build> <side> <opcode>    one opcode's parse: code read, fields and their statements, round-trip
+                                                 (explain.py; the first step when a row looks wrong)
   protmap.py compile <build> [<module dir>]      the generated module compiled against RSProt (compile.py; module runs it)
 
 <rev> is a build (243.3) or a record (242r, 243). Inputs: protmap/<rev>/anchors.json ({so, project, program, dispatcher, rsprot,
@@ -27,6 +29,7 @@ REPO = os.path.abspath(os.path.join(HERE, '..', '..'))
 
 import checkmod  # noqa: E402
 import compile as compile_  # noqa: E402
+import explain  # noqa: E402
 import extinfo  # noqa: E402
 import module  # noqa: E402
 import extract  # noqa: E402
@@ -77,6 +80,13 @@ def main(cmd, rev):
 
 
 if __name__ == '__main__':
+    if len(sys.argv) == 5 and sys.argv[1] == 'explain':
+        a = anchors(sys.argv[2])
+        work = os.path.join(os.path.expanduser(a.get('work', '~/osrs-plugins-reverse/re/protmap')), sys.argv[2])
+        print('\n'.join(explain.run(sys.argv[2], sys.argv[3], int(sys.argv[4]), os.path.join(REPO, 'protmap', sys.argv[2]),
+                                     work, rsprot.Rev(a['rsprot'], a['revision']),
+                                     a.get('reference') and os.path.expanduser(a['reference']))))
+        sys.exit(0)
     if len(sys.argv) in (3, 4) and sys.argv[1] == 'compile':
         a = anchors(sys.argv[2])
         work = os.path.join(os.path.expanduser(a.get('work', '~/osrs-plugins-reverse/re/protmap')), sys.argv[2])

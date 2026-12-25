@@ -6,6 +6,7 @@ import unittest
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import cparse  # noqa: E402
 import match  # noqa: E402
+import explain  # noqa: E402
 import extinfo  # noqa: E402
 import index  # noqa: E402
 import module  # noqa: E402
@@ -192,8 +193,20 @@ class Module(unittest.TestCase):
     def test_assign(self):
         desk = [('p1', 'message.a'), ('p2', 'message.b'), ('p1', 'message.c')]
         client = [(0, 1, 'p1Alt1'), (1, 1, 'p1'), (2, 2, 'p2Alt2')]
-        self.assertEqual(module.assign(desk, client), ([0, 2, 1], 1))  # a, c by the desktop's order: a tie
-        self.assertEqual(module.assign(desk, client, ['c', 'a', 'b']), ([2, 0, 1], 0))  # roles.tsv decides
+        order, why = module.assign(desk, client)  # a and c share a width: never taken in the desktop's order
+        self.assertIsNone(order)
+        self.assertIn('1 bytes: a, c', why)
+        self.assertEqual(module.assign(desk, client, ['c', 'a', 'b']), ([2, 0, 1], None))  # roles.tsv decides
+        self.assertEqual(module.assign([('p1', 'message.a'), ('p2', 'message.b')], [(0, 2, 'p2'), (2, 1, 'p1Alt3')]),
+                         ([1, 0], None))  # one field per width: no tie
+
+    def test_spec_props(self):  # a spec row's names as the desktop decoder's vals, argument by argument
+        hand = 'return net.x.OpLocV3(f.getValue("id"), f.getValue("x"), f.getValue("z"), f.getValue("ctrl") == 1, op, ' \
+               'CombinedId(f.getValue("sub")))'
+        cls = 'class D : MessageDecoder<OpLocV3> {\n    val controlKey = buffer.g1() == 1\n    return OpLocV3(id, x, z, ' \
+              'controlKey, 1, sub2)\n}'
+        self.assertEqual(module.spec_props('ctrl:p1a3 x:p2a1 z:p2 id:p3 sub:p2', hand, cls),
+                         ['controlKey', 'x', 'z', 'id', 'sub2'])
 
     def test_version(self):
         import tempfile
@@ -202,6 +215,61 @@ class Module(unittest.TestCase):
             with zipfile.ZipFile(f.name, 'w') as z:
                 z.writestr('AndroidManifest.xml', 'x versionName 242.3 '.encode('utf-16le'))
             self.assertEqual(index.version(f.name), '242.3')
+
+
+class NearTie(unittest.TestCase):
+    def test_twins_open(self):  # 242r IF_SETNPCHEAD / _ACTIVE (s2c 74 / 80) against 241's 62 / 47: 0.938 / 0.937
+        cand = [(0.938, 74, 62, 'IF_SETNPCHEAD'), (0.937, 74, 47, 'IF_SETNPCHEAD_ACTIVE'),
+                (0.937, 80, 62, 'IF_SETNPCHEAD'), (0.938, 80, 47, 'IF_SETNPCHEAD_ACTIVE')]
+        taken, groups = match.pick(cand, set())
+        self.assertEqual(taken, [])
+        self.assertEqual(sorted({c[1] for c in groups[0]}), [74, 80])
+
+    def test_assignment_decides(self):  # 243.1 FRIENDLIST_DEL / IGNORELIST_DEL: each 1.00 on its own, 0.97 crossed
+        cand = [(1.0, 7, 51, 'FRIENDLIST_DEL'), (0.97, 7, 86, 'IGNORELIST_DEL'),
+                (0.97, 19, 51, 'FRIENDLIST_DEL'), (1.0, 19, 86, 'IGNORELIST_DEL')]
+        taken, groups = match.pick(cand, set())
+        self.assertEqual(sorted((o, p) for _, o, _, p in taken), [(7, 'FRIENDLIST_DEL'), (19, 'IGNORELIST_DEL')])
+        self.assertEqual(groups, [])
+
+    def test_loc_add_change_by_layout(self):  # 243 s2c 50 / 99: 0.56 each way; the zone function's cases decide
+        cand = [(0.56, 50, 43, 'LOC_ADD_CHANGE_V4'), (0.56, 50, 73, 'LOC_ADD_CHANGE_V3'),
+                (0.56, 99, 43, 'LOC_ADD_CHANGE_V4'), (0.56, 99, 73, 'LOC_ADD_CHANGE_V3')]
+        taken, groups = match.pick(cand, set())
+        self.assertEqual((taken, len(groups)), ([], 1))
+        ops = {50: {'size': -2, 'fields': [], 'fp': 'F(param_1,0,x);'}, 99: {'size': -2, 'fields': [], 'fp': 'F(param_1,3,x);'}}
+        zone = ('FUN_0057707c', {50: 0, 99: 3},
+                {0: ('var', [(0, 1, 'p1'), (1, 1, 'p1'), (2, 2, 'p2Alt2'), (4, 1, 'p1'), (5, 1, 'p1')]),
+                 3: ('var', [(0, 1, 'p1Alt2'), (1, 1, 'p1'), (2, 1, 'p1Alt2'), (3, 1, 'p1'), (4, 3, 'p3Alt1')])})
+        lay = {'LOC_ADD_CHANGE_V3': (['p1Alt3', 'p1Alt1', 'p1Alt1', None, 'p2Alt1', 'p1', 'p1'], False),
+               'LOC_ADD_CHANGE_V4': (['p1Alt1', 'p1Alt3', 'p1Alt2', 'p1Alt3', None, 'p1Alt2', 'p3'], False)}
+        px = {'s2c': {'43': {'fp': 'F(param_1,6,x);'}, '73': {'fp': 'F(param_1,14,x);'}}}
+        free = {'LOC_ADD_CHANGE_V3': -2, 'LOC_ADD_CHANGE_V4': -2}
+        got = {o: (p, how) for o, p, how, _ in match.near_tie('s2c', groups[0], ops, px, {}, free, lay, zone, None, '242r')}
+        self.assertEqual(got, {50: ('LOC_ADD_CHANGE_V3', 'layout'), 99: ('LOC_ADD_CHANGE_V4', 'layout')})
+
+    def test_no_fact_stays_open(self):
+        cand = [(0.56, 50, 43, 'A'), (0.56, 50, 73, 'B'), (0.56, 99, 43, 'A'), (0.56, 99, 73, 'B')]
+        ops = {50: {'size': 2, 'fields': [], 'fp': 'same'}, 99: {'size': 2, 'fields': [], 'fp': 'same'}}
+        px = {'s2c': {'43': {'fp': 'same'}, '73': {'fp': 'same'}}}
+        got = match.near_tie('s2c', match.pick(cand, set())[1][0], ops, px, {}, {'A': 2, 'B': 2}, {}, (None, {}, {}),
+                             None, 'p')
+        self.assertEqual([(o, p, how) for o, p, how, _ in got], [(50, None, 'open'), (99, None, 'open')])
+        self.assertIn('A (p s2c 43, 0.56), B (p s2c 73, 0.56)', got[0][3])
+
+
+class Explain(unittest.TestCase):
+    def test_sources(self):  # 243.3 c2s 51 OPNPC3_V2's tail, recorded: each field with the statement it came from
+        trace = []
+        cparse.senders(Senders.JOIN, 'F', explain.Traced, trace)
+        ops, s, dom, after = [t for t in trace if t[0][0][0] == 0x33][0]
+        fl = cparse.write_fields(s)
+        src = explain.sources(s, fl)
+        self.assertEqual(fl, [(0, 1, 'p1'), (3, 1, 'p1Alt2')])
+        self.assertEqual(src[0], ['*(byte *)(B + P) = q'])
+        self.assertEqual(src[3], ['*(char *)(B + lVar14 + 3) = c'])
+        self.assertIn('sub = (byte)param_2[2]', dom)  # the dominating code: the subop's source
+        self.assertIn('c = -sub', after)
 
 
 class BuildToBuild(unittest.TestCase):

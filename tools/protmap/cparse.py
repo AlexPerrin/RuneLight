@@ -505,8 +505,8 @@ def prologue_sym(text, base, pos):
     return sym
 
 
-def read_layout(body, sym):
-    s = Seq(sym)
+def read_layout(body, sym, seq=None):
+    s = (seq or Seq)(sym)
     for st in statements(body):
         s.step(st)
     return fields(s)
@@ -562,7 +562,7 @@ def opcodes(parts, k, var):
     return out
 
 
-def senders(text, ctor):
+def senders(text, ctor, seq=None, trace=None):
     """[(opcode, write fields, guard)] for each call to the packet constructor in one function, the
     opcode a literal or a variable set to literals on the paths reaching the call (opcodes()).
     The buffer's B / P are the pair most stores use after the call (`*(T *)(B + P [+ k]) = v`)."""
@@ -584,14 +584,17 @@ def senders(text, ctor):
                 pairs[(b, p)] = pairs.get((b, p), 0) + 1
         if pairs:
             b, p = max(pairs, key=pairs.get)
-            s = Seq({b: 'B', p: 'P'}, write=True)
+            s = (seq or Seq)({b: 'B', p: 'P'}, write=True)
             for st in statements(dominating(prefix)):
                 s.step(st)
             s.stores.clear()
             s.sym = {b: 'B', p: 'P'}
             start = len(prefix) + k * (len(ctor) + 1) + (part.index(';') + 1 if ';' in part else 0)
-            for st in statements(path_after(text, r'\b%s\(' % ctor, start)):
+            after = path_after(text, r'\b%s\(' % ctor, start)
+            for st in statements(after):
                 s.step(st)
             fl = write_fields(s)
+            if trace is not None:
+                trace.append((ops, s, dominating(prefix), after))
         out += [(op, fl, g) for op, g in ops]
     return out
