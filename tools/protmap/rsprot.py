@@ -64,7 +64,10 @@ def codecs(root, ref):
     """{prot: (layout, delegates)} of every codec under root that names exactly one prot of `ref`."""
     out = {}
     for f in sorted(glob.glob(os.path.join(root, '**', '*.kt'), recursive=True)):
-        for prot, u in units(open(f).read(), ref):
+        text = open(f).read()
+        for prot in re.findall(r'AndroidDelegating(?:En|De)coder\(\s*%s\.([A-Z][A-Z0-9_]*)' % ref, text):
+            out.setdefault(prot, ([], True))  # one row of a list of delegating codecs
+        for prot, u in units(text, ref):
             dele = re.search(r'AndroidDelegating(?:En|De)coder\(', u) is not None or 'readFields' in u and not SPECSTR.search(u)
             lay = layout(u)
             if prot in out and out[prot][0] and not lay:

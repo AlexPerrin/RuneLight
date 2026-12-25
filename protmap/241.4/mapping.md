@@ -235,7 +235,7 @@
 | 72 | CLANSETTINGS_FULL_REQUEST | 1 | by hand | 0:p1 |
 | 73 | OP_73 | 15 | dead | - |
 | 74 | OPOBJT | 15 | by hand | 0:p1 2:p1Alt2 6:p1 10:p4 12:p1Alt1 14:p1 18:p1 22:p1 26:p1 |
-| 75 | DETECT_MODIFIED_CLIENT | 4 | by hand | 0:p4Alt1 |
+| 75 | DETECT_MODIFIED_CLIENT | 4 | by hand | 0:p4 |
 | 76 | OP_76 | 11 | dead | - |
 | 77 | EVENT_MOUSE_CLICK_V2 | 7 | by hand | - |
 | 78 | OPWORLDENTITY1 | 3 | by hand | 0:p2Alt3 2:p1Alt2 |

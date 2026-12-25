@@ -1,6 +1,6 @@
 # protmap check, rev 243.1
 
-Round-trip: 108 pass, 0 fail, 142 not run (var-size 69, no Android codec 38, client layout not fully read 26, shapes differ 7, codec not straight-line 2).
+Round-trip: 117 pass, 0 fail, 133 not run (var-size 69, client layout not fully read 36, no Android codec 19, shapes differ 7, codec not straight-line 2).
 
 ## Failures (0)
 

@@ -1,21 +1,20 @@
 # protmap check, rev 243
 
-Round-trip: 106 pass, 0 fail, 144 not run (var-size 69, no Android codec 38, client layout not fully read 27, shapes differ 8, codec not straight-line 2).
+Round-trip: 119 pass, 0 fail, 131 not run (var-size 69, client layout not fully read 34, no Android codec 19, shapes differ 7, codec not straight-line 2).
 
 ## Failures (0)
 
 
-## Shapes not compared (13)
+## Shapes not compared (12)
 
 The client reads a field in pieces (a packed coordinate or colour byte by byte), or the codec branches, so field-by-field comparison does not apply; the size check still does.
 
+- c2s 93 CLICKWORLDMAP: client widths [1, 1, 1, 1], RSProt [4]
 - s2c 24 SET_ACTIVE_WORLD_V2: client widths [1, 2], RSProt [1, 1, 2, 2]
 - s2c 24 SET_ACTIVE_WORLD_V2 round-trip not compared: codec p2 p1 p2 p1, client p2 p1
 - s2c 55 HIDENPCOPS round-trip not compared: codec , client p1
 - s2c 56 CAM_TARGET_V3: client widths [1, 4], RSProt [1, 1, 1, 1, 4, 4, 4, 4]
 - s2c 56 CAM_TARGET_V3 round-trip not compared: codec p1Alt1 p4Alt3 p1Alt1 p4Alt3 p1Alt1 p4Alt3 p1Alt1 p4Alt3, client p1Alt1 p4Alt3
-- s2c 61 IF_SETPLAYERHEAD: client widths [2, 2], RSProt [4]
-- s2c 61 IF_SETPLAYERHEAD round-trip not compared: codec p4Alt2, client p2 p2
 - s2c 84 HIDELOCOPS round-trip not compared: codec , client p1
 - s2c 93 LOC_ANIM_SPECIFIC: client widths [1, 1, 1, 1, 2], RSProt [1, 2, 3]
 - s2c 93 LOC_ANIM_SPECIFIC round-trip not compared: codec p3Alt2 p1Alt1 p2, client p1 p1 p1 p1 p2

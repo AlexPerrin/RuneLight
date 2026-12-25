@@ -430,6 +430,9 @@ def props(root, side, prot, older=False, desk=None):
         texts = [open(f).read() for f in sorted(glob.glob(os.path.join(root, '**', '*.kt'), recursive=True))]
         alltext = '\n'.join(texts)
         for t in texts:
+            for p in re.findall(r'AndroidDelegating(?:En|De)coder\(\s*(?:%s|P)\.([A-Z][A-Z0-9_]*)' % enum, t):
+                if desk and p in desk and desk_props(desk[p][1], side):
+                    found.setdefault(p, desk_props(desk[p][1], side))
             for ref in (enum, 'P'):
                 for p, u in rsprot.units(t, ref):
                     spec = rsprot.SPECSTR.search(u)

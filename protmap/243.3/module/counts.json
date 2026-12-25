@@ -1,13 +1,13 @@
 {
  "compare": {
-  "generated only": 7,
-  "same": 98
+  "generated only": 4,
+  "same": 102
  },
  "compile": "ok",
- "decoders": 41,
+ "decoders": 42,
  "encoders": 64,
- "hand": 145,
- "same-width codecs settled by roles.tsv": 58,
- "ties (hand rows)": 5,
+ "hand": 144,
+ "same-width codecs settled by roles.tsv": 59,
+ "ties (hand rows)": 4,
  "zone": 9
 }

@@ -189,6 +189,22 @@ class ExtInfo(unittest.TestCase):
                           (5, 'var', [], ['call'])])
 
 
+class Constants(unittest.TestCase):
+    def test_endianness_pair(self):  # 243.3 DETECT_MODIFIED_CLIENT: K, else (not little-endian) K byte-swapped: p4
+        body = """
+  F(&b,0x29,x);
+  uVar15 = G();
+  uVar12 = 0xdd8e003f;
+  if ((uVar15 & 1) == 0) {
+    uVar12 = 0x3f008edd;
+  }
+  *(undefined4 *)(B + P) = uVar12;
+  P = P + 4;
+"""
+        self.assertEqual(cparse.senders(body, 'F')[0][1], [(0, 4, 'p4')])
+        self.assertFalse(cparse.swapped_pair('0x1221', '0x1221'))
+
+
 class Module(unittest.TestCase):
     def test_assign(self):
         desk = [('p1', 'message.a'), ('p2', 'message.b'), ('p1', 'message.c')]

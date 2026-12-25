@@ -203,7 +203,7 @@
 | 38 | EVENT_MOUSE_MOVE | -1 | carry-over | 0:p1 |
 | 39 | OP_39 | 11 | dead | - |
 | 40 | SET_HEADING | 1 | carry-over | 0:p1 |
-| 41 | DETECT_MODIFIED_CLIENT | 4 | carry-over | 0:p4Alt1 |
+| 41 | DETECT_MODIFIED_CLIENT | 4 | carry-over | 0:p4 |
 | 42 | OPLOC4_V3 | 9 | carry-over | 0:p3Alt3 3:p1Alt3 4:p2Alt2 6:p2Alt1 8:p1Alt2 |
 | 43 | OPPLAYERT_V2 | 11 | carry-over | 0:p1Alt1 1:p2Alt2 3:p2Alt3 5:p4Alt2 9:p2 |
 | 44 | MAP_BUILD_COMPLETE | 0 | carry-over | - |

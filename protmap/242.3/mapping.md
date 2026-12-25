@@ -171,7 +171,7 @@
 | 6 | OPPLAYER5 | 3 | carry-over | 0:p2Alt2 2:p1 |
 | 7 | AFFINEDCLANSETTINGS_ADDBANNED_FROMCHANNEL | -1 | carry-over | 0:p1 1:p1 2:p2 4:p1 5:p1 |
 | 8 | EVENT_CAMERA_POSITION | 4 | widths | 0:p2Alt3 2:p2 |
-| 9 | DETECT_MODIFIED_CLIENT | 4 | carry-over | 0:p4Alt1 |
+| 9 | DETECT_MODIFIED_CLIENT | 4 | carry-over | 0:p4 |
 | 10 | EVENT_MOUSE_MOVE | -1 | code | 0:p1 |
 | 11 | IF_BUTTONT | 16 | carry-over | 0:p2Alt3 2:p4Alt3 6:p4Alt3 10:p2Alt3 12:p2 14:p2Alt3 |
 | 12 | OPLOCT_V1 | 15 | size | 0:p2 2:p1Alt2 6:p2Alt1 8:p1 10:p2 12:p1 14:p1 18:p1 22:p1Alt1 26:p2 |

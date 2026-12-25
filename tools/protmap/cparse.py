@@ -286,6 +286,9 @@ class Seq:
         if self.write and cond and select(cond, prevval, chr_ints(rhs)):
             self.val[lhs] = select(cond, prevval, chr_ints(rhs))
             return
+        if self.write and swapped_pair(prevval, rhs):  # K1, else (the endianness check) K2 = K1 byte-swapped
+            self.val[lhs] = '(%s >> 8 | %s << 8)' % (prevval, prevval)  # a big-endian constant: the swap's shape
+            return
         if self.write:
             prev = prevval
             if re.search(r'<<\s*8\b', prev) and re.search(r'>>\s*8\b|\|', prev) and len(v) < len(prev):
@@ -319,6 +322,16 @@ class Seq:
         v = chr_ints(v)
         if re.search(r'R\d+w\d+', v):
             self.uses.append(CAST.sub('', v))
+
+
+def swapped_pair(a, b):
+    """Two integer constants of 2 or 4 bytes that are each other's byte swap (not palindromes)."""
+    num = lambda t: int(t, 0) if re.fullmatch(r'(?:0x[0-9a-f]+|\d+)', (t or '').strip()) else None
+    x, y = num(a), num(b)
+    if x is None or y is None or x == y:
+        return False
+    return any(x < (1 << 8 * n) and y < (1 << 8 * n) and x.to_bytes(n, 'big') == y.to_bytes(n, 'little')
+               for n in (2, 4))
 
 
 SELECT = {(0x80, 0x7f): '0x80 - %s', (0x80, 0x81): '%s ^ 0x80', (0, 0xff): '-%s', (0, 1): '%s'}

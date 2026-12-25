@@ -1,6 +1,6 @@
 Zone index table (16 of 16 indices): LOC_ADD_CHANGE_V3 0 (dispatcher case), SCRIPTEDPROJ_ADD 1 (size), OBJ_UNCUSTOMISE 2 (by hand: zone function 0057707c case 2 calls FUN_00560140, which finds the tile obj of that id and quantity, clears its customisation (+0x48, +0x50) and releases it, the obj kept: an uncustomise; the twin of index 4 (both 7 bytes, widths 4 2 1)), LOC_ADD_CHANGE_V4 3 (dispatcher case), OBJ_DEL_V3 4 (by hand: zone function 0057707c case 4 calls FUN_0055f87c, which finds the tile obj of that id and quantity, unlinks it from the tile list and decrements the count: a delete; twin of index 2), LOC_MERGE 5 (dispatcher case), MAP_PROJANIM_V5 6 (size), OBJ_CUSTOMISE 7 (size and widths), OBJ_COUNT_V2 8 (size and widths), SOUND_AREA_V2 9 (dispatcher case), LOC_ANIM 10 (dispatcher case), OBJ_ENABLED_OPS 11 (size and widths), SCRIPTEDPROJ_CHANGE 12 (size), MAP_ANIM 13 (dispatcher case), OBJ_ADD_V3 14 (size and widths), LOC_DEL 15 (dispatcher case)
 
-# Not generated (145): each hand-written, with its reason
+# Not generated (144): each hand-written, with its reason
 
 Extended-info block bodies (extinfo.tsv; check-module checks a writer against it) and the prots below.
 
@@ -48,7 +48,6 @@ Extended-info block bodies (extinfo.tsv; check-module checks a writer against it
 - c2s 75 CLOSE_MODAL: the desktop decoder has no decode body the generator reads
 - c2s 83 IF_SCRIPT_TRIGGER: var-size
 - c2s 86 IF_BUTTOND: the client layout is not fully read (0:p2Alt1 2:p1 4:p1 6:p1Alt1 8:p1 10:p1 12:p1 14:p1 18:p1 22:p1 26:p1Alt1 30:p1Alt1)
-- c2s 87 SET_CHATFILTERSETTINGS: tie: fields of one width (1 bytes: publicChatFilter, privateChatFilter, tradeChatFilter) and no verified role in roles.tsv
 - c2s 90 IGNORELIST_ADD: var-size
 - c2s 93 CLICKWORLDMAP: the desktop reads g4Alt3, the client writes 0:p1 1:p1 2:p1 3:p1
 - c2s 94 RESUME_P_OBJDIALOG: the client layout is not fully read ()
@@ -150,7 +149,7 @@ Extended-info block bodies (extinfo.tsv; check-module checks a writer against it
 - s2c 9 SOUND_AREA_V2: zone index 9: tie: fields of one width (1 bytes: dropOffRange, loops, range, coordInZonePacked, delay) and no verified role in roles.tsv
 - s2c 12 SCRIPTEDPROJ_CHANGE: zone index 12: the client layout is not fully read (0:p3Alt3 3:p2 5:p2Alt1 7:p2 9:p2 11:p2Alt1 13:p1 15:p2Alt1 17:p1Alt1)
 
-# Fields of one width, each identified by roles.tsv (58 codecs)
+# Fields of one width, each identified by roles.tsv (59 codecs)
 
 The property of each client field in wire order and where it comes from: the previous build's verified module at the same wire position (its transforms equal the client's), carried within a revision.
 
@@ -169,6 +168,7 @@ The property of each client field in wire order and where it comes from: the pre
 - c2s 72 OPOBJ5_V2: subop z id x controlKey (the verified module ~/src/rsprot-243/protocol/osrs-243/osrs-243-android at the same wire position (its transforms equal the client's))
 - c2s 73 OPLOC2_V3: z subop x id controlKey (the verified module ~/src/rsprot-243/protocol/osrs-243/osrs-243-android at the same wire position (its transforms equal the client's))
 - c2s 81 OPOBJ4_V2: z x controlKey subop id (the verified module ~/src/rsprot-243/protocol/osrs-243/osrs-243-android at the same wire position (its transforms equal the client's))
+- c2s 87 SET_CHATFILTERSETTINGS: publicChatFilter privateChatFilter tradeChatFilter (the verified module ~/src/rsprot-243/protocol/osrs-243/osrs-243-android at the same wire position (its transforms equal the client's))
 - c2s 88 OPLOC2_V2: z id controlKey x subop (the verified module ~/src/rsprot-243/protocol/osrs-243/osrs-243-android at the same wire position (its transforms equal the client's))
 - c2s 89 OPNPC4_V2: controlKey index subop (the verified module ~/src/rsprot-243/protocol/osrs-243/osrs-243-android at the same wire position (its transforms equal the client's))
 - c2s 91 OPLOC5_V2: id controlKey z x subop (the verified module ~/src/rsprot-243/protocol/osrs-243/osrs-243-android at the same wire position (its transforms equal the client's))

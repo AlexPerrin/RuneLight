@@ -1,14 +1,11 @@
 # The generated module against ~/src/rsprot-243/protocol/osrs-243/osrs-243-android
 
-generated only 7, same 98
+generated only 4, same 102
 
 - c2s 13 EXAMINE_LOC: generated (p2); the hand-written module has no codec
 - c2s 24 EXAMINE_NPC: generated (p2Alt3); the hand-written module has no codec
-- c2s 34 IF_BUTTON: generated (p4); the hand-written module has no codec
 - c2s 40 SET_HEADING: generated (p1); the hand-written module has no codec
-- c2s 41 DETECT_MODIFIED_CLIENT: generated (p4Alt1); the hand-written module has no codec
 - c2s 45 EXAMINE_LOC_V2: generated (p3Alt2); the hand-written module has no codec
-- c2s 80 SOUND_JINGLEEND: generated (p4); the hand-written module has no codec
 
 ## Fields of one width: where the desktop order and the evidence disagree (36)
 
@@ -49,10 +46,9 @@ generated only 7, same 98
 - s2c 149 CAM_MOVETO_ARC_V3: the desktop order would give heightRelative cycles height centerZ easing centerX destinationX ignoreTerrain destinationZ; the evidence gives ignoreTerrain cycles destinationX destinationZ easing height centerX heightRelative centerZ (the verified module ~/src/rsprot-243/protocol/osrs-243/osrs-243-android at the same wire position (its transforms equal the client's)); the hand-written module agrees with the evidence
 - s2c 152 CAM_MOVETO_V3: the desktop order would give x height rate rate2 z heightRelative; the evidence gives z x heightRelative rate height rate2 (the verified module ~/src/rsprot-243/protocol/osrs-243/osrs-243-android at the same wire position (its transforms equal the client's)); the hand-written module agrees with the evidence
 
-## Ties left to a person (5): no verified module codec at the same wire position, the client's destinations not read
+## Ties left to a person (4): no verified module codec at the same wire position, the client's destinations not read
 
 - c2s 12 TELEPORT: tie: fields of one width (2 bytes: x, z) and no verified role in roles.tsv
 - c2s 43 OPPLAYERT_V2: tie: fields of one width (2 bytes: selectedSub, index, selectedObj) and no verified role in roles.tsv
 - c2s 63 EVENT_NATIVE_MOUSE_CLICK_V2: tie: fields of one width (2 bytes: x, y, packed) and no verified role in roles.tsv
 - c2s 66 EXAMINE_OBJ_V2: tie: fields of one width (2 bytes: x, z, id) and no verified role in roles.tsv
-- c2s 87 SET_CHATFILTERSETTINGS: tie: fields of one width (1 bytes: publicChatFilter, privateChatFilter, tradeChatFilter) and no verified role in roles.tsv

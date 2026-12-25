@@ -10,6 +10,7 @@ import net.rsprot.protocol.game.incoming.locs.OpLocV2
 import net.rsprot.protocol.game.incoming.locs.OpLocV3
 import net.rsprot.protocol.game.incoming.misc.client.DetectModifiedClient
 import net.rsprot.protocol.game.incoming.misc.client.SoundJingleEnd
+import net.rsprot.protocol.game.incoming.misc.user.SetChatFilterSettings
 import net.rsprot.protocol.game.incoming.misc.user.SetHeading
 import net.rsprot.protocol.game.incoming.npcs.ExamineNpc
 import net.rsprot.protocol.game.incoming.npcs.OpNpcTV2
@@ -258,7 +259,7 @@ public class AndroidDetectModifiedClientDecoder : MessageDecoder<DetectModifiedC
     override val prot: ClientProt = AndroidGameClientProt.DETECT_MODIFIED_CLIENT
 
     override fun decode(buffer: JagByteBuf): DetectModifiedClient {
-        val code = buffer.g4Alt1()
+        val code = buffer.g4()
         return DetectModifiedClient(code)
     }
 }
@@ -543,6 +544,21 @@ public class AndroidOpWorldEntity5Decoder : MessageDecoder<OpWorldEntity> {
             index,
             controlKey,
             5,
+        )
+    }
+}
+
+public class AndroidSetChatFilterSettingsDecoder : MessageDecoder<SetChatFilterSettings> {
+    override val prot: ClientProt = AndroidGameClientProt.SET_CHATFILTERSETTINGS
+
+    override fun decode(buffer: JagByteBuf): SetChatFilterSettings {
+        val publicChatFilter = buffer.g1()
+        val privateChatFilter = buffer.g1()
+        val tradeChatFilter = buffer.g1()
+        return SetChatFilterSettings(
+            publicChatFilter,
+            privateChatFilter,
+            tradeChatFilter,
         )
     }
 }
