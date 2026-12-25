@@ -7,6 +7,7 @@
   protmap.py extinfo <rev>   the player and NPC extended-info blocks (anchors.json "extinfo") into extinfo.tsv
   protmap.py generate <rev>  enum rows and the docs table from mapping.tsv
   protmap.py all <rev>       the five in order
+  protmap.py module <build>  the generated RSProt Android module in protmap/<build>/module, compared with the reference
   protmap.py check-module <build> <module dir>   an RSProt Android module against the build's tables (checkmod.py)
 
 <rev> is a build (243.3) or a record (242r, 243). Inputs: protmap/<rev>/anchors.json ({so, project, program, dispatcher, rsprot,
@@ -25,6 +26,7 @@ REPO = os.path.abspath(os.path.join(HERE, '..', '..'))
 
 import checkmod  # noqa: E402
 import extinfo  # noqa: E402
+import module  # noqa: E402
 import extract  # noqa: E402
 import match  # noqa: E402
 import rsprot  # noqa: E402
@@ -59,6 +61,8 @@ def main(cmd, rev):
     if cmd in ('check', 'all'):
         if validate.run(rec, work, rs, a['revision']):
             sys.exit(1)
+    if cmd == 'module':
+        print(module.generate(rec, work, rs, a.get('reference') and os.path.expanduser(a['reference'])))
     if cmd in ('generate', 'all'):
         match.generate(rec, rev)
 

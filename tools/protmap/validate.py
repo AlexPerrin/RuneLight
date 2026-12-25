@@ -94,7 +94,7 @@ def run(rec, work, rs, revision=None):
                     codec[(side, d)] = codec.pop((side, n))
     rnd = random.Random(os.path.basename(rec))  # every build seeded by its name
     fails, shapes, bench = [], [], []
-    rt = {'pass': 0, 'fail': 0, 'skip': 0}
+    rt, notrun = {'pass': 0, 'fail': 0, 'skip': 0}, {}
     for r in rows:
         side, op, prot, size, how = r[0], int(r[1]), r[2], int(r[3]), r[4]
         desk = (rs.s2c if side == 's2c' else rs.c2s)
@@ -113,12 +113,17 @@ def run(rec, work, rs, revision=None):
             shapes.append('%s %d %s: client widths %s, RSProt %s' % (side, op, prot,
                          sorted(w for _, w, _ in cf), sorted(int(t[1]) for t in lay)))
         c = codec.get((side, prot))
-        if size < 0 or not c or None in c or not match.complete(cf, size):
+        why = 'var-size' if size < 0 else 'no Android codec' if not c else \
+            'codec not straight-line' if None in c else 'client layout not fully read' if not match.complete(cf, size) \
+            else None
+        if why:
             rt['skip'] += 1
+            notrun[why] = notrun.get(why, 0) + 1
             continue
         err = round_trip(c, cf, rnd)
         if err and err[0] == 'shape':
             rt['skip'] += 1
+            notrun['shapes differ'] = notrun.get('shapes differ', 0) + 1
             shapes.append('%s %d %s round-trip not compared: %s' % (side, op, prot, err[1]))
         elif err:
             rt['fail'] += 1
@@ -135,8 +140,8 @@ def run(rec, work, rs, revision=None):
                     bench.append('%s %d: protmap %s (%s), reference %s' % (side, op, got, r[4], w))
     with open(os.path.join(rec, 'check.md'), 'w') as f:
         f.write('# protmap check, rev %s\n\n' % os.path.basename(rec))
-        f.write('Round-trip: %(pass)d pass, %(fail)d fail, %(skip)d not run (var-size, no Android codec, '
-                'the client layout not fully read, or shapes differ).\n\n' % rt)
+        f.write('Round-trip: %(pass)d pass, %(fail)d fail, %(skip)d not run' % rt + ' (%s).\n\n' % ', '.join(
+            '%s %d' % (k, v) for k, v in sorted(notrun.items(), key=lambda kv: -kv[1])))
         f.write('## Failures (%d)\n\n' % len(fails) + ''.join('- %s\n' % s for s in fails) + '\n')
         f.write('## Shapes not compared (%d)\n\nThe client reads a field in pieces (a packed coordinate or colour byte '
                 'by byte), or the codec branches, so field-by-field comparison does not apply; the size check '

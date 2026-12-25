@@ -62,8 +62,9 @@ def blocks(text):
     return var, out
 
 
-def read_block(body, base, pos, obj):
-    """(size or 'var', fields, shapes) of one block."""
+def read_block(body, base, pos, obj, fixed=False):
+    """(size or 'var', fields, shapes, readers called) of one block; fixed: a loop is the client's own logic (a zone
+    payload), not a repeated entry, so the size is where the position ends."""
     b = body.replace(base, 'BUFB').replace(pos, 'BUFP')
     s = cparse.Seq({'BUFB': 'B', 'BUFP': 'P'})
     for st in cparse.statements(b):
@@ -80,7 +81,8 @@ def read_block(body, base, pos, obj):
     if 'loop' in shapes and len(fl) > 16:  # a copy loop the compiler unrolled: its bytes are one shape
         fl, shapes = fl[:2], shapes + ['unrolled']
     end = s.sym.get('BUFP', 'P')
-    size = int(end[1:] or 0) if not shapes and end != 'B' else 'var'
+    wired = [sh for sh in shapes if not (fixed and sh in ('loop', 'unrolled'))]
+    size = int(end[1:] or 0) if not wired and end != 'B' else 'var'
     return size, fl, shapes, calls
 
 

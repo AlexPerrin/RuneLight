@@ -41,7 +41,7 @@
 | 34 | VARP_SMALL | 3 | by hand | 0:p1Alt2 1:p2 |
 | 35 | LOGOUT_TRANSFER | -1 | by hand | 0:p2 2:p4 |
 | 36 | MESSAGE_PRIVATE_ECHO | -2 | by hand | - |
-| 37 | NPC_SPOTANIM_SPECIFIC | 9 | by hand | 0:p2Alt3 2:p1Alt3 3:p2 5:w2? |
+| 37 | NPC_SPOTANIM_SPECIFIC | 9 | by hand | 0:p2Alt3 2:p1Alt3 3:p2 5:w2? 7:p2Alt1 |
 | 38 | ACCOUNT_FLAGS | 8 | by hand | 0:w8? |
 | 39 | UPDATE_TRADINGPOST_V2 | -2 | by hand | 0:p1 1:w8? |
 | 40 | UPDATE_FRIENDCHAT_CHANNEL_FULL_V2 | -2 | by hand | - |
@@ -49,7 +49,7 @@
 | 42 | OBJ_ADD_SPECIFIC | 17 | size | 0:p2 2:p4Alt3 6:p1Alt2 7:p1Alt2 8:p2 10:p2Alt2 12:p1Alt2 13:p4 |
 | 43 | MESSAGE_FRIENDCHANNEL | -1 | by hand | 0:w8? 8:p2 10:p3 13:p1 |
 | 44 | OCULUS_SYNC | 4 | by hand | 0:p4 |
-| 45 | IF_SETPOSITION | 8 | by hand | 0:w2? 4:p2Alt2 6:p2Alt2 |
+| 45 | IF_SETPOSITION | 8 | by hand | 0:w2? 2:p2Alt1 4:p2Alt2 6:p2Alt2 |
 | 46 | LOGOUT | 0 | by hand | - |
 | 47 | IF_SETNPCHEAD_ACTIVE | 6 | by hand | 0:p4Alt3 4:p2Alt2 |
 | 48 | SOUND_AREA | 7 | by hand | - |
@@ -83,7 +83,7 @@
 | 76 | PROJANIM_SPECIFIC_V4 | 27 | size | 0:p3Alt2 3:p2 5:p2 7:p3Alt3 10:p2Alt3 12:p4Alt1 16:w2? 18:p1 19:p1 20:p1 21:p2Alt1 23:p2Alt2 25:p2Alt3 |
 | 77 | IF_SETHIDE | 5 | by hand | 0:p1Alt3 1:p4 |
 | 78 | CHAT_FILTER_SETTINGS | 2 | by hand | 0:p1Alt1 1:p1Alt3 |
-| 79 | IF_SETPLAYERHEAD | 4 | by hand | 0:p1 1:p1 |
+| 79 | IF_SETPLAYERHEAD | 4 | by hand | 0:p1 1:p1 2:p2Alt1 |
 | 80 | MIDI_JINGLE | 5 | by hand | 3:p2Alt3 |
 | 81 | MESSAGE_GAME | -1 | by hand | 0:p1 3:p1 |
 | 82 | HISCORE_REPLY | -2 | by hand | - |
@@ -93,7 +93,7 @@
 | 86 | MIDI_SONG_STOP | 4 | size | 0:p2 2:p2 |
 | 87 | CLANSETTINGS_DELTA | -2 | by hand | 0:p1 |
 | 88 | CLANCHANNEL_DELTA | -2 | by hand | 0:p1 |
-| 89 | CAM_TARGET_V3 | 5 | by hand | 0:p1 |
+| 89 | CAM_TARGET_V3 | 5 | by hand | 0:p1 3:p2 |
 | 90 | PLAYER_INFO | -2 | by hand | - |
 | 91 | NPC_ANIM_SPECIFIC | 5 | by hand | 0:p2 2:p2 4:p1Alt2 |
 | 92 | SEND_PING | 8 | by hand | 0:p4 4:p4 |
@@ -107,7 +107,7 @@
 | 100 | IF_SETPLAYERMODEL_SELF | 5 | by hand | 0:p1 |
 | 101 | IF_CLOSESUB | 4 | by hand | 0:p4 |
 | 102 | UPDATE_RUNENERGY | 2 | by hand | 0:p2 |
-| 103 | IF_SETPLAYERMODEL_BODYTYPE | 5 | by hand | 0:p1Alt2 1:p2 3:p2 |
+| 103 | IF_SETPLAYERMODEL_BODYTYPE | 5 | by hand | 0:p1Alt2 1:p2 3:p2 7:p1 |
 | 104 | LOC_ANIM_SPECIFIC | 6 | by hand | 0:p1Alt3 1:p2Alt1 3:p1 4:p1 5:p1 |
 | 105 | LOC_MERGE | 14 | size | - |
 | 106 | IF_SETANGLE | 10 | widths | 0:p2Alt2 2:p2Alt2 4:p2Alt3 6:p4 |
@@ -162,23 +162,23 @@
 |---|---|---|---|---|
 | 0 | IGNORELIST_DEL | -1 | by hand | 0:p1 1:p1 2:p1 |
 | 1 | OP_1 | 11 | dead | - |
-| 2 | OPNPCT | 11 | by hand | - |
+| 2 | OPNPCT | 11 | by hand | 0:p2Alt2 2:p2Alt2 4:p4Alt3 8:p1Alt3 9:p2Alt3 |
 | 3 | OPLOC4_V2 | 8 | by hand | 0:p2 2:p2 4:p1Alt2 5:p2Alt1 7:p1Alt1 |
 | 4 | RESUME_P_COUNTDIALOG | 4 | by hand | - |
-| 5 | OPPLAYERT | 11 | by hand | - |
-| 6 | OPOBJ6 | 6 | by hand | - |
+| 5 | OPPLAYERT | 11 | by hand | 0:p2Alt1 2:p4Alt1 6:p2Alt1 8:p1Alt3 10:p1 18:p1Alt1 |
+| 6 | OPOBJ6 | 6 | by hand | 0:p2Alt1 2:p1Alt1 4:p1 6:p1 10:p1 |
 | 7 | OPLOC1_V2 | 8 | by hand | 0:p2Alt2 2:p1Alt3 3:p2Alt2 5:p2 7:p1Alt2 |
 | 8 | IF_SCRIPT_TRIGGER | -2 | by hand | - |
 | 9 | OPNPC5_V2 | 4 | by hand | 0:p2Alt2 2:p1Alt2 3:p1Alt1 |
-| 10 | WINDOW_STATUS | 5 | size | - |
+| 10 | WINDOW_STATUS | 5 | size | 0:p1 1:p1 3:p1 |
 | 11 | OPWORLDENTITY3 | 3 | by hand | - |
 | 12 | OP_12 | -1 | dead | - |
 | 13 | CONNECTION_TELEMETRY | -1 | by hand | - |
-| 14 | SEND_SNAPSHOT | -1 | by hand | - |
+| 14 | SEND_SNAPSHOT | -1 | by hand | 0:p1 1:p1 2:p1 3:p1 4:p1 |
 | 15 | IF_BUTTONT | 16 | by hand | - |
 | 16 | EVENT_CAMERA_POSITION | 4 | by hand | - |
 | 17 | OPPLAYER2 | 3 | by hand | 0:p2Alt3 2:p1 |
-| 18 | EVENT_MOUSE_MOVE | -1 | by hand | - |
+| 18 | EVENT_MOUSE_MOVE | -1 | by hand | 0:p1 |
 | 19 | SEND_PING_REPLY | 10 | by hand | - |
 | 20 | AFFINEDCLANSETTINGS_SETMUTED_FROMCHANNEL | -1 | by hand | 0:p2 |
 | 21 | EVENT_MOUSE_CLICK_V1 | 6 | by hand | - |
@@ -188,43 +188,43 @@
 | 25 | OPPLAYER5 | 3 | by hand | - |
 | 26 | OPPLAYER6 | 3 | by hand | 0:p2Alt3 2:p1Alt3 |
 | 27 | OP_27 | 7 | dead | - |
-| 28 | AFFINEDCLANSETTINGS_ADDBANNED_FROMCHANNEL | -1 | by hand | 0:p1 1:p1 4:p1 5:p1 |
-| 29 | CLICKWORLDMAP | 4 | by hand | - |
+| 28 | AFFINEDCLANSETTINGS_ADDBANNED_FROMCHANNEL | -1 | by hand | 0:p1 1:p1 2:p2 4:p1 5:p1 |
+| 29 | CLICKWORLDMAP | 4 | by hand | 0:p1 1:p1 2:p1 3:p1 |
 | 30 | CLOSE_MODAL | 0 | by hand | - |
-| 31 | MOVE_GAMECLICK | -1 | by hand | - |
-| 32 | EVENT_NATIVE_MOUSE_MOVE | -1 | by hand | - |
+| 31 | MOVE_GAMECLICK | -1 | by hand | 0:p1 1:p2Alt3 3:p2Alt2 5:p1Alt3 |
+| 32 | EVENT_NATIVE_MOUSE_MOVE | -1 | by hand | 0:p1 |
 | 33 | OPNPC4_V2 | 4 | by hand | 0:p1Alt1 1:p1Alt3 2:p2Alt3 |
 | 34 | OPOBJ4_V2 | 8 | by hand | 0:p1Alt1 1:p1Alt2 2:p2Alt3 4:p2 6:p2Alt2 |
-| 35 | TELEPORT | 9 | by hand | - |
+| 35 | TELEPORT | 9 | by hand | 0:p1Alt2 1:p2Alt3 3:p2Alt2 5:p4Alt3 |
 | 36 | RESUME_P_OBJDIALOG | 2 | by hand | - |
-| 37 | EVENT_KEYBOARD | -2 | by hand | - |
+| 37 | EVENT_KEYBOARD | -2 | by hand | 0:p1Alt2 1:p3Alt3 |
 | 38 | OPLOC6 | 2 | by hand | 0:p2 |
 | 39 | MOVE_MINIMAPCLICK | -1 | by hand | 0:p1 1:p2Alt3 3:p2Alt2 5:p1 6:p1 7:p1 8:p1 9:w2? 11:p1 12:p1 |
 | 40 | OPOBJ5_V2 | 8 | by hand | 0:p2Alt2 2:p1Alt3 3:p2Alt3 5:p2Alt2 7:p1Alt2 |
 | 41 | FRIENDLIST_DEL | -1 | by hand | 0:p1 1:p1 2:p1 |
 | 42 | BUG_REPORT | -2 | by hand | - |
-| 43 | IF_BUTTOND | 16 | by hand | - |
+| 43 | IF_BUTTOND | 16 | by hand | 0:p4Alt2 4:p2Alt2 6:p2Alt2 8:p4Alt3 12:p2Alt3 14:p2Alt2 |
 | 44 | OPNPC2_V2 | 4 | by hand | 0:p2 2:p1 3:p1Alt1 |
 | 45 | SET_HEADING | 1 | by hand | 0:p1Alt2 |
 | 46 | SOUND_JINGLEEND | 4 | by hand | 0:p4 |
-| 47 | SET_CHATFILTERSETTINGS | 3 | by hand | - |
-| 48 | RESUME_PAUSEBUTTON | 6 | by hand | - |
+| 47 | SET_CHATFILTERSETTINGS | 3 | by hand | 0:p1 1:p1 2:p1 |
+| 48 | RESUME_PAUSEBUTTON | 6 | by hand | 0:p4Alt1 4:p1 20:p1 |
 | 49 | OPNPC6 | 2 | by hand | 0:p2 |
-| 50 | MESSAGE_PRIVATE | -2 | by hand | - |
+| 50 | MESSAGE_PRIVATE | -2 | by hand | 0:p1 1:p1 |
 | 51 | FRIENDCHAT_KICK | -1 | by hand | 0:p1 1:p1 2:p1 |
 | 52 | OPWORLDENTITY4 | 3 | by hand | 0:p1Alt3 1:p2 |
 | 53 | OPPLAYER4 | 3 | by hand | 0:p1 1:p2Alt3 |
 | 54 | OPWORLDENTITY2 | 3 | by hand | 0:p2 2:p1Alt2 |
 | 55 | OPLOC2_V2 | 8 | by hand | 0:p2Alt2 2:p2 4:p1Alt1 5:p2Alt2 7:p1Alt1 |
 | 56 | CLANCHANNEL_FULL_REQUEST | 1 | by hand | 0:p1 |
-| 57 | CLANCHANNEL_KICKUSER | -1 | by hand | 0:p1 1:p1 4:p1 5:p1 |
+| 57 | CLANCHANNEL_KICKUSER | -1 | by hand | 0:p1 1:p1 2:p2 4:p1 5:p1 |
 | 58 | OPLOC3_V2 | 8 | by hand | 0:p1 1:p2 3:p2Alt3 5:p2Alt1 7:p1Alt3 |
 | 59 | OPWORLDENTITY5 | 3 | by hand | 0:p1Alt3 1:p2Alt1 |
 | 60 | FRIENDLIST_ADD | -1 | by hand | 0:p1 1:p1 2:p1 |
 | 61 | FRIENDCHAT_JOIN_LEAVE | -1 | by hand | 0:p1 1:p1 2:p1 |
 | 62 | OP_62 | 11 | dead | - |
-| 63 | OPLOCT | 15 | by hand | - |
-| 64 | MESSAGE_PUBLIC | -1 | by hand | - |
+| 63 | OPLOCT | 15 | by hand | 0:p1Alt1 1:p4Alt1 5:p2Alt1 7:p2Alt3 9:p2Alt2 11:p2 13:p2 |
+| 64 | MESSAGE_PUBLIC | -1 | by hand | 0:p1 1:p1 |
 | 65 | OPPLAYER3 | 3 | by hand | 0:p2Alt1 2:p1Alt3 |
 | 66 | OPLOC5_V2 | 8 | by hand | 0:p1Alt3 1:p1Alt1 2:p2Alt3 4:p2Alt1 6:p2Alt1 |
 | 67 | MAP_BUILD_COMPLETE | 0 | by hand | - |
@@ -234,7 +234,7 @@
 | 71 | OPNPC3_V2 | 4 | by hand | 0:p1 1:p1 2:p2 |
 | 72 | CLANSETTINGS_FULL_REQUEST | 1 | by hand | 0:p1 |
 | 73 | OP_73 | 15 | dead | - |
-| 74 | OPOBJT | 15 | by hand | - |
+| 74 | OPOBJT | 15 | by hand | 0:p1 2:p1Alt2 6:p1 10:p4 12:p1Alt1 14:p1 18:p1 22:p1 26:p1 |
 | 75 | DETECT_MODIFIED_CLIENT | 4 | by hand | 0:p4Alt1 |
 | 76 | OP_76 | 11 | dead | - |
 | 77 | EVENT_MOUSE_CLICK_V2 | 7 | by hand | - |
@@ -244,7 +244,7 @@
 | 81 | CLIENT_CHEAT | -1 | by hand | 0:p1 1:p1 2:p1 3:p1 |
 | 82 | OPOBJ3_V2 | 8 | by hand | 0:p2Alt2 2:p2Alt1 4:p1Alt1 5:p1Alt1 6:p2Alt2 |
 | 83 | OP_83 | 15 | dead | - |
-| 84 | IF_CRMVIEW_OP | 22 | size | - |
+| 84 | IF_CRMVIEW_OP | 22 | size | 0:p4Alt1 4:p4Alt1 8:p2Alt1 12:p1 16:p1 40:p1 44:p1 52:p1 56:p1 60:p1 |
 | 85 | OP_85 | 11 | dead | - |
 | 86 | RESUME_P_LONGDIALOG | 8 | by hand | - |
 | 87 | OP_87 | 1 | dead | - |

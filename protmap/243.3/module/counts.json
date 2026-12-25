@@ -1,0 +1,13 @@
+{
+ "compare": {
+  "fields assigned differently": 22,
+  "generated only": 12,
+  "prot differs": 2,
+  "same": 76
+ },
+ "decoders": 46,
+ "encoders": 64,
+ "hand": 136,
+ "ties": 148,
+ "zone": 4
+}

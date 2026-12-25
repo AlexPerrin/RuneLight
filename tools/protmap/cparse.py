@@ -177,6 +177,10 @@ class Seq:
     def _access(self, m_type, addr):
         k = offset(addr, self.sym)
         if k is None:
+            m = re.fullmatch(r'\s*(\w+)\s*(?:\+\s*(0x[0-9a-f]+|\d+))?\s*', CAST.sub('', addr))
+            if m and m.group(1) in self.ptr:  # a typed pointer into the buffer, plus n of its elements
+                base, w = self.ptr[m.group(1)]
+                return base + int(m.group(2) or '0', 0) * w, WIDTH.get(m_type, 1)
             return None
         return k, WIDTH.get(m_type, 1)
 
@@ -572,9 +576,12 @@ def senders(text, ctor):
             continue
         ops = [(int(m.group(1), 0), guard(prefix))] if m.group(1) else opcodes(parts, k, m.group(2))
         pairs = {}
-        for b, p in re.findall(r'\*\(\w+ \*\)\((\w+) \+ (\w+)\) =', part):
+        for b, p in re.findall(r'\*\(\w+ \*\)\(([A-Za-z_]\w*) \+ ([A-Za-z_]\w*)\) =', part):
             pairs[(b, p)] = pairs.get((b, p), 0) + 1
         fl = []
+        if not pairs:  # the stores go through a typed pointer into the buffer (`p = (T *)(B + P); *p = v`)
+            for b, p in re.findall(r'\w+ = \(\w+ \*\)\((\w+) \+ (\w+)\);', part):
+                pairs[(b, p)] = pairs.get((b, p), 0) + 1
         if pairs:
             b, p = max(pairs, key=pairs.get)
             s = Seq({b: 'B', p: 'P'}, write=True)
