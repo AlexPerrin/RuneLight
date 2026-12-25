@@ -1,0 +1,36 @@
+# native offsets decided by hand for this build, applied by rematch.py over its own reading (native.tsv is generated only)
+# file	name	value	reason
+game.cpp:1012	0x2f30	0x2f40	Ghidra: ambient ctx +0x20 (play-now 0x4bb3e4 ldrb w1,[x22,#32]; ctx = Client+0x2f20 passed at 0x41a7f8), the fields vote 0x2f30:2 refuted
+game.cpp:1030	0x2f18	0x2f28	Ghidra: ambient ctx +8 mixer (0x4bad18 ldr x20,[x19,#8]; ctx = Client+0x2f20 passed at 0x41a7f8)
+game.cpp	kAmbientPending	0xb90	objdump: the ambient remove 0x4be6a4 (242.3 0x4bb16c) still passes WorldView +0xb90 (add x0, x19, #0xb90 at 0x4be714), live +0xb78 beside it
+game.cpp:4815	0x4cb3d4	0x4d1d14	objdump: the push_back 0x4be6a4 calls at 0x4be71c (bl 0x4d1d14) where 242.3 0x4bb16c calls 0x4cb3d4 (0x4bb1f8); the code vote 0x9f3fc8:1 refuted
+game.cpp	kMgrMenu	0x170	objdump: menu_build_at 0x55cd00 passes MenuManager +0x170 as the model where 242.3 0x553d54 passes +0x140 (add x0, x19, #0x170); the fields vote 0x140 counted the model's own +0x140
+game.cpp:4244	0x540	0x580	objdump: 0x55bca4 compares shown (+0x800) with MenuManager +0x580 where 242.3 0x552cf8 compares +0x7c0 with +0x540
+game.cpp:4252	0x540	0x580	objdump: 0x55bca4 compares shown (+0x800) with MenuManager +0x580 where 242.3 0x552cf8 compares +0x7c0 with +0x540
+game.cpp:4253	0x7c8	0x808	MenuManager +0x40 from the display (+0x580) up: shown +0x800 (menu_build_at ldr x8, [x0, #2048]), handler +0x8b8, build state +0xa60
+game.cpp:4325	0xa20	0xa60	objdump: menu_build_at 0x55cd00 strb [x19, #2656] where 242.3 strb [x19, #2592]
+game.cpp:4338	0xa20	0xa60	objdump: menu_build_at 0x55cd00 strb [x19, #2656] where 242.3 strb [x19, #2592]
+game.cpp:4344	0x2a8	0x2d8	the menu model moved +0x30 (MenuManager +0x170) with its body unchanged (menu_clear_model 0x559758 equals 242.3 0x550810): model +0x168
+game.cpp:4354	0x2a8	0x2d8	the menu model moved +0x30 (MenuManager +0x170) with its body unchanged (menu_clear_model 0x559758 equals 242.3 0x550810): model +0x168
+game.cpp:4345	0x2ac	0x2dc	the menu model moved +0x30 (MenuManager +0x170) with its body unchanged: model +0x16c
+game.cpp:4355	0x2ac	0x2dc	the menu model moved +0x30 (MenuManager +0x170) with its body unchanged: model +0x16c
+game.cpp:586	0x1289b60	0x1298aa0	the .bss block around it moved +0xef40: ObjType's cache 0x1288668 -> 0x12975a8 (clear 0x65ccb4: adrp/add) and the GOT's 0x1292ac8 -> 0x12a1a08 (clear 0x65ceb4)
+game.cpp:586	0x128abf8	0x1299b38	the .bss block around it moved +0xef40: ObjType's cache 0x1288668 -> 0x12975a8 (clear 0x65ccb4: adrp/add) and the GOT's 0x1292ac8 -> 0x12a1a08 (clear 0x65ceb4)
+game.cpp:1143	0xb98	0xb98	Widget fields are unchanged in 243.3 (every w_ row and the table's other fields, 0xb99 beside it, keep their offsets); the one vote 0x30 is another struct's
+game.cpp:1304	0xb98	0xb98	Widget fields are unchanged in 243.3 (every w_ row and the table's other fields, 0xb99 beside it, keep their offsets); the one vote 0x30 is another struct's
+game.cpp:3254	0x2548	0x2540	objdump: 243.3 keeps the crosses' {count, records} inline at Client +0x2548/+0x2550 (release 0x4350b4: ldr x23, [x19, #9544]; ldr x20, [x19, #9552]), so the reader takes Client + 0x2540 as the holder (+8 count, +0x10 records) instead of a pointer read there
+game.cpp:3254	0x24f0	0x24f0	objdump: the mapscenes' {count, records} likewise inline at Client +0x24f8 (0x41e2ac ldr x9, [x19, #9464]); the reader takes Client + 0x24f0 as the holder
+game.cpp:2132	0x894e8	0x894f8	the camera drag block moved +0x10 as one (yaw target 0x894e0 14 votes, pitch target/step, camera mode 0x894fc, speed 0x89504, relaxer 0x8955c all +0x10); this field has no immediate access of its own
+game.cpp:2134	0x894e8	0x894f8	the camera drag block moved +0x10 as one (yaw target 0x894e0 14 votes, pitch target/step, camera mode 0x894fc, speed 0x89504, relaxer 0x8955c all +0x10); this field has no immediate access of its own
+game.cpp:2135	0x894ec	0x894fc	the camera drag block moved +0x10 as one (yaw target 0x894e0 14 votes, pitch target/step, camera mode 0x894fc, speed 0x89504, relaxer 0x8955c all +0x10); this field has no immediate access of its own
+game.cpp:2146	0x894f0	0x89500	the camera drag block moved +0x10 as one (yaw target 0x894e0 14 votes, pitch target/step, camera mode 0x894fc, speed 0x89504, relaxer 0x8955c all +0x10); this field has no immediate access of its own
+game.cpp:1945	0x89540	0x89550	the camera block (f_camera 0x894c8 -> 0x894d8, 5 votes) moved +0x10 as one; the focal point is block +0x78/+0x80 as camera() reads it; no immediate access of its own
+game.cpp:1946	0x89548	0x89558	the camera block (f_camera 0x894c8 -> 0x894d8, 5 votes) moved +0x10 as one; the focal point is block +0x78/+0x80 as camera() reads it; no immediate access of its own
+game.cpp:276	0xadd648	0xb0b818	objdump: the world list container is 0xb0b810 in 243.3 (242.3 0xadd640): 0x480df8, the port of 0x47e82c (instruction for instruction), reads adrp 0xb0b000 + 0x810, ldr [#8] count; the data-near votes took a neighbour
+game.cpp:281	0xadd648	0xb0b818	objdump: the world list container is 0xb0b810 in 243.3 (242.3 0xadd640): 0x480df8, the port of 0x47e82c (instruction for instruction), reads adrp 0xb0b000 + 0x810, ldr [#8] count; the data-near votes took a neighbour
+game.cpp:482	0xadd648	0xb0b818	objdump: the world list container is 0xb0b810 in 243.3 (242.3 0xadd640): 0x480df8, the port of 0x47e82c (instruction for instruction), reads adrp 0xb0b000 + 0x810, ldr [#8] count; the data-near votes took a neighbour
+game.cpp:1908	0xadd648	0xb0b818	objdump: the world list container is 0xb0b810 in 243.3 (242.3 0xadd640): 0x480df8, the port of 0x47e82c (instruction for instruction), reads adrp 0xb0b000 + 0x810, ldr [#8] count; the data-near votes took a neighbour
+game.cpp:276	0xadd650	0xb0b820	objdump: the world list container is 0xb0b810 in 243.3 (242.3 0xadd640): 0x480df8, the port of 0x47e82c (instruction for instruction), reads adrp 0xb0b000 + 0x810, ldr [#8] count; the data-near votes took a neighbour
+game.cpp:282	0xadd650	0xb0b820	objdump: the world list container is 0xb0b810 in 243.3 (242.3 0xadd640): 0x480df8, the port of 0x47e82c (instruction for instruction), reads adrp 0xb0b000 + 0x810, ldr [#8] count; the data-near votes took a neighbour
+game.cpp:483	0xadd650	0xb0b820	objdump: the world list container is 0xb0b810 in 243.3 (242.3 0xadd640): 0x480df8, the port of 0x47e82c (instruction for instruction), reads adrp 0xb0b000 + 0x810, ldr [#8] count; the data-near votes took a neighbour
+game.cpp:1909	0xadd650	0xb0b820	objdump: the world list container is 0xb0b810 in 243.3 (242.3 0xadd640): 0x480df8, the port of 0x47e82c (instruction for instruction), reads adrp 0xb0b000 + 0x810, ldr [#8] count; the data-near votes took a neighbour

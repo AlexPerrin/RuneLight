@@ -366,8 +366,8 @@ bool sprite(int id, std::vector<uint32_t>& pixels, int& width, int& height);
 // Frame 0's placement: {width, height, x offset, y offset, full width, full height} (Sprite +0x18..+0x2c;
 // the pixels are the trimmed width x height block at the offsets in the full canvas). Game thread only.
 bool sprite_info(int id, int out[6]);
-// The game's own loaded sprite arrays (Client loader 0x412e78): which 0 = crosses (Client +0x2510, Sprite
-// records 0x30 apart), 1 = mapscenes (Client +0x24b8, IndexedSprite records 0x48 apart). Per frame:
+// The game's own loaded sprite arrays (Client loader 0x412e78): which 0 = crosses ({count, records} at Client
+// +0x2548, Sprite records 0x30 apart), 1 = mapscenes (at Client +0x24f8, IndexedSprite records 0x48 apart). Per frame:
 // {w, h, x offset, y offset, canvas w, canvas h, palette length n, w*h pixels (ARGB, or palette indices
 // when n > 0), n palette ARGB}, after a leading frame count. Game thread only.
 bool sprite_array(int which, std::vector<int32_t>& out);
@@ -706,7 +706,7 @@ std::vector<MenuEntry> read_menu(uintptr_t menu);  // a given menu model (the on
 bool menu_entry_for_path(uintptr_t menu, const uint64_t* path, size_t len, MenuEntry& out);
 // Rewrites an open menu entry's option/target (null = keep); index as in read_menu().
 bool menu_set_text(size_t index, const std::string* option, const std::string* target);
-uintptr_t menu_vtable();  // menu model vtable; slot 1 = select
+uintptr_t menu_vtable();  // the menu model's {clear, select} vtable slot pair; + 8 = select
 uintptr_t menu_select();  // expected value of that slot
 
 // Scene objects of the top-level scene, all planes (docs/offsets.md "Scene objects"). Game objects

@@ -655,7 +655,8 @@ bool select_menu_node(int index) {
     uint64_t node[1] = {static_cast<uint64_t>(index)};
     const uint64_t* vec[3] = {node, node + 1, node + 1};  // std::vector<uint64_t> {begin, end, cap}
     using Select = uint64_t (*)(void*, const uint64_t* const*, int, int, bool);
-    auto select = *reinterpret_cast<Select*>(*reinterpret_cast<uintptr_t*>(menu) + sizeof(void*));
+    // The select slot (hooked), not the object's vptr + 8: 243.3's model class has two virtuals before it.
+    auto select = *reinterpret_cast<Select*>(game::menu_vtable() + sizeof(void*));
     g_direct_select = true;
     select(reinterpret_cast<void*>(menu), vec, x, y, game::menu_open());
     g_direct_select = false;

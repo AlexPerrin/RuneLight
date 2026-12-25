@@ -54,11 +54,107 @@ def offset(addr, sym):
 def statements(body):
     """The body's statements in text order, control-flow keywords dropped."""
     text = re.sub(r'/\*.*?\*/', '', body, flags=re.S)
-    text = re.sub(r'\b(?:if|while|for|switch)\s*\(', '(', text)
+    text = re.sub(r'\bfor\s*\(', '', text)  # a for's init, test and step as statements
+    text = re.sub(r'\b(?:if|while|switch)\s*\(', '(', text)
+    text = re.sub(r'(?m)^\s*\w+:(?!:)', '', text)  # labels
     for s in re.split(r'[;{}]', text):
         s = ' '.join(s.split())
+        if s.startswith('('):  # a condition's embedded assignments (`(x = (uint)b, x != 0x80) && ..`) come first
+            for m in re.finditer(r'(?<=[(,]) ?(\w+) = ((?:[^,()]|\([^()]*\))+)(?=[,)])', s):
+                yield '%s = %s' % (m.group(1), m.group(2).strip())
         if s and not re.match(r'^(?:else|do|break|return|goto|case|default|LAB_|switchD|code|continue)\b', s):
             yield s
+
+
+def dominating(prefix):
+    """The prefix's text on the path to its end: blocks closed before the end are dropped (a sibling branch's
+    assignments do not reach the code after it), the enclosing blocks' openers and statements kept."""
+    stack = [[]]
+    cur = ''
+    for ch in re.sub(r'/\*.*?\*/', '', prefix, flags=re.S):
+        if ch == '{':
+            stack[-1].append(cur + '{')
+            stack.append([])
+            cur = ''
+        elif ch == '}':
+            stack[-1].append(cur)
+            cur = ''
+            if len(stack) > 1:
+                stack.pop()
+                stack[-1][-1] = stack[-1][-1][:-1] + ';'  # the dropped block's opener stays, as a statement
+        else:
+            cur += ch
+    return ''.join(''.join(b) for b in stack) + cur
+
+
+def _block_end(text, i):
+    """The index after the balanced {...} block (or single statement) starting at or after i."""
+    j = i
+    while j < len(text) and text[j] in ' \t\n':
+        j += 1
+    if text.startswith('if', j):  # else if (...) {..}: skip the condition
+        depth, j = 0, text.index('(', j)
+        while True:
+            depth += text[j] == '(' and 1 or text[j] == ')' and -1 or 0
+            j += 1
+            if depth == 0:
+                break
+        while text[j] in ' \t\n':
+            j += 1
+    if text[j] != '{':
+        return text.index(';', j) + 1
+    depth = 0
+    while j < len(text):
+        depth += text[j] == '{' and 1 or text[j] == '}' and -1 or 0
+        j += 1
+        if depth == 0:
+            return j
+    return j
+
+
+def path_after(part, stop=None, i=0):
+    """The code a call's tail runs, in order, up to `stop` (the next call of the constructor): a forward `goto L;`
+    continues at `L:` (the branches join there), and where the block holding the call closes, its `else` siblings
+    are skipped."""
+    out, depth, seen = [], 0, set()
+    pat = re.compile(r'goto (\w+);|[{}]' + ('|' + stop if stop else ''))
+    while i < len(part):
+        m = pat.search(part, i)
+        if not m:
+            out.append(part[i:])
+            break
+        out.append(part[i:m.start()])
+        if m.group(0) not in ('{', '}') and not m.group(0).startswith('goto '):
+            break
+        if m.group(1):
+            lab = re.compile(r'^%s:' % re.escape(m.group(1)), re.M).search(part)
+            if lab and m.group(1) not in seen:
+                seen.add(m.group(1))
+                i, depth = lab.end(), 0  # the label's depth is taken as the new base
+                continue
+            out.append(m.group(0))
+            i = m.end()
+            continue
+        out.append(m.group(0))
+        i = m.end()
+        depth += 1 if m.group(0) == '{' else -1
+        if depth < 0:
+            depth = 0
+            while re.match(r'\s*else\b', part[i:]):
+                i = _block_end(part, part.index('else', i) + 4)
+    return ''.join(out)
+
+
+def unparen(s):
+    """s without parentheses enclosing all of it."""
+    while s.startswith('(') and s.endswith(')'):
+        depth = 0
+        for i, ch in enumerate(s):
+            depth += ch == '(' and 1 or ch == ')' and -1 or 0
+            if depth == 0 and i < len(s) - 1:
+                return s
+        s = s[1:-1]
+    return s
 
 
 def _top_split(s, sep=','):
@@ -77,13 +173,36 @@ class Seq:
     """One packet's accesses: sym tracks B / P aliases, ptr tracks pointers into the buffer, reads the
     byte tokens R<k>w<n>; uses collects every expression that consumes a token (or is stored at k)."""
 
-    def __init__(self, sym, write=False):
+    SEG = 1000  # offsets after the n-th reader call are n * SEG + k: the reader's length is the packet's, not known
+
+    def __init__(self, sym, write=False, obj=None):
         self.sym, self.ptr, self.val, self.write = dict(sym), {}, {}, write
         self.uses, self.stores, self.loads = [], {}, {}
+        self.obj, self.calls = obj, []  # obj: the buffer object's name; calls: [(segment, function)]
+        self.loop, self.loopstores = 0, set()  # the depth of loops marked by mark_loops; offsets stored inside one
+
+    def reader_call(self, s):
+        """A call given the buffer object (`FUN_x(auStack_1d0,..)`): it reads on from the position, so what follows
+        is a new segment whose offsets count from where the call leaves the position."""
+        m = re.match(r'^(?:\w+ = )?(FUN_[0-9a-f]+)\((.*)\)$', s)
+        if not m or not self.obj or not any(a.strip().lstrip('&') == self.obj for a in _top_split(m.group(2))):
+            return False
+        self.calls.append((len(self.calls) + 1, m.group(1)))
+        base = len(self.calls) * self.SEG
+        for n, v in list(self.sym.items()):
+            if v != 'B':
+                self.sym[n] = 'P%d' % base
+        return True
 
     def _access(self, m_type, addr):
         k = offset(addr, self.sym)
         if k is None:
+            m = re.fullmatch(r'\s*(\w+)\s*(?:\+\s*(0x[0-9a-f]+|\d+))?\s*', CAST.sub('', addr))
+            if m and m.group(1) in self.ptr:  # a typed pointer into the buffer, plus n of its elements
+                base, w = self.ptr[m.group(1)]
+                if re.match(r'\s*\((?:long|ulong)\)\s*%s\b' % m.group(1), addr):
+                    w = 1  # (long)p + n: n bytes
+                return base + int(m.group(2) or '0', 0) * w, WIDTH.get(m_type, 1)
             return None
         return k, WIDTH.get(m_type, 1)
 
@@ -117,7 +236,17 @@ class Seq:
         return IDENT.sub(lambda m: '(%s)' % self.val[m.group(0)] if m.group(0) in self.val else m.group(0), e)
 
     def step(self, s):
+        if s in (LOOP_BEGIN, LOOP_END):
+            self.loop += 1 if s == LOOP_BEGIN else -1
+            return
+        if self.reader_call(s):
+            return
+        cond, self.cond = getattr(self, 'cond', None), None
         m = re.match(r'^(.*?[^=!<>])=([^=].*)$', s)
+        c = re.fullmatch(r'\(*(\w+) (==|!=) (?:\(\w+\))?(?:0x0|0)\)*', s)
+        if c:  # a test on a flag: a constant assigned next is the flag's other value
+            self.cond = (c.group(1), c.group(2))
+            return
         if not m:
             for a in _top_split(re.sub(r'^\w+\((.*)\)$', r'\1', s)):
                 self._use(self.subst(a))
@@ -126,12 +255,16 @@ class Seq:
         if lhs.endswith(('+', '-', '*', '|', '&', '^')):
             return
         mt = re.match(r'^\*\((\w+) \*\)\((.*)\)$', lhs) or re.match(r'^\*\((\w+) \*\)(\w+)$', lhs)
-        if mt or re.match(r'^\w+\[', lhs) or lhs.startswith('*'):
+        if mt or re.match(r'^\w+\[', lhs) or lhs.startswith('*') or (self.write and lhs.startswith('((')):
             acc = None
             if mt:
                 acc = self._access(mt.group(1), mt.group(2))
                 if acc is None and self.write and mt.group(2) in self.sym:
                     acc = (int(self.sym[mt.group(2)][1:] or 0), WIDTH.get(mt.group(1), 1)) if self.sym[mt.group(2)] != 'B' else None
+            mi = re.match(r'^\(\((\w+) \*\)\((.*)\)\)\[(0x[0-9a-f]+|\d+)\]$', lhs)  # ((T *)(B + P))[n] = v
+            if mi and self._access(mi.group(1), mi.group(2)):
+                k, w = self._access(mi.group(1), mi.group(2))
+                acc = (k + int(mi.group(3), 0) * w, w)
             mp = re.match(r'^(\w+)\[(0x[0-9a-f]+|\d+)\]$', lhs) or re.match(r'^\*(\w+)$', lhs)
             if mp and mp.group(1) in self.ptr:
                 k, w = self.ptr[mp.group(1)]
@@ -139,11 +272,18 @@ class Seq:
                 acc = (k + i * w, w)
             v = self.subst(rhs)
             if acc and self.write:
+                if self.loop and acc[0] not in self.stores:
+                    self.loopstores.add(acc[0])
                 self.stores.setdefault(acc[0], (acc[1], v))
             else:
                 self._use(v)
             return
         lhs = re.sub(r'^\w[\w ]*\s+\**(?=\w+$)', '', lhs)
+        if re.match(r'^\w+\.\w+$', lhs) and not self.write:  # a piece of a stack variable (uStack_500._0_4_)
+            v = self.subst(rhs)
+            if re.search(r'R\d+w\d+', v) and not re.fullmatch(r'[\s()]*R\d+w\d+[\s()]*', CAST.sub('', v)):
+                self._use(v)  # the byte swap, then the native-order branch: the use is the swap
+            return
         if not re.match(r'^\w+$', lhs):
             return
         prevval = self.val.get(lhs, '')
@@ -159,6 +299,9 @@ class Seq:
         if self.write and self.sym.get(lhs) == 'B':
             return
         if self.write and lhs in self.sym and self._pos(rhs) is None:
+            if self.stores:  # the packet is written: a later reuse of the variable is not its position
+                self.sym.pop(lhs)
+                return
             self.sym[lhs] = 'P0'
             self.stores.clear()
             return
@@ -173,9 +316,17 @@ class Seq:
                 self.sym[lhs] = 'B'
                 return
         v = self.subst(rhs)
+        if self.write and cond and select(cond, prevval, chr_ints(rhs)):
+            self.val[lhs] = select(cond, prevval, chr_ints(rhs))
+            return
+        if self.write and swapped_pair(prevval, rhs):  # K1, else (the endianness check) K2 = K1 byte-swapped
+            self.val[lhs] = '(%s >> 8 | %s << 8)' % (prevval, prevval)  # a big-endian constant: the swap's shape
+            return
         if self.write:
             prev = prevval
-            if re.search(r'<<\s*8\b', prev) and re.search(r'>>\s*8\b|\|', prev) and len(v) < len(prev):
+            rot = any(int(a, 0) + int(b, 0) == 16 for a in re.findall(r'>>\s*(0x[0-9a-f]+|\d+)', prev)
+                      for b in re.findall(r'<<\s*(0x[0-9a-f]+|\d+)', prev))  # x >> 8 - s | x << 8 + s: swapped
+            if (re.search(r'<<\s*8\b', prev) and re.search(r'>>\s*8\b|\|', prev) or rot) and len(v) < len(prev):
                 self.val[lhs] = prev
                 return  # the endianness check's swap branch, then its no-swap branch: the wire is the swap
             if len(v) < 400:
@@ -208,6 +359,32 @@ class Seq:
             self.uses.append(CAST.sub('', v))
 
 
+def swapped_pair(a, b):
+    """Two integer constants of 2 or 4 bytes that are each other's byte swap (not palindromes)."""
+    num = lambda t: int(t, 0) if re.fullmatch(r'(?:0x[0-9a-f]+|\d+)', (t or '').strip()) else None
+    x, y = num(a), num(b)
+    if x is None or y is None or x == y:
+        return False
+    return any(x < (1 << 8 * n) and y < (1 << 8 * n) and x.to_bytes(n, 'big') == y.to_bytes(n, 'little')
+               for n in (2, 4))
+
+
+SELECT = {(0x80, 0x7f): '0x80 - %s', (0x80, 0x81): '%s ^ 0x80', (0, 0xff): '-%s', (0, 1): '%s'}
+
+
+def select(cond, before, after):
+    """A flag written as one of two constants (`x = 0x7f; if (f == 0) x = 0x80;`): the transform's expression of
+    the flag (0x80 - f, f ^ 0x80, -f, f) when the pair is one transform's image of 0 and 1, else None."""
+    num = lambda t: int(t, 0) & 0xff if re.fullmatch(r'-?(?:0x[0-9a-f]+|\d+)', (t or '').strip()) else None
+    a, b = num(chr_ints(before or '')), num(after)
+    if a is None or b is None:
+        return None
+    flag, op = cond
+    zero, one = (b, a) if op == '==' else (a, b)
+    form = SELECT.get((zero, one))
+    return form % flag if form else None
+
+
 def chr_ints(v):
     """Ghidra prints byte constants as char literals ('\\x7f', '\\0', 'a'): as ints."""
     def one(m):
@@ -231,11 +408,15 @@ def byte_role(expr, tok):
     expr = re.sub(r'\*\s*0x100\b', '<< 8', re.sub(r'\*\s*0x10000\b', '<< 0x10', re.sub(r'\*\s*0x1000000\b', '<< 0x18', expr)))
     sh = re.search(r'%s\s*\)*\s*<<\s*(0x[0-9a-f]+|\d+)' % t, expr)
     shift = int(sh.group(1), 0) // 8 if sh else 0
-    if re.search(r'%s\s*\)*\s*\^\s*0x80\b|%s\s*\)*\s*[+-]\s*0x80\b' % (t, t), expr) and not re.search(r'-\s*\(*\s*%s' % t, expr):
+    neg = r'(?:^|[^\w)\]\s])\s*-\s*\(*\s*%s' % t  # a unary minus (h - b subtracts: no transform)
+    hx = re.search(r'%s\s*\)*\s*>>\s*(0x[0-9a-f]+|\d+)\s*\)*\s*\^\s*(0x[0-9a-f]+|\d+)\b' % t, expr)
+    if hx and int(hx.group(2), 0) == 0x80 >> int(hx.group(1), 0):  # (b >> 2) ^ 0x20: the xor of 0x80, shifted
         x = 'a1'
-    elif re.search(r'0x80\s*-\s*\(*\s*%s|-\s*\(*\s*%s\s*\)*\s*-\s*0x80' % (t, t), expr):
+    elif re.search(r'%s\s*\)*\s*\^\s*0x80\b|%s\s*\)*\s*[+-]\s*0x80\b' % (t, t), expr) and not re.search(neg, expr):
+        x = 'a1'
+    elif re.search(r'0x80\s*-\s*\(*\s*%s|%s\s*\)*\s*-\s*0x80' % (t, neg), expr):
         x = 'a3'
-    elif re.search(r'-\s*\(*\s*%s' % t, expr):
+    elif re.search(neg, expr):
         x = 'a2'
     else:
         x = ''
@@ -261,8 +442,16 @@ def name(width, wire):
 
 
 def fields(seq):
-    """Fields of a read sequence, in wire order: (offset, width, transform or None)."""
+    """Fields of a read sequence, in wire order: (offset, width, transform or None). A test of a byte against a
+    constant tells less of its transform than a use that computes with it, so those come first."""
     done, out = set(), []
+    zero = re.compile(r'[\s()]*R\d+w\d+[\s()]*[!=]=\s*0[\s()]*')
+    test = re.compile(r'[\s()]*R\d+w\d+[\s()]*[!=]=\s*-?(?:0x[0-9a-f]+|\d+)[\s()]*')
+    # a test against a constant only says which value is special (b != -0x80 holds for Alt1 and Alt3 alike):
+    # the uses that compute with the byte come first, then such tests, then tests against zero
+    # and an intermediate value ((b) >> 2) after the expression that goes on to transform it (((b) >> 2) ^ 0x20)
+    inner = {u for u in seq.uses for v in seq.uses if u != v and u.strip() in v and '^' in v[v.index(u.strip()):]}
+    seq.uses.sort(key=lambda u: (2 if zero.fullmatch(u) else 1 if test.fullmatch(u) else 0, u in inner))
     norm = lambda u: re.sub(r'\*\s*0x100\b', '<< 8', re.sub(r'\*\s*0x10000\b', '<< 0x10', re.sub(r'\*\s*0x1000000\b', '<< 0x18', u)))
     comb = []
     for u in map(norm, seq.uses):
@@ -315,14 +504,18 @@ def write_fields(seq):
     """Fields of a write sequence: stores grouped by their source value, wire order."""
     groups = {}
     for k, (w, v) in sorted(seq.stores.items()):
-        src = re.sub(r'\s+', '', CAST.sub('', v))
+        src = unparen(re.sub(r'0xffffff80\b', '0x80', re.sub(r'\s+', '', CAST.sub('', v))))  # a sign-extended byte constant
         root = re.sub(r'>>(0x[0-9a-f]+|\d+)|\^0x80|0x80-|-0x80|\+0x80|^-|[()]', '', src)
         groups.setdefault(root, []).append((k, w, src))
     out = []
     for root, g in groups.items():
         if len(g) == 1 and g[0][1] > 1:
             k, w, src = g[0]
-            swapped = re.search(r'0xff00ff00|>>8\||<<8\||<<0x18', re.sub(r'[()]', '', src))
+            flat = re.sub(r'[()]', '', src)
+            sh = [(int(a, 0), int(b, 0)) for a in re.findall(r'>>(0x[0-9a-f]+|\d+)', flat)
+                  for b in re.findall(r'<<(0x[0-9a-f]+|\d+)', flat)]
+            # (x >> 8 - s | x << 8 + s) stored as 16 bits is x << s byte-swapped: a packed value, big-endian
+            swapped = re.search(r'0xff00ff00|>>8\||<<8\||<<0x18', flat) or (w == 2 and any(a + b == 16 for a, b in sh))
             out.append((k, w, {2: 'p2', 4: 'p4'}.get(w) if swapped else {2: 'p2Alt1', 4: 'p4Alt1'}.get(w)))
             continue
         run = [k for k, _, _ in g]
@@ -373,11 +566,32 @@ def prologue_sym(text, base, pos):
     return sym
 
 
-def read_layout(body, sym):
-    s = Seq(sym)
+def read_layout(body, sym, seq=None):
+    s = (seq or Seq)(sym)
     for st in statements(body):
         s.step(st)
     return fields(s)
+
+
+def buffer_object(base):
+    """The stack object holding the buffer whose base is the stack variable `base` (its +0x10): Ghidra names stack
+    variables by their offset, so lStack_1c0's object is the variable at 0x1d0 (auStack_1d0)."""
+    m = re.match(r'^\w*?(?:Stack|local)_([0-9a-f]+)$', base)
+    return None if not m else '%x' % (int(m.group(1), 16) + 0x10)
+
+
+def read_tokens(body, sym, base, seq=None):
+    """(segments, calls): a handler's reads cut at each call given the buffer object (a string or other reader):
+    segments[i] the fields of segment i (offsets from its start), calls[i] the function between i and i + 1."""
+    off = buffer_object(base)
+    obj = next(iter(re.findall(r'\b(\w+_%s)\b' % off, body)), None) if off else None
+    s = (seq or Seq)(sym, obj=obj)
+    for st in statements(body):
+        s.step(st)
+    fl = fields(s)
+    segs = [[(k - i * Seq.SEG, w, t) for k, w, t in fl if i * Seq.SEG <= k < (i + 1) * Seq.SEG]
+            for i in range(len(s.calls) + 1)]
+    return segs, [f for _, f in s.calls]
 
 
 NE = re.compile(r'if \((\w+) != (0x[0-9a-f]+|\d+)\) (goto|\{|return)')
@@ -430,11 +644,52 @@ def opcodes(parts, k, var):
     return out
 
 
-def senders(text, ctor):
-    """[(opcode, write fields, guard)] for each call to the packet constructor in one function, the
+LOOP_BEGIN, LOOP_END = 'LOOP_BEGIN', 'LOOP_END'
+CONCAT = re.compile(r'\bCONCAT\d\d\((\w+),(\w+)\)')
+
+
+def mark_loops(text):
+    """text with each loop body (`do {..} while (..);`, `while (..) {..}`) opened by LOOP_BEGIN; and closed by
+    LOOP_END; so a Seq knows which stores repeat."""
+    out, i = [], 0
+    for m in re.finditer(r'\bdo\s*\{|\bwhile\s*\((?:[^()]|\([^()]*\))*\)\s*\{', text):
+        if m.start() < i:
+            continue
+        end = _block_end(text, m.end() - 1)
+        out.append(text[i:m.end()] + ' %s;' % LOOP_BEGIN + mark_loops(text[m.end():end - 1]) + ' %s;}' % LOOP_END)
+        i = end
+    return ''.join(out) + text[i:]
+
+
+def write_tokens(s, fl):
+    """(segments, calls) of a sender's writes: a byte stored in a loop and then a 0 at the next offset is a string
+    (calls 'str'; the next segment counts from after the terminator); another store in a loop is a counted loop
+    ('a loop the extractor does not read entry by entry'); segments[i] the fields of segment i."""
+    segs, calls, start, cut = [[]], [], 0, None
+    for k, w, t in fl:
+        if cut is not None and k < cut:
+            continue
+        nxt = s.stores.get(k + 1)
+        if k in s.loopstores and w == 1 and nxt and re.fullmatch(r'\(?\s*(?:0x0|0)\s*\)?', nxt[1].strip()):
+            calls.append('str')
+            segs.append([])
+            start = cut = k + 2
+            continue
+        if k in s.loopstores:
+            calls.append('a loop the extractor does not read entry by entry')
+            segs.append([])
+            start = cut = k + w
+            continue
+        segs[-1].append((k - start, w, t))
+    return segs, calls
+
+
+def senders(text, ctor, seq=None, trace=None):
+    """[(opcode, write fields, guard, (segments, calls) of write_tokens)] for each call to the packet constructor in one function, the
     opcode a literal or a variable set to literals on the paths reaching the call (opcodes()).
     The buffer's B / P are the pair most stores use after the call (`*(T *)(B + P [+ k]) = v`)."""
     out = []
+    text = CONCAT.sub(r'\1_\2', text)  # a position Ghidra splits into stack pieces: one name
     parts = re.split(r'\b%s\(' % ctor, text)
     for k in range(1, len(parts)):
         part, prefix = parts[k], ''.join(parts[:k])
@@ -444,18 +699,26 @@ def senders(text, ctor):
             continue
         ops = [(int(m.group(1), 0), guard(prefix))] if m.group(1) else opcodes(parts, k, m.group(2))
         pairs = {}
-        for b, p in re.findall(r'\*\(\w+ \*\)\((\w+) \+ (\w+)\) =', part):
+        for b, p in re.findall(r'\*\(\w+ \*\)\(([A-Za-z_]\w*) \+ ([A-Za-z_]\w*)\) =', part):
             pairs[(b, p)] = pairs.get((b, p), 0) + 1
-        fl = []
+        fl, toks = [], ([[]], [])
+        if not pairs:  # the stores go through a typed pointer into the buffer (`p = (T *)(B + P); *p = v`)
+            for b, p in re.findall(r'\w+ = \(\w+ \*\)\((\w+) \+ (\w+)\);', part):
+                pairs[(b, p)] = pairs.get((b, p), 0) + 1
         if pairs:
             b, p = max(pairs, key=pairs.get)
-            s = Seq({b: 'B', p: 'P'}, write=True)
-            for st in statements(prefix):
+            s = (seq or Seq)({b: 'B', p: 'P'}, write=True)
+            for st in statements(dominating(prefix)):
                 s.step(st)
             s.stores.clear()
             s.sym = {b: 'B', p: 'P'}
-            for st in statements(part.split(';', 1)[1] if ';' in part else part):
+            start = len(prefix) + k * (len(ctor) + 1) + (part.index(';') + 1 if ';' in part else 0)
+            after = path_after(text, r'\b%s\(' % ctor, start)
+            for st in statements(mark_loops(after)):
                 s.step(st)
             fl = write_fields(s)
-        out += [(op, fl, g) for op, g in ops]
+            toks = write_tokens(s, fl)
+            if trace is not None:
+                trace.append((ops, s, dominating(prefix), after))
+        out += [(op, fl, g, toks) for op, g in ops]
     return out

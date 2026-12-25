@@ -86,7 +86,8 @@ struct Build {
     uintptr_t tile_settings;
     uintptr_t get_enum_type;  // shared_ptr<EnumType> getEnumType(int id) (ENUM ops 3400-3411)
     // Menus: Client field holding the MenuManager* (built by the Client ctor 0x40c9b4 with
-    // 0x58dab8); the menu model's vtable, whose slot 1 = select(menu, path, x, y, flag) (0x56427c); ELF vaddrs.
+    // 0x58dab8); menu_vtable = the menu model's {clear, select} vtable slot pair (slot 1 of it = select(menu, path, x,
+    // y, flag), 0x56427c; vtable slots 0/1 in 242.3, 2/3 in 243.3, whose vptr is 0xa8d2a0); ELF vaddrs.
     uint32_t f_menu_manager;
     uintptr_t menu_vtable, menu_select;
     // const shared_ptr<LocType>* getLocType(int id): cache lookup/load (pointer to the cached
@@ -250,7 +251,7 @@ int world_flags() { uintptr_t c = client(); return c ? read_at<int32_t>(c + 0x2f
 namespace { std::string read_string(uintptr_t addr); }
 
 // World list loaded from slr.ws (parser 0x4320dc): a global container at 0xace6c0 with u64 count
-// +0x08 and World** +0x10; each World (0x68 bytes) is +0x00 id, +0x04 flags, +0x08 players,
+// +0x08 and +0x10 the entries (16 bytes each in 243.3, the World* at +8); each World (0x68 bytes) is +0x00 id, +0x04 flags, +0x08 players,
 // +0x10 host and +0x28 activity strings, +0x40 location. setWorld (0x439038) copies the picked
 // entry's id/flags/host to Client +0x3174/+0x2f64/+0x3098; the arg parser (0x43d39c) fills the
 // same fields when the game starts on a world from its arguments (the host is --gameaddress).
@@ -259,16 +260,16 @@ namespace { std::string read_string(uintptr_t addr); }
 // read only on the game thread, like the game's own doCycle readers (offsets.md "World list").
 std::pair<uintptr_t, uint64_t> world_list_key() {
     if (!g_build) return {0, 0};
-    return {read_at<uintptr_t>(g_base + 0xaeb798), read_at<uint64_t>(g_base + 0xaeb790)};
+    return {read_at<uintptr_t>(g_base + 0xb0b820), read_at<uint64_t>(g_base + 0xb0b818)};
 }
 
 bool world_entry(int id, WorldEntry& out) {
     if (!g_build || id <= 0) return false;
-    auto count = read_at<uint64_t>(g_base + 0xaeb790);
-    auto list = read_at<uintptr_t>(g_base + 0xaeb798);
+    auto count = read_at<uint64_t>(g_base + 0xb0b818);
+    auto list = read_at<uintptr_t>(g_base + 0xb0b820);
     if (list && count <= 4096) {
         for (uint64_t i = 0; i < count; i++) {
-            auto w = read_at<uintptr_t>(list + i * 8);
+            auto w = read_at<uintptr_t>(list + i * 16 + 8);  // 243.3: 16-byte entries, the World* at +8 (setWorld 0x43ad74)
             if (!w || read_at<int32_t>(w) != id) continue;
             out.id = id;
             out.flags = read_at<int32_t>(w + 0x04);
@@ -382,7 +383,7 @@ bool friends_chat(ChatChannel& out) {
 bool clan_channel(int which, ChatChannel& out) {
     uintptr_t c = client();
     if (!c || which < -1 || which > 7) return false;
-    uintptr_t ch = read_at<uintptr_t>(c + (which < 0 ? 0x46a8 : 0x46b8 + 0x10u * static_cast<uintptr_t>(which)));
+    uintptr_t ch = read_at<uintptr_t>(c + (which < 0 ? 0x46c0 : 0x46d0 + 0x10u * static_cast<uintptr_t>(which)));
     if (!ch) return false;
     out.name = read_string(ch + 0x50);
     out.talk_rank = read_at<int8_t>(ch + 0x69);
@@ -465,10 +466,10 @@ bool add_chat_message(int type, const std::string& name, const std::string& text
 bool change_world(int id, int flags, const std::string& host) {
     if (!g_build || !client() || id <= 0) return false;
     auto set_world = reinterpret_cast<void (*)(const void*)>(g_base + 0x43ad74);
-    auto count = read_at<uint64_t>(g_base + 0xaeb790);
-    auto list = read_at<uintptr_t>(g_base + 0xaeb798);
+    auto count = read_at<uint64_t>(g_base + 0xb0b818);
+    auto list = read_at<uintptr_t>(g_base + 0xb0b820);
     for (uint64_t i = 0; list && count <= 4096 && i < count; i++) {
-        auto w = read_at<uintptr_t>(list + i * 8);
+        auto w = read_at<uintptr_t>(list + i * 16 + 8);  // 243.3: 16-byte entries, the World* at +8 (setWorld 0x43ad74)
         if (w && read_at<int32_t>(w) == id) {
             set_world(reinterpret_cast<const void*>(w));
             return true;
@@ -568,8 +569,8 @@ bool varc_string(int id, std::string& out) {
 namespace {
 struct GameCache { uintptr_t base, base2, clear; };
 constexpr GameCache kCaches[] = {
-    {0x1288668, 0, 0x6509ec}, {0x11682e0, 0, 0x641808}, {0x18c4d38, 0, 0x655d94},
-    {0x1289b60, 0, 0x6509ec}, {0x128abf8, 0, 0x650bec}, {0x18e8128, 0x18e9620, 0x66e060},
+    {0x12975a8, 0, 0x65ccb4}, {0x1177220, 0, 0x64dacc}, {0x18d3c78, 0, 0x66205c},
+    {0x1298aa0, 0, 0x65ccb4}, {0x1299b38, 0, 0x65ceb4}, {0x18f7230, 0x18f8728, 0x67a350},
 };
 }  // namespace
 
@@ -1080,7 +1081,7 @@ Camera camera() {
     cam.yaw = read_at<int32_t>(b + 16) & 0x3fff;
     cam.pitch_target = read_at<int32_t>(b + 20);
     cam.yaw_target = read_at<int32_t>(b + 24) & 0x3fff;
-    cam.focal_x = read_at<int32_t>(b + 0x78);  // camera block +0x89488, focal point +0x89500
+    cam.focal_x = read_at<int32_t>(b + 0x78);  // camera block f_camera, focal point block +0x78
     cam.focal_z = read_at<int32_t>(b + 0x7c);
     cam.focal_y = read_at<int32_t>(b + 0x80);
     // The camera/player-position code (0x51d0a4) works in the frame of Client[+0xc940]; the NPC
@@ -1891,11 +1892,11 @@ bool set_afk_timeout_minutes(int minutes) {
 bool world_list(std::vector<WorldEntry>& out) {
     out.clear();
     if (!g_build) return false;
-    auto count = read_at<uint64_t>(g_base + 0xaeb790);
-    auto list = read_at<uintptr_t>(g_base + 0xaeb798);
+    auto count = read_at<uint64_t>(g_base + 0xb0b818);
+    auto list = read_at<uintptr_t>(g_base + 0xb0b820);
     if (!list || count > 4096) return false;
     for (uint64_t i = 0; i < count; i++) {
-        auto w = read_at<uintptr_t>(list + i * 8);
+        auto w = read_at<uintptr_t>(list + i * 16 + 8);  // 243.3: 16-byte entries, the World* at +8 (setWorld 0x43ad74)
         if (!w) continue;
         WorldEntry e;
         e.id = read_at<int32_t>(w);
@@ -1927,13 +1928,13 @@ bool connection(std::string& host, int ports[2]) {
 namespace {
 struct ClientInt { uint32_t off; bool byte; };
 constexpr ClientInt kClientInts[] = {
-    {0x894fc, false},  // 0 oculus orb state / camera mode (CAM_MODE writes it; 0x41d0a4 acts on 1 and 2)
-    {0x89540, false},  // 1 oculus orb focal point X (local units)
-    {0x89548, false},  // 2 oculus orb focal point Y
-    {0x413eac, false}, // 3 chat cycle (refreshChat's 0x44141c sets it; the chatbox rebuilds when it changes)
-    {0x413e24, false}, // 4 changed-skills ring count (f_changed_skill_count; queueChangedSkill bumps it)
-    {0x89504, false},  // 5 orb/free camera normal speed (12; 0x41d0a4 moves the focal point this many units a cycle in modes 1 and 2)
-    {0x8955c, true},   // 6 pitch relaxer (u8; pitch range 0x001..0x1040 instead of 0x400..0xbf8; packet case 0x80 sets it)
+    {0x8950c, false},  // 0 oculus orb state / camera mode (CAM_MODE writes it; 0x41d0a4 acts on 1 and 2)
+    {0x89550, false},  // 1 oculus orb focal point X (local units)
+    {0x89558, false},  // 2 oculus orb focal point Y
+    {0x413ebc, false}, // 3 chat cycle (refreshChat's 0x44141c sets it; the chatbox rebuilds when it changes)
+    {0x413e34, false}, // 4 changed-skills ring count (f_changed_skill_count; queueChangedSkill bumps it)
+    {0x89514, false},  // 5 orb/free camera normal speed (12; 0x41d0a4 moves the focal point this many units a cycle in modes 1 and 2)
+    {0x8956c, true},   // 6 pitch relaxer (u8; pitch range 0x001..0x1040 instead of 0x400..0xbf8; packet case 0x80 sets it)
 };
 }  // namespace
 bool client_int(int which, int& out) {
@@ -2105,9 +2106,9 @@ void clear_camera_shake() {
 }
 
 // Camera drag inversion (Client.setInvertPitch/setInvertYaw). In touch state 8 the cycle 0x41d0a4 turns the
-// drag's pixel deltas into the pitch delta +0x894b0 and yaw delta +0x894ac (no sign flag of its own), stores
-// half of each (+0x894a4 pitch, +0x894a8 yaw, truncated) and adds that to the targets: pitch +0x8949c clamped
-// to 0x400..0xbf8 (0x001..0x1040 with the relaxer +0x8951c), yaw +0x894a0 & 0x3fff. After release the deltas
+// drag's pixel deltas into the pitch delta +0x89500 and yaw delta +0x894fc (no sign flag of its own), stores
+// half of each (+0x894f4 pitch, +0x894f8 yaw, truncated) and adds that to the targets: pitch +0x894ec clamped
+// to 0x400..0xbf8 (0x001..0x1040 with the relaxer +0x8956c), yaw +0x894f0 & 0x3fff (243.3 offsets). After release the deltas
 // halve each cycle (the glide). Run after a drag cycle: each inverted axis's step is applied the other way and
 // its delta negated, so the glide that follows goes the inverted way too.
 void invert_camera_drag(bool pitch, bool yaw) {
@@ -2115,10 +2116,10 @@ void invert_camera_drag(bool pitch, bool yaw) {
     if (!c) return;
     auto f = [c](uint32_t off) { return reinterpret_cast<volatile int32_t*>(c + off); };
     if (yaw) {
-        int step = *f(0x894e8);
-        *f(0x894f0) = (*f(0x894f0) - 2 * step) & 0x403f;
-        *f(0x894e8) = -step;
-        *f(0x894ec) = -*f(0x894ec);
+        int step = *f(0x894f8);
+        *f(0x894f0) = (*f(0x894f0) - 2 * step) & 0x3fff;
+        *f(0x894f8) = -step;
+        *f(0x894fc) = -*f(0x894fc);
     }
     if (pitch) {
         bool relaxed = read_at<uint8_t>(c + 0x8956c) != 0;
@@ -2129,7 +2130,7 @@ void invert_camera_drag(bool pitch, bool yaw) {
         int before = (now == hi && step > 0) || (now == lo && step < 0) ? now : now - step;
         *f(0x894ec) = std::min(hi, std::max(lo, before - step));
         *f(0x894f4) = -step;
-        *f(0x894f0) = -*f(0x894f0);
+        *f(0x89500) = -*f(0x89500);
     }
 }
 
@@ -2209,7 +2210,7 @@ int g_bg_w, g_bg_h;
 bool g_bg_dirty;
 uintptr_t g_bg_applied;      // the left Sprite the plugin's pixels are in, 0 = none
 std::vector<uint32_t> g_bg_saved[2];
-uintptr_t title_sprite(int i) { return read_at<uintptr_t>(g_base + (i ? 0xafd858 : 0xafd848)); }
+uintptr_t title_sprite(int i) { return read_at<uintptr_t>(g_base + (i ? 0xb0b998 : 0xb0b988)); }
 }  // namespace
 void set_login_background(const int32_t* rgb, int w, int h) {
     std::lock_guard lock(g_bg_mutex);
@@ -3237,8 +3238,9 @@ bool sprite_info(int id, int out[6]) {
 bool sprite_array(int which, std::vector<int32_t>& out) {
     uintptr_t c = client();
     if (!g_build || !c || which < 0 || which > 1 || game_state() < 10) return false;
-    uintptr_t obj = read_at<uintptr_t>(c + (which == 0 ? 0x2548 : 0x24f0));
-    if (!obj) return false;
+    // 243.3 holds each array's {count, records} inline in the Client (crosses +0x2548, mapscenes +0x24f8: the
+    // release 0x4350b4 reads ldr [c, #0x2548] / [c, #0x2550]), 242.3 behind a pointer there: obj + 8 / + 0x10 as before.
+    uintptr_t obj = c + (which == 0 ? 0x2540 : 0x24f0);
     uint64_t n = read_at<uint64_t>(obj + 8);
     uintptr_t arr = read_at<uintptr_t>(obj + 0x10);
     if (!arr || n == 0 || n > 4096) return false;
@@ -4180,12 +4182,12 @@ bool enum_def(int id, EnumDef& out) {
 
 namespace game {
 namespace {
-// MenuManager: +0x140 menu model (vtable menu_vtable), +0x7c0 menu shown (0 when closed).
+// MenuManager: +0x170 menu model (its select slot menu_vtable + 8), +0x800 menu shown (0 when closed).
 // Menu model: +0x140 vector of 0x18-byte nodes {EntryList*, u64 index, children vector*};
 // EntryList: +0x00 callbacks (0xa0 each: invoker at +0, storage at +0x10), +0x18 entries
 // (0x150 each). Entry: +0x50 target, +0xb8 option (24-byte strings, each followed by a small
 // arena), +0x120..+0x148 parameters, +0x14f kind byte.
-constexpr uint32_t kMgrMenu = 0x140, kMgrShown = 0x800, kMenuNodes = 0x140, kListEntries = 0x18;
+constexpr uint32_t kMgrMenu = 0x170, kMgrShown = 0x800, kMenuNodes = 0x140, kListEntries = 0x18;
 constexpr uint32_t kEntrySize = 0x150, kNodeSize = 0x18;
 
 uintptr_t menu_manager() {
@@ -4227,7 +4229,7 @@ bool menu_close() {
     if (!m || !g_build->menu_clear_model) return false;
     if (!read_at<uintptr_t>(m + kMgrShown)) return true;
     reinterpret_cast<void (*)(uintptr_t)>(g_base + g_build->menu_clear_model)(m + kMgrMenu);
-    reinterpret_cast<void (*)(uintptr_t)>(g_base + g_build->menu_clear_display)(m + 0x540);
+    reinterpret_cast<void (*)(uintptr_t)>(g_base + g_build->menu_clear_display)(m + 0x580);
     *reinterpret_cast<uintptr_t*>(m + kMgrShown) = 0;
     return true;
 }
@@ -4235,8 +4237,8 @@ bool menu_close() {
 bool menu_reorder(const std::vector<int>& order) {
     uintptr_t m = menu_manager();
     if (!m || !g_build->menu_build_display) return false;
-    uintptr_t display = m + 0x540, model = m + kMgrMenu;
-    uintptr_t layout = read_at<uintptr_t>(m + 0x7c8);
+    uintptr_t display = m + 0x580, model = m + kMgrMenu;
+    uintptr_t layout = read_at<uintptr_t>(m + 0x808);
     // Shown is the model itself for long-press menus (drawn from it directly), or the display
     // built from it (0x599f68), which is rebuilt below.
     uintptr_t shown = read_at<uintptr_t>(m + kMgrShown);
@@ -4308,7 +4310,7 @@ bool menu_build_at(int x, int y) {
         *reinterpret_cast<int32_t*>(handler + 0x30) = saved[1];
     }
     // +0xa20 = 2 once built (1 = deferred to the next frame, which we don't use).
-    if (read_at<uint8_t>(m + 0xa20) != 2) {
+    if (read_at<uint8_t>(m + 0xa60) != 2) {
         menu_discard();
         return false;
     }
@@ -4321,14 +4323,14 @@ void menu_discard() {
     // As the touch handler after a tap's select: clear the model, build state back to 0, so the
     // show branch of 0x599f68 (nodes non-empty) never shows it.
     reinterpret_cast<void (*)(uintptr_t)>(g_base + g_build->menu_clear_model)(m + kMgrMenu);
-    *reinterpret_cast<uint8_t*>(m + 0xa20) = 0;
+    *reinterpret_cast<uint8_t*>(m + 0xa60) = 0;
 }
 
 bool menu_point_raw(int& x, int& y) {
     uintptr_t m = menu_manager();
     if (!m) return false;
-    x = read_at<int32_t>(m + 0x2a8);
-    y = read_at<int32_t>(m + 0x2ac);
+    x = read_at<int32_t>(m + 0x2d8);
+    y = read_at<int32_t>(m + 0x2dc);
     return true;
 }
 
@@ -4337,8 +4339,8 @@ bool menu_point(int& x, int& y) {
     if (!m || !read_at<uintptr_t>(m + kMgrShown)) return false;
     // Long-press point in UI-canvas units (menu model +0x168); the menu is drawn centred on x
     // with its top at y. Found by diffing MenuManager with menus open at two points (2026-10-16).
-    x = read_at<int32_t>(m + 0x2a8);
-    y = read_at<int32_t>(m + 0x2ac);
+    x = read_at<int32_t>(m + 0x2d8);
+    y = read_at<int32_t>(m + 0x2dc);
     return true;
 }
 
@@ -4760,9 +4762,9 @@ std::vector<AmbientSound> ambient_sounds() {
     uintptr_t wv = top_world_view();
     if (!wv) return out;
     uintptr_t b = read_at<uintptr_t>(wv + kAmbientLive), e = read_at<uintptr_t>(wv + kAmbientLive + 8);
-    if (!b || e < b || (e - b) / 16 > 4096) return out;
-    for (uintptr_t p = b; p < e; p += 16) {
-        uintptr_t obj = read_at<uintptr_t>(p + 8);
+    if (!b || e < b || (e - b) / 8 > 4096) return out;
+    for (uintptr_t p = b; p < e; p += 8) {
+        uintptr_t obj = read_at<uintptr_t>(p);
         if (!obj) continue;
         AmbientSound a{obj, -1, read_at<int32_t>(obj + 0x40), {}};
         if (uintptr_t snd = read_at<uintptr_t>(obj + 0x20)) a.id = read_at<int32_t>(snd);
@@ -4784,27 +4786,26 @@ bool ambient_clear() {
     return true;
 }
 
+// Both vectors hold owning pointers, 8 bytes each (243.3: the clear 0x4be6a4 moves each one live -> pending, its
+// push_back 0x4d1d14 when pending is full, and deletes through vtable slot 1; 242.3 held 16-byte shared_ptrs).
 bool ambient_remove(uintptr_t obj) {
     uintptr_t wv = top_world_view();
     if (!wv || !obj) return false;
     auto* live = reinterpret_cast<uintptr_t*>(wv + kAmbientLive);
     auto* pending = reinterpret_cast<uintptr_t*>(wv + kAmbientPending);
-    for (uintptr_t p = live[0]; p && p < live[1]; p += 16) {
-        if (read_at<uintptr_t>(p + 8) != obj) continue;
-        uintptr_t ctrl = read_at<uintptr_t>(p);
-        // Copy into pending (+1 owner), as 0x4bb16c: inline when there is room, else its push_back 0x4cb3d4.
-        if (pending[0] && pending[1] + 16 <= pending[2]) {
-            std::memcpy(reinterpret_cast<void*>(pending[1]), reinterpret_cast<void*>(p), 16);
-            pending[1] += 16;
-            if (ctrl) __atomic_fetch_add(reinterpret_cast<int32_t*>(ctrl + 8), 1, __ATOMIC_ACQ_REL);
+    for (uintptr_t p = live[0]; p && p < live[1]; p += 8) {
+        if (read_at<uintptr_t>(p) != obj) continue;
+        // Move into pending, as the clear does: inline when there is room, else its push_back (which takes it from p).
+        if (pending[0] && pending[1] + 8 <= pending[2]) {
+            *reinterpret_cast<uintptr_t*>(pending[1]) = obj;
+            pending[1] += 8;
         } else {
             reinterpret_cast<void (*)(uintptr_t, uintptr_t)>(g_base + 0x4d1d14)(wv + kAmbientPending, p);
         }
-        // Erase from live (-1 owner; pending still holds one, so it never reaches zero here).
-        std::memmove(reinterpret_cast<void*>(p), reinterpret_cast<void*>(p + 16), live[1] - p - 16);
-        live[1] -= 16;
-        std::memset(reinterpret_cast<void*>(live[1]), 0, 16);
-        if (ctrl) __atomic_fetch_sub(reinterpret_cast<int32_t*>(ctrl + 8), 1, __ATOMIC_ACQ_REL);
+        // Erase from live: the pointer is pending's now.
+        std::memmove(reinterpret_cast<void*>(p), reinterpret_cast<void*>(p + 8), live[1] - p - 8);
+        live[1] -= 8;
+        *reinterpret_cast<uintptr_t*>(live[1]) = 0;
         return true;
     }
     return false;
@@ -4815,15 +4816,14 @@ bool ambient_restore(uintptr_t obj) {
     if (!wv || !obj) return false;
     auto* live = reinterpret_cast<uintptr_t*>(wv + kAmbientLive);        // begin, end, cap
     auto* pending = reinterpret_cast<uintptr_t*>(wv + kAmbientPending);
-    if (!live[0] || live[1] + 16 > live[2]) return false;  // no spare capacity (a cleared vector keeps its own)
-    for (uintptr_t p = pending[0]; p && p < pending[1]; p += 16) {
-        if (read_at<uintptr_t>(p + 8) != obj) continue;
-        // Raw move of the {ctrl, obj} pair: the reference goes with it, no count changes.
-        std::memcpy(reinterpret_cast<void*>(live[1]), reinterpret_cast<void*>(p), 16);
-        live[1] += 16;
-        std::memmove(reinterpret_cast<void*>(p), reinterpret_cast<void*>(p + 16), pending[1] - p - 16);
-        pending[1] -= 16;
-        std::memset(reinterpret_cast<void*>(pending[1]), 0, 16);
+    if (!live[0] || live[1] + 8 > live[2]) return false;  // no spare capacity (a cleared vector keeps its own)
+    for (uintptr_t p = pending[0]; p && p < pending[1]; p += 8) {
+        if (read_at<uintptr_t>(p) != obj) continue;
+        *reinterpret_cast<uintptr_t*>(live[1]) = obj;  // the pointer moves back with its ownership
+        live[1] += 8;
+        std::memmove(reinterpret_cast<void*>(p), reinterpret_cast<void*>(p + 8), pending[1] - p - 8);
+        pending[1] -= 8;
+        *reinterpret_cast<uintptr_t*>(pending[1]) = 0;
         return true;
     }
     return false;

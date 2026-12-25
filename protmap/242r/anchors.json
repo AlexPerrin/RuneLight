@@ -1,0 +1,5 @@
+{
+ "revision": "243",
+ "note": "242.3 mapped in RSProt 243 names (fork-revision-243); its rows are read (by the 243 record), never extracted here; so names the build",
+ "so": "~/osrs-plugins-reverse/re/242.3/osclient.so"
+}
