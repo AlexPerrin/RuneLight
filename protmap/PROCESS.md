@@ -9,7 +9,10 @@ commands:
    `re/<build>/build.log`; kept when the .so is unchanged), then `rematch.py`: every function of the previous .so
    matched in this one (`re/<build>/match/functions.tsv`), the dispatcher carried into `protmap/<build>/anchors.json`,
    and the client's native offsets carried from the build the sources target into `protmap/<build>/native.tsv` and
-   `native.inc` (the `kBuilds` entry of native/src/game.cpp), with `rematch.txt` counting the diff.
+   `native.inc` (the `kBuilds` entry of native/src/game.cpp), with `rematch.txt` counting the diff. `native.tsv` is
+   generated only: a row a person decides (Ghidra) goes in `protmap/<build>/native-hand.tsv` (file, name, value,
+   reason), which rematch.py applies over its own reading, `rematch.txt` naming each hand row the tool now
+   contradicts (to re-check) or gives too (to drop).
 2. `tools/protmap/protmap.py all <build>` (extract, match, check, generate) writes the rest of `protmap/<build>/`:
    `tables.json` (size tables and constructor the tool located), `extracted.tsv` (the client's own read / write
    sequence per opcode), `hand.tsv` (a person's rows, each with its reason; an open row says what is unverified),
@@ -30,7 +33,7 @@ request pair, which run 584 found swapped there).
 | 242.4 | 242 | 2 | 4 (2 project, 2 decompile) | 488 / 6 | 153 / 110 | 0 | 0 | 250 | 0 | 13 | 0 | 0 | 0 | 600 (142, 0) | the build is the unit: re-build.sh and rematch.py; a row carries at its opcode within a revision, so 242's hand rows (the twins, SET_WEBSITE_TOKEN) need none |
 | 243.1 | 242.4 | 2 | 4 | 828 / 45 | 153 / 110 | 20 | 6 | 220 | 4 | 13 | 0 | 2 | 2 | 600 (169, 0) | a predecessor of another revision read through protmap/renames.tsv (RSProt's 242 -> 243 renames, which 242r applied by hand); the 4 hand rows are revision 243's two twin pairs, made once and carried to every later 243 build |
 | 243.2 | 243.1 | 2 | 4 | 902 / 24 | 153 / 110 | 1 | 0 | 249 | 0 | 13 | 0 | 2 | 2 | 600 (239, 1) | the native offsets written inline (g_base globals, Client fields as c + 0x...) carried too, a Client field few functions vote on by its neighbours' shift |
-| 243.3 | 243.2 | 2 | 4 | 420 / 4 | 153 / 110 | 0 | 0 | 246 | 4 (open rows, the carried prots) | 13 | 4 | 2 | 2 | 600 (241, 1) | none for the protocol (its tables equal 243.2's); next: the open rows decided at the live check, fingerprints with string symbols' addresses erased (they shift between builds) |
+| 243.3 | 243.2 | 2 | 4 | 420 / 4 | 153 / 110 | 0 | 0 | 246 | 4 (open rows, the carried prots) | 13 | 4 | 2 | 2 | 600 (244, 0) | none for the protocol (its tables equal 243.2's); native offsets: a sub-struct passed by address moves as one block, decided rows in native-hand.tsv; next: the open rows decided at the live check, fingerprints with string symbols' addresses erased (they shift between builds) |
 
 Cost: each build from the archive is two commands, about 13 minutes of Ghidra (project pass 1 380-436 s, pass 2
 138-159 s, the two decompile passes 80-115 s together) and no by-hand row but at the first build of a revision (243.1:
@@ -47,5 +50,12 @@ The native offsets: 600 rows (game.cpp's Build entry, the constexpr addresses an
 draw_hide.cpp, npc_probe.cpp and friends_probe.cpp, the struct offsets and globals written inline, tools/agent.py's
 data bounds; AndroidClient.java holds no offsets in code). Every address carried through the previous build agrees
 with the direct port from 242.3 (139 of 139 at each step), and the dispatcher carried from 242 to 243.2 is the one
-fork-revision-243 found by hand (0x54a4f8). Undecided at 243.3: game.cpp:1030 Client +0x2f18 (read only for a log
-line; its neighbours +0x2f10 and +0x2f30 vote +0x10 and +0).
+fork-revision-243 found by hand (0x54a4f8). A sub-struct of the Client handed to a callee by address (Client + X
+in an argument register at a call) moves as one block: the matched call sites' new base plus each field's place in the
+callees' reads (through the pointer, its copies and the callees it is handed on to) gives every Client field inside it,
+and a field's own votes never decide against it. The struct reads its rows only when anchored (its well-voted rows,
+2 or more votes, give its shift by more votes than another), since the same offset of another type is handed to calls
+too. At 243.3 the ambient sound context (Client +0x2f10 in 242.3, 7 call sites) moved +0x10: game.cpp:1012 +0x2f30
+(field votes 0x2f30:2, stale) and :1030 +0x2f18 (undecided by its neighbours) read +0x2f40 and +0x2f28, as the Ghidra
+reading in native-hand.tsv says, and :1934 the world's first port +0x30f0 reads +0x3108 (the host string before it,
+Client +0x30d8, moved +0x18; the field votes 0x30f0:18 named the moved string's own place). Undecided at 243.3: none.

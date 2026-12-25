@@ -1,4 +1,5 @@
 functions 243.2 -> 243.3: 23861 old, 23861 new; matched 23857 (same 14077, calls 1831, window 7492, order 457), of which code changed 420; unmatched old 4, new without a match 4
 dispatcher 0x54a4f8 -> 0x54a554 (Ghidra), protmap/243.3/anchors.json
+native-hand.tsv: 2 rows applied, 2 the tool now gives too (game.cpp:1012 0x2f30, game.cpp:1030 0x2f18), 0 the tool contradicts
 native addresses carried through 243.2: 139 agree with the direct port, 0 differ
-native offsets 242.3 -> 243.3: 600 items, 241 changed, 358 unchanged, 1 undecided: 0x2f18
+native offsets 242.3 -> 243.3: 600 items, 244 changed, 356 unchanged, 0 undecided

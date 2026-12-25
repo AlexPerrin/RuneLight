@@ -14,12 +14,18 @@ none, flagged changed where the bodies differ; and the build's record protmap/<b
                  build's code uses it as one, a Client one, c + 0x..., also by its neighbours); tools/agent.py) carried
                  from the build the sources are written for (found by its GNU build id among re/*) to this one: file, name, kind,
                  source value, this build's value, how, votes; '?' where nothing decides. AndroidClient.java holds
-                 no offsets in code (its numbers are comments), so it has no rows.
+                 no offsets in code (its numbers are comments), so it has no rows. A sub-struct of the Client handed
+                 to a callee by address (Client + X in an argument register) moves as one block: its new base (the
+                 matched call sites' add) plus the field's place in the callee's reads gives each Client field inside
+                 it, overruling the field's own votes when the struct is anchored (apply_structs). Generated only:
+                 a decided row goes in protmap/<build>/native-hand.tsv (file, name, value, reason), applied over the
+                 tool's reading, rematch.txt naming each hand row the tool now contradicts or gives too.
   native.inc     the kBuilds entry of native/src/game.cpp for this build, from native.tsv
 and protmap/<build>/anchors.json from protmap/<prev>/anchors.json (the .so and project of re/<build>, the
 dispatcher by the function map, prev = <prev>, RSProt of the build's revision). client-port-<rev> applies native.inc
 and the changed rows of native.tsv instead of porting by hand.
 """
+import bisect
 import json
 import os
 import re
@@ -167,6 +173,81 @@ def native_items():
     return name, ids, items
 
 
+def struct_shifts(sites):
+    """{old base: (new base, {old field: new field}, extent, sites)} of the sub-structs handed to callees by address.
+    sites: [(old base, new base or None, old fields, new fields or None)], one per call site (fields relative to the
+    base, as the callee reads them). The new base is the one most matched sites name (more than half), else None: the
+    struct is undecided. A field maps to the new field its sites name: the same set read on both sides keeps every
+    field, two sets of one size pair in order; a field no matched site names keeps its place."""
+    by = defaultdict(list)
+    for s in sites:
+        by[s[0]].append(s)
+    out = {}
+    for b, ss in by.items():
+        votes = Counter(nb for _b, nb, _o, _n in ss if nb is not None)
+        ext = max((max(o) for _b, _nb, o, _n in ss if o), default=-1) + 8
+        if ext <= 8 and not any(o for _b, _nb, o, _n in ss):
+            continue  # nothing reads through it: no extent
+        nb, c = votes.most_common(1)[0] if votes else (None, 0)
+        if c * 2 <= sum(votes.values()):
+            out[b] = (None, {}, ext, len(ss))
+            continue
+        fm = defaultdict(Counter)
+        for _b, snb, o, n in ss:
+            if snb != nb or n is None:
+                continue
+            if set(o) == set(n):
+                for f in o:
+                    fm[f][f] += 1
+            elif len(o) == len(n):
+                for f, g in zip(sorted(o), sorted(n)):
+                    fm[f][g] += 1
+        out[b] = (nb, {f: v.most_common(1)[0][0] for f, v in fm.items()}, ext, len(ss))
+    return out
+
+
+def apply_structs(rows, structs, member):
+    """The rows (file, name, kind, old, new, how, votes) for which member(row) holds (the Client's fields) read
+    through the innermost sub-struct covering them: the struct's new base plus the field's new place in it. The
+    callee's reads do not say whose sub-struct it is (the same offset of another type is handed to calls too), so a
+    struct reads its rows only when anchored: its well-voted rows (2 or more votes) give its shift by more votes than
+    they give another. In an anchored struct every row takes the struct's reading (a stale field vote is overruled,
+    never deciding against its struct); an undecided or unanchored struct leaves its rows as they are."""
+    def read(v):
+        bs = [b for b, s in structs.items() if b <= v < b + s[2]]
+        if not bs:
+            return None
+        b = max(bs)
+        nb, fm, ext, n = structs[b]
+        if nb is None:
+            return None
+        moved = [g - f for f, g in fm.items() if g != f]
+        if v - b not in fm and moved:
+            return None  # its place is not read and the struct changed inside
+        return b, nb + fm.get(v - b, v - b), n
+
+    def well(r):
+        return r[4] is not None and r[6] and ':' in r[6] and int(r[6].split()[0].split(':')[1]) >= 2
+    reads = {i: read(r[3]) for i, r in enumerate(rows) if member(r)}
+    weight = defaultdict(Counter)  # struct -> agree / disagree -> votes
+    for i, rd in reads.items():
+        if rd and well(rows[i]):
+            weight[rd[0]][rows[i][4] == rd[1]] += int(rows[i][6].split()[0].split(':')[1])
+    out = list(rows)
+    for i, rd in reads.items():
+        if not rd or weight[rd[0]][True] <= weight[rd[0]][False]:
+            continue
+        r = rows[i]
+        b, val, n = rd
+        tag = 'struct Client%+#x %+#x' % (b, val - r[3])
+        if r[4] == val and r[6]:
+            out[i] = r[:5] + ('%s, %s' % (r[5], tag), r[6])
+        else:
+            out[i] = r[:4] + (val, '%s (%d sites, anchored %d:%d)%s' % (
+                tag, n, weight[b][True], weight[b][False], ', fields overruled' if r[6] and ':' in r[6] else ''), r[6])
+    return out
+
+
 def port_native(old, new, idx, lidx, fmap, items):
     """[(file, name, kind, old, new, how, votes)]."""
     addr = {n: v for _, n, k, v, _ in items if k == 'addr'}
@@ -257,21 +338,47 @@ def port_native(old, new, idx, lidx, fmap, items):
                 rows.append((f, n, k, v, va + size * hit[1], 'section %s %s' % (hit[0], 'end' if hit[1] else 'start'), ''))
             else:
                 rows.append((f, n, k, v, None, 'section ?', ''))
-    # a struct moves in blocks: a field with fewer than 2 votes takes the shift of its nearest well-voted
-    # neighbours in the same struct (game.cpp's prefix: f_ Client, wv_ WorldView, w_ Widget, ...): the one shift
-    # they agree on (or the only side there is), or of two, the one its own votes name
     client = {(f, n) for f, n, k, v, ctx in items if k == 'inline' and ctx == ['client']}
 
     def group(r):  # the struct of an offset row, or None
         if r[2] == 'off' and r[0] == 'game.cpp':
             return r[1].split('_')[0]
         return 'f' if (r[0], r[1]) in client else None
+    # a sub-struct of the Client handed to a callee by address moves as one block: its fields read through it
+    targets = sorted(r[3] for r in rows if group(r) == 'f')
+    sites, ncache, fcache = [], {}, {}
+
+    def fields(elf, f, reg):
+        if (id(elf), f, reg) not in fcache:
+            fcache[(id(elf), f, reg)] = frozenset(po.arg_fields(elf, f, reg))
+        return fcache[(id(elf), f, reg)]
+    for g in old.funcs:
+        lo, hi = po.func_range(old, g)
+        near = [s for s in po.passed_structs(old, lo, hi)
+                if bisect.bisect_left(targets, s[1]) < len(targets) and targets[bisect.bisect_left(targets, s[1])] - s[1] < 0x400]
+        if not near:
+            continue
+        al = po.align(old, new, lidx, g)
+        for i, b, reg, k in near:
+            of = fields(old, po.bl_target(old.words[k], old.text_va + 4 * k), reg)
+            j, nb, nf = al.get(i), None, None
+            if j is not None and j + k - i < len(new.words) and (new.words[j + k - i] & 0xfc000000) == 0x94000000:
+                nlo, nhi = po.func_range(new, new.text_va + 4 * j)
+                if nlo not in ncache:
+                    ncache[nlo] = po.offsets(new, nlo, nhi)
+                nb = ncache[nlo].get(j)
+                nf = fields(new, po.bl_target(new.words[j + k - i], new.text_va + 4 * (j + k - i)), reg)
+            sites.append((b, nb, of, nf if nb is not None else None))
+    rows = apply_structs(rows, struct_shifts(sites), lambda r: group(r) == 'f')
+    # a struct moves in blocks: a field with fewer than 2 votes takes the shift of its nearest well-voted
+    # neighbours in the same struct (game.cpp's prefix: f_ Client, wv_ WorldView, w_ Widget, ...): the one shift
+    # they agree on (or the only side there is), or of two, the one its own votes name
     strong = defaultdict(list)
     for r in rows:
-        if group(r) and r[4] is not None and r[6] and int(r[6].split()[0].split(':')[1]) >= 2:
+        if group(r) and r[4] is not None and ('struct' in r[5] or r[6] and int(r[6].split()[0].split(':')[1]) >= 2):
             strong[group(r)].append((r[3], r[4] - r[3]))
     for i, r in enumerate(rows):
-        if not group(r) or r[4] is not None and r[6] and int(r[6].split()[0].split(':')[1]) >= 2:
+        if not group(r) or 'struct' in r[5] or r[4] is not None and r[6] and int(r[6].split()[0].split(':')[1]) >= 2:
             continue
         xs = sorted(strong[group(r)])
         lo = [d for o, d in xs if o < r[3]][-1:]
@@ -285,6 +392,46 @@ def port_native(old, new, idx, lidx, fmap, items):
             rows[i] = r[:4] + (None, 'neighbours disagree (%s)' % ' '.join('%+#x' % d for d in sorted(shifts)), r[6])
     order = {(f, n): i for i, (f, n, *_rest) in enumerate(items)}
     return sorted(rows, key=lambda r: order[(r[0], r[1])])
+
+
+def read_hand(path):
+    """[(file, name, value, reason)] of protmap/<build>/native-hand.tsv (absent: none)."""
+    if not os.path.exists(path):
+        return []
+    out = []
+    for line in open(path):
+        if line.startswith('#') or not line.strip():
+            continue
+        f, n, v, reason = line.rstrip('\n').split('\t', 3)
+        out.append((f, n, int(v, 16), reason))
+    return out
+
+
+def apply_hand(rows, hand):
+    """The rows with each decided-by-hand row applied over the tool's own reading (how 'hand: <reason>', the tool's
+    reading kept in votes), and the notes for rematch.txt: a hand row the evidence now contradicts (the tool decides
+    another value), one it now gives too (the hand row can go), one naming no item."""
+    at = {(r[0], r[1]): i for i, r in enumerate(rows)}
+    out, contra, agree, missing = list(rows), [], [], []
+    for f, n, v, reason in hand:
+        i = at.get((f, n))
+        if i is None:
+            missing.append('%s %s' % (f, n))
+            continue
+        r = rows[i]
+        tool = '%s %s' % (fmt(r[4]), r[5])
+        if r[4] is not None and r[4] != v:
+            contra.append('%s %s hand %s, tool %s' % (f, n, fmt(v), tool))
+        elif r[4] == v:
+            agree.append('%s %s' % (f, n))
+        out[i] = r[:4] + (v, 'hand: ' + reason, ('tool: ' + tool + (' ' + r[6] if r[6] else '')))
+    notes = []
+    if hand:
+        notes.append('native-hand.tsv: %d rows applied, %d the tool now gives too%s, %d the tool contradicts%s%s' % (
+            len(hand) - len(missing), len(agree), (' (' + ', '.join(agree) + ')') if agree else '', len(contra),
+            (': ' + '; '.join(contra)) if contra else '',
+            ('; naming no item: ' + ', '.join(missing)) if missing else ''))
+    return out, notes
 
 
 def fmt(v):
@@ -349,6 +496,8 @@ def main(prev_dir, cur_dir):
         src = po.Elf(os.path.join(sdir, 'osclient.so'))
         sfmap = fmap if sdir == prev_dir else match_functions(src, new, idx)[0]
         rows = port_native(src, new, idx, po.LooseIndex(new), sfmap, items)
+        rows, notes = apply_hand(rows, read_hand(os.path.join(rec, 'native-hand.tsv')))
+        summary += notes
         with open(os.path.join(rec, 'native.tsv'), 'w') as f:
             f.write('# native offsets %s (re/%s, build id %s) -> %s (build id %s)\n' % (sname, os.path.basename(sdir), sid,
                                                                                        build, build_id(os.path.join(cur_dir, 'osclient.so'))))
