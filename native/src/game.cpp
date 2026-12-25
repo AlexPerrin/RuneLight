@@ -260,13 +260,13 @@ namespace { std::string read_string(uintptr_t addr); }
 // read only on the game thread, like the game's own doCycle readers (offsets.md "World list").
 std::pair<uintptr_t, uint64_t> world_list_key() {
     if (!g_build) return {0, 0};
-    return {read_at<uintptr_t>(g_base + 0xaeb798), read_at<uint64_t>(g_base + 0xaeb790)};
+    return {read_at<uintptr_t>(g_base + 0xb0b820), read_at<uint64_t>(g_base + 0xb0b818)};
 }
 
 bool world_entry(int id, WorldEntry& out) {
     if (!g_build || id <= 0) return false;
-    auto count = read_at<uint64_t>(g_base + 0xaeb790);
-    auto list = read_at<uintptr_t>(g_base + 0xaeb798);
+    auto count = read_at<uint64_t>(g_base + 0xb0b818);
+    auto list = read_at<uintptr_t>(g_base + 0xb0b820);
     if (list && count <= 4096) {
         for (uint64_t i = 0; i < count; i++) {
             auto w = read_at<uintptr_t>(list + i * 8);
@@ -466,8 +466,8 @@ bool add_chat_message(int type, const std::string& name, const std::string& text
 bool change_world(int id, int flags, const std::string& host) {
     if (!g_build || !client() || id <= 0) return false;
     auto set_world = reinterpret_cast<void (*)(const void*)>(g_base + 0x43ad74);
-    auto count = read_at<uint64_t>(g_base + 0xaeb790);
-    auto list = read_at<uintptr_t>(g_base + 0xaeb798);
+    auto count = read_at<uint64_t>(g_base + 0xb0b818);
+    auto list = read_at<uintptr_t>(g_base + 0xb0b820);
     for (uint64_t i = 0; list && count <= 4096 && i < count; i++) {
         auto w = read_at<uintptr_t>(list + i * 8);
         if (w && read_at<int32_t>(w) == id) {
@@ -1892,8 +1892,8 @@ bool set_afk_timeout_minutes(int minutes) {
 bool world_list(std::vector<WorldEntry>& out) {
     out.clear();
     if (!g_build) return false;
-    auto count = read_at<uint64_t>(g_base + 0xaeb790);
-    auto list = read_at<uintptr_t>(g_base + 0xaeb798);
+    auto count = read_at<uint64_t>(g_base + 0xb0b818);
+    auto list = read_at<uintptr_t>(g_base + 0xb0b820);
     if (!list || count > 4096) return false;
     for (uint64_t i = 0; i < count; i++) {
         auto w = read_at<uintptr_t>(list + i * 8);
