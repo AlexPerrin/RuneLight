@@ -177,7 +177,8 @@ void sidebar_frame(int w, int h) {
     bool open = g_sb_open;
     if (!open) {
         ImVec2 size(56 * unit, 40 * unit);
-        ImGui::SetNextWindowPos(ImVec2(0, h * 0.42f), ImGuiCond_Always);
+        // Between the mobile gameframe's chat buttons and its hotkeys (601:41, 601:40), covering neither.
+        ImGui::SetNextWindowPos(ImVec2(0, h * 0.28f), ImGuiCond_Always);
         ImGui::SetNextWindowBgAlpha(0.55f);
         ImGui::Begin("##rltoggle", nullptr, ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_AlwaysAutoResize |
                      ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoFocusOnAppearing);

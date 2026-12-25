@@ -568,7 +568,23 @@ public class AndroidWidget extends WidgetBag {
         @Override public boolean equals(Object o) { return o instanceof Dynamic && ((Dynamic) o).id == id && ((Dynamic) o).index == index; }
         @Override public int hashCode() { return id * 31 + index; }
     }
-    @Override public Widget[] getNestedChildren() { return new Widget[0]; }
+    /** As desktop: the root components of the interface mounted in this component (their layout parent is this component). */
+    @Override
+    public Widget[] getNestedChildren() {
+        if (childIndex() >= 0) return new Widget[0];
+        int[] subs = Native.subInterfaces();  // {component, group, mode}...
+        List<Widget> out = new ArrayList<>();
+        for (int i = 0; i + 2 < subs.length; i += 3) {
+            if (subs[i] != id) continue;
+            int group = subs[i + 1];
+            for (int child = 0, n = Native.widgetChildCount(group); child < n; child++) {
+                int cid = group << 16 | child;
+                int[] g = geometry(cid);
+                if (g != null && g[4] == id) out.add(of(cid));
+            }
+        }
+        return out.toArray(new Widget[0]);
+    }
 
     @Override
     public boolean equals(Object o) {
