@@ -379,7 +379,7 @@ final class Native {
     static native boolean overlayTouch(int action, float x, float y);
     /**
      * NPCs as of the last client cycle: {int[] packed, String[] names}, where packed holds
-     * {index, id, localX, localY, worldX, worldY} per NPC.
+     * {index, id, localX, localY, worldX, worldY} per NPC: local is the drawn position, world the server's tile.
      */
     /**
      * {int[] packed, String[] names, String[] overhead texts}; 22 ints per NPC: index, id, fine x, fine y,
@@ -468,7 +468,7 @@ final class Native {
     static native java.nio.ByteBuffer overlayBuffer(int width, int height);
     /** Makes the back buffer the displayed overlay frame; (0, 0) hides overlays. */
     static native void overlayPublish(int width, int height);
-    /** Players as of the last cycle: {int[] packed, String[] names}, packed = {index, local, localX, localY, worldX, worldY}. */
+    /** Players as of the last cycle: {int[] packed, String[] names}, packed = {index, local, localX, localY, worldX, worldY}, positions as npcs()'. */
     static native Object[] players();
     /** Item ids then quantities (2 x slots) of an inventory as of the last cycle, or null. */
     static native int[] inventory(int id);
