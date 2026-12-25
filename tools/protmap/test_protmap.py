@@ -608,6 +608,25 @@ class NativeItems(unittest.TestCase):
         named = [n for f, n, k, _v, _c in items if k == 'named']
         self.assertTrue(named)  # c + <a Build field's value> written inline
 
+    def test_decimal_offset_is_an_item(self):
+        import re as _re
+        import shutil
+        import tempfile
+        import rematch
+        with tempfile.TemporaryDirectory() as d:
+            shutil.copytree(os.path.join(rematch.REPO, 'native', 'src'), os.path.join(d, 'native', 'src'))
+            os.makedirs(os.path.join(d, 'tools'))
+            shutil.copy(os.path.join(rematch.REPO, 'tools', 'agent.py'), os.path.join(d, 'tools'))
+            p = os.path.join(d, 'native', 'src', 'game.cpp')
+            s = open(p).read()
+            open(p, 'w').write(_re.sub(r'holder \+ 0x810 \+ i', 'holder + 2064 + i', s, count=1))
+            repo, rematch.REPO = rematch.REPO, d
+            try:
+                _name, _ids, items = rematch.native_items()
+            finally:
+                rematch.REPO = repo
+        self.assertEqual([v for _f, n, _k, v, _c in items if n == '2064'], [0x810])
+
 
 if __name__ == '__main__':
     unittest.main()

@@ -11,7 +11,7 @@ none, flagged changed where the bodies differ; and the build's record protmap/<b
   rematch.txt    the counts (the build-to-build diff size), the dispatcher carried, the native port's agreement
   native.tsv     every native offset of the client (native/src/*.cpp: game.cpp's Build entry, the constexpr
                  addresses, prologues and offsets, each global written inline as g_base + 0x..., and each other hex
-                 literal written in code after '+ ', '(' or ', ' as a struct offset (kind inline: ported where the old
+                 literal (or decimal of four digits or more after '+ ') written in code after '+ ', '(' or ', ' as a struct offset (kind inline: ported where the old
                  build's code uses it as one, a Client one, c + 0x..., also by its neighbours); tools/agent.py) carried
                  from the build the sources are written for (found by its GNU build id among re/*) to this one: file, name, kind,
                  source value, this build's value, how, votes; '?' where nothing decides. AndroidClient.java holds
@@ -159,20 +159,21 @@ def native_items():
                 continue
             seen = set()
             # after 'x + ', ') + ', '(', ', ', '? ', ': ', '{', 'case ' or '== ' (masks and bounds are not offsets)
-            for base, x in re.findall(r'(?:\b(\w+(?:\(\))?) \+ |\) \+ |\(|, |\? |: |\{|\bcase |== )(0x[0-9a-f]{3,8})\b', code):
+            # a decimal of four digits or more only after '+ ' (holder + 2000)
+            for base, x in re.findall(r'(?:\b(\w+(?:\(\))?) \+ |\) \+ |\(|, |\? |: |\{|\bcase |== )(0x[0-9a-f]{3,8}|(?<=\+ )[1-9]\d{3,})\b', code):
                 if x in seen:
                     continue
                 seen.add(x)
-                if int(x, 16) in known and (base in ('c', 'client()') or int(x, 16) >= 0x10000):
-                    items.append(('%s:%d' % (f, i), x, 'named', int(x, 16), []))
-                elif int(x, 16) in known:
+                if int(x, 0) in known and (base in ('c', 'client()') or int(x, 0) >= 0x10000):
+                    items.append(('%s:%d' % (f, i), x, 'named', int(x, 0), []))
+                elif int(x, 0) in known:
                     continue
                 elif base == 'g_base':  # a global of the library, written inline
-                    items.append(('%s:%d' % (f, i), x, 'addr', int(x, 16), []))
+                    items.append(('%s:%d' % (f, i), x, 'addr', int(x, 0), []))
                 elif base in ('c', 'client()'):  # a Client offset
-                    items.append(('%s:%d' % (f, i), x, 'inline', int(x, 16), ['client']))
+                    items.append(('%s:%d' % (f, i), x, 'inline', int(x, 0), ['client']))
                 else:  # a struct offset, or an address of the library in a table (port_native tells them apart)
-                    items.append(('%s:%d' % (f, i), x, 'lit', int(x, 16), []))
+                    items.append(('%s:%d' % (f, i), x, 'lit', int(x, 0), []))
     text = open(os.path.join(REPO, 'tools', 'agent.py')).read()
     m = re.search(r'DATA_VADDR, DATA_END = (0x[0-9A-Fa-f]+), (0x[0-9A-Fa-f]+)(?: \+ (0x[0-9A-Fa-f]+))?', text)
     items.append(('agent.py', 'DATA_VADDR', 'section', int(m.group(1), 16), []))

@@ -4,9 +4,22 @@ Addresses are ELF virtual addresses of `liblibs.hal.system.osclient.so` (as show
 readelf/objdump). The Ghidra project in `re/ghidra` loads the library at image base
 `0x100000`, so Ghidra address = ELF vaddr + `0x100000`.
 
-## Build 242.3 (GNU build id `fd48d175738b53127a4859bf54cd6498929c6205`), the build the code targets
+## Build 243.3 (GNU build id `d7f217eccf81d33dfe78f7e41c54a5287566f4f6`), the build the code targets
 
-The native code and the host target 242.3 (`store.sha256` pins its APK pair under `re/`; the 242.3 `.so`, its Ghidra
+`store.sha256` pins its APK pair under `re/`; the `.so` and Ghidra project are in `re/243.3/`. Every offset of the code,
+242.3 beside 243.3 and how it was found, is a row of `protmap/243.3/native.tsv`; the rows decided by hand, with their
+evidence, are in `native-hand.tsv`.
+
+- **Client**: the sprite array pointers moved +0x18 (crosses `+0x2560`, mapscenes `+0x2508`), the fields from the camera
+  block `+0x894d8` up +0x10.
+- **MenuManager** (`*(Client+0x413300)`): the menu model moved to `+0x170` with its view (`+0x2c8`, scroll `+0x2e8`), the
+  display to `+0x580`, shown to `+0x800`, the target state to `+0x810` (getter `0x469438`).
+- **Layouts changed**: the ambient sound vectors hold 8-byte owning pointers, the world list (`0xb0b810`) 16-byte entries
+  with the World* at `+8`; the menu model's `select` is vtable slot 3.
+
+## Build 242.3 (GNU build id `fd48d175738b53127a4859bf54cd6498929c6205`), the previous build
+
+The 242.3 `.so`, its Ghidra
 project and objdump are in `re/242/`). The 241.4 table below is the reference: its addresses map to 242.3 with
 `tools/protmap/port_offsets.py re/osclient.so re/242/osclient.so ADDR...` (code by relocation-masked instruction windows and,
 for a function entry, by its callers' matched calls; data through the ADRP and GOT references to it; vtables slot by
