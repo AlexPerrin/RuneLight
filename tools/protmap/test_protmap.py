@@ -915,5 +915,22 @@ class NativeStructs(unittest.TestCase):
         self.assertIn('naming no item: game.cpp:9 0x1', notes[0])
 
 
+class NativeItems(unittest.TestCase):
+    """Every native offset of the sources is an item: game.cpp's constexprs beside its Build entry (a Client offset
+    declared uint32_t is an 'off', an address 'addr', a prologue 'code') and an inline use of a named value."""
+
+    def test_game_constexprs_and_named_uses(self):
+        import rematch
+        _name, _ids, items = rematch.native_items()
+        kinds = {(f, n): k for f, n, k, _v, _c in items}
+        self.assertEqual(kinds[('game.cpp', 'kSceneLoad')], 'addr')
+        self.assertEqual(kinds[('game.cpp', 'kSceneLoadCode')], 'code')
+        self.assertEqual(kinds[('game.cpp', 'kDragged')], 'off')
+        self.assertEqual(kinds[('game.cpp', 'kTouchState')], 'off')  # the declaration's continuation line
+        self.assertEqual(kinds[('jni_bridge.cpp', 'kGameNew')], 'addr')
+        named = [n for f, n, k, _v, _c in items if k == 'named']
+        self.assertTrue(named)  # c + <a Build field's value> written inline
+
+
 if __name__ == '__main__':
     unittest.main()
