@@ -251,7 +251,7 @@ int world_flags() { uintptr_t c = client(); return c ? read_at<int32_t>(c + 0x2f
 namespace { std::string read_string(uintptr_t addr); }
 
 // World list loaded from slr.ws (parser 0x4320dc): a global container at 0xace6c0 with u64 count
-// +0x08 and World** +0x10; each World (0x68 bytes) is +0x00 id, +0x04 flags, +0x08 players,
+// +0x08 and +0x10 the entries (16 bytes each in 243.3, the World* at +8); each World (0x68 bytes) is +0x00 id, +0x04 flags, +0x08 players,
 // +0x10 host and +0x28 activity strings, +0x40 location. setWorld (0x439038) copies the picked
 // entry's id/flags/host to Client +0x3174/+0x2f64/+0x3098; the arg parser (0x43d39c) fills the
 // same fields when the game starts on a world from its arguments (the host is --gameaddress).
@@ -269,7 +269,7 @@ bool world_entry(int id, WorldEntry& out) {
     auto list = read_at<uintptr_t>(g_base + 0xb0b820);
     if (list && count <= 4096) {
         for (uint64_t i = 0; i < count; i++) {
-            auto w = read_at<uintptr_t>(list + i * 8);
+            auto w = read_at<uintptr_t>(list + i * 16 + 8);  // 243.3: 16-byte entries, the World* at +8 (setWorld 0x43ad74)
             if (!w || read_at<int32_t>(w) != id) continue;
             out.id = id;
             out.flags = read_at<int32_t>(w + 0x04);
@@ -469,7 +469,7 @@ bool change_world(int id, int flags, const std::string& host) {
     auto count = read_at<uint64_t>(g_base + 0xb0b818);
     auto list = read_at<uintptr_t>(g_base + 0xb0b820);
     for (uint64_t i = 0; list && count <= 4096 && i < count; i++) {
-        auto w = read_at<uintptr_t>(list + i * 8);
+        auto w = read_at<uintptr_t>(list + i * 16 + 8);  // 243.3: 16-byte entries, the World* at +8 (setWorld 0x43ad74)
         if (w && read_at<int32_t>(w) == id) {
             set_world(reinterpret_cast<const void*>(w));
             return true;
@@ -1896,7 +1896,7 @@ bool world_list(std::vector<WorldEntry>& out) {
     auto list = read_at<uintptr_t>(g_base + 0xb0b820);
     if (!list || count > 4096) return false;
     for (uint64_t i = 0; i < count; i++) {
-        auto w = read_at<uintptr_t>(list + i * 8);
+        auto w = read_at<uintptr_t>(list + i * 16 + 8);  // 243.3: 16-byte entries, the World* at +8 (setWorld 0x43ad74)
         if (!w) continue;
         WorldEntry e;
         e.id = read_at<int32_t>(w);
