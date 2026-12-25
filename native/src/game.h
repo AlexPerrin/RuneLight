@@ -706,7 +706,7 @@ std::vector<MenuEntry> read_menu(uintptr_t menu);  // a given menu model (the on
 bool menu_entry_for_path(uintptr_t menu, const uint64_t* path, size_t len, MenuEntry& out);
 // Rewrites an open menu entry's option/target (null = keep); index as in read_menu().
 bool menu_set_text(size_t index, const std::string* option, const std::string* target);
-uintptr_t menu_vtable();  // menu model vtable; slot 1 = select
+uintptr_t menu_vtable();  // the menu model's {clear, select} vtable slot pair; + 8 = select
 uintptr_t menu_select();  // expected value of that slot
 
 // Scene objects of the top-level scene, all planes (docs/offsets.md "Scene objects"). Game objects

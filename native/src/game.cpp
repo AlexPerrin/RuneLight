@@ -86,7 +86,8 @@ struct Build {
     uintptr_t tile_settings;
     uintptr_t get_enum_type;  // shared_ptr<EnumType> getEnumType(int id) (ENUM ops 3400-3411)
     // Menus: Client field holding the MenuManager* (built by the Client ctor 0x40c9b4 with
-    // 0x58dab8); the menu model's vtable, whose slot 1 = select(menu, path, x, y, flag) (0x56427c); ELF vaddrs.
+    // 0x58dab8); menu_vtable = the menu model's {clear, select} vtable slot pair (slot 1 of it = select(menu, path, x,
+    // y, flag), 0x56427c; vtable slots 0/1 in 242.3, 2/3 in 243.3, whose vptr is 0xa8d2a0); ELF vaddrs.
     uint32_t f_menu_manager;
     uintptr_t menu_vtable, menu_select;
     // const shared_ptr<LocType>* getLocType(int id): cache lookup/load (pointer to the cached
@@ -4180,7 +4181,7 @@ bool enum_def(int id, EnumDef& out) {
 
 namespace game {
 namespace {
-// MenuManager: +0x140 menu model (vtable menu_vtable), +0x7c0 menu shown (0 when closed).
+// MenuManager: +0x170 menu model (its select slot menu_vtable + 8), +0x800 menu shown (0 when closed).
 // Menu model: +0x140 vector of 0x18-byte nodes {EntryList*, u64 index, children vector*};
 // EntryList: +0x00 callbacks (0xa0 each: invoker at +0, storage at +0x10), +0x18 entries
 // (0x150 each). Entry: +0x50 target, +0xb8 option (24-byte strings, each followed by a small
