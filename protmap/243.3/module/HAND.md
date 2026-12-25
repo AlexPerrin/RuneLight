@@ -1,4 +1,6 @@
-# Not generated (136): each hand-written, with its reason
+Zone index table (11 of 16 indices): LOC_ADD_CHANGE_V4 0 (dispatcher case), LOC_ADD_CHANGE_V3 3 (dispatcher case), LOC_MERGE 5 (dispatcher case), OBJ_CUSTOMISE 7 (size and widths), OBJ_COUNT_V2 8 (size and widths), SOUND_AREA_V2 9 (dispatcher case), LOC_ANIM 10 (dispatcher case), OBJ_ENABLED_OPS 11 (size and widths), MAP_ANIM 13 (dispatcher case), OBJ_ADD_V3 14 (size and widths), LOC_DEL 15 (dispatcher case)
+
+# Not generated (141): each hand-written, with its reason
 
 Extended-info block bodies (extinfo.tsv; check-module checks a writer against it) and the prots below.
 
@@ -138,3 +140,43 @@ Extended-info block bodies (extinfo.tsv; check-module checks a writer against it
 - s2c 0 LOC_ADD_CHANGE_V4: zone index 0: the client layout is not fully read (0:p1 1:p1 2:p2Alt2 4:p1 5:p1 6:p1Alt1)
 - s2c 3 LOC_ADD_CHANGE_V3: zone index 3: the client layout is not fully read (0:p1Alt2 1:p1 2:p1Alt2 3:p1 4:p3Alt1 7:p1Alt3)
 - s2c 5 LOC_MERGE: zone index 5: no desktop encoder
+- s2c 1 (zone): zone index 1: no prot identified (no dispatcher case names it; size 37, 0:p2Alt2 2:p2Alt1: no single desktop zone prot of that size and widths)
+- s2c 2 (zone): zone index 2: no prot identified (no dispatcher case names it; size 7, 0:p4Alt2 4:p2 6:p1: no single desktop zone prot of that size and widths)
+- s2c 4 (zone): zone index 4: no prot identified (no dispatcher case names it; size 7, 0:p1Alt2 1:p2 3:p4Alt3: no single desktop zone prot of that size and widths)
+- s2c 6 (zone): zone index 6: no prot identified (no dispatcher case names it; size 24, 0:p2Alt1 2:p1 3:p3Alt1 6:p1Alt3 7:p2 9:p2Alt3 11:p2Alt2 13:p2 15:p2Alt2 17:p1 18:p1 19:p1 20:p1 21:p3Alt3: no single desktop zone prot of that size and widths)
+- s2c 12 (zone): zone index 12: no prot identified (no dispatcher case names it; size 18, 0:p3Alt3 3:p2 5:p2Alt1 7:p2 9:p2 11:p2Alt1 13:p1 15:p2Alt1 17:p1Alt1: no single desktop zone prot of that size and widths)
+
+# Generated with a width tie (32): fields of one width in the desktop order, no verified role in roles.tsv
+
+- c2s 4 OPNPC1_V2: 1 tied slots
+- c2s 8 OPOBJ2_V2: 3 tied slots
+- c2s 12 TELEPORT: 1 tied slots
+- c2s 14 OPOBJ1_V2: 3 tied slots
+- c2s 21 OPLOCT_V2: 4 tied slots
+- c2s 42 OPLOC4_V3: 2 tied slots
+- c2s 43 OPPLAYERT_V2: 2 tied slots
+- c2s 48 OPLOC1_V3: 2 tied slots
+- c2s 51 OPNPC3_V2: 1 tied slots
+- c2s 55 OPNPCT_V2: 2 tied slots
+- c2s 59 OPLOC1_V2: 3 tied slots
+- c2s 60 OPLOC3_V2: 3 tied slots
+- c2s 63 EVENT_NATIVE_MOUSE_CLICK_V2: 2 tied slots
+- c2s 64 OPNPC2_V2: 1 tied slots
+- c2s 66 EXAMINE_OBJ_V2: 2 tied slots
+- c2s 67 OPOBJ3_V2: 3 tied slots
+- c2s 72 OPOBJ5_V2: 3 tied slots
+- c2s 73 OPLOC2_V3: 2 tied slots
+- c2s 81 OPOBJ4_V2: 3 tied slots
+- c2s 87 SET_CHATFILTERSETTINGS: 2 tied slots
+- c2s 88 OPLOC2_V2: 3 tied slots
+- c2s 89 OPNPC4_V2: 1 tied slots
+- c2s 91 OPLOC5_V2: 3 tied slots
+- c2s 105 OPNPC5_V2: 1 tied slots
+- c2s 107 OPLOC5_V3: 2 tied slots
+- c2s 109 OPLOC3_V3: 2 tied slots
+- s2c 12 SYNTH_SOUND: 1 tied slots
+- s2c 25 SEND_PING: 1 tied slots
+- s2c 59 CAM_ROTATETO: 2 tied slots
+- s2c 66 CAM_SHAKE: 3 tied slots
+- s2c 110 CAM_SMOOTHRESET: 3 tied slots
+- s2c 123 CAM_ROTATEBY: 2 tied slots

@@ -65,8 +65,15 @@ def body_of(cls, fun):
     return m.group(1).split('\n') if m else None
 
 
-def assign(desk, client):
-    """[(desktop index)] per client field: the first unused desktop field of the same width; ties counted."""
+def assign(desk, client, roles=None):
+    """[(desktop index)] per client field: the field roles.tsv names for that slot (a revision's verified module),
+    else the first unused desktop field of the same width (counted as a tie when another could take it)."""
+    if roles:
+        keys = [key(d[1]) for d in desk]
+        order = [keys.index(r) if r in keys else None for r in roles]
+        if None not in order and sorted(order) == list(range(len(desk))) and len(roles) == len(client) and \
+                all(wire(desk[i][0])[0] == w for i, (_, w, _) in zip(order, client)):
+            return order, 0
     used, out, ties = set(), [], 0
     for _, w, _ in client:
         cands = [i for i, (t, _) in enumerate(desk) if i not in used and wire(t)[0] == w]
@@ -78,7 +85,15 @@ def assign(desk, client):
     return (out, ties) if len(used) == len(desk) else (None, 0)
 
 
-def gen_encoder(prot, text, cls, client):
+def key(expr):
+    """A desktop or module expression's message property: `message.coordGrid.packed` -> coordGrid, a val's name."""
+    if hasattr(expr, 'group'):
+        return expr.group(2)
+    m = re.search(r'message\.(\w+)', expr)
+    return m.group(1) if m else expr.strip()
+
+
+def gen_encoder(prot, text, cls, client, roles=None):
     """(kotlin class, ties) or (None, reason)."""
     lines = body_of(cls, 'encode')
     if lines is None:
@@ -88,7 +103,7 @@ def gen_encoder(prot, text, cls, client):
     if any(not re.match(r'\s*(val \w+ = .*|//.*)$', ln) for ln in other):
         return None, 'the desktop encoder is not straight-line (%s)' % other[0].strip()[:60]
     desk = [(m.group(1), m.group(2)) for _, m in writes if m]
-    order, ties = assign(desk, client)
+    order, ties = assign(desk, client, roles)
     if order is None:
         return None, 'the desktop writes %s, the client reads %s' % (' '.join(t for t, _ in desk), extract.fmt(client))
     name = re.match(r'public class (\w+)', cls).group(1)
@@ -100,7 +115,7 @@ def gen_encoder(prot, text, cls, client):
             '    override fun encode(%s) {\n%s\n    }\n}\n' % (name, head.group(1), prot, sig, '\n'.join(body))), ties
 
 
-def gen_decoder(prot, text, cls, client):
+def gen_decoder(prot, text, cls, client, roles=None):
     lines = body_of(cls, 'decode')
     if lines is None:
         return None, 'the desktop decoder has no decode body the generator reads'
@@ -111,7 +126,7 @@ def gen_decoder(prot, text, cls, client):
     if any(READ.match(ln) for ln in lines[n:]) or re.search(r'buffer\.', '\n'.join(lines[n:])):
         return None, 'the desktop decoder is not straight-line (reads after other code)'
     desk = [(m.group(3), m) for m in reads[:n] if m]
-    order, ties = assign(desk, client)
+    order, ties = assign(desk, client, roles)
     if order is None:
         return None, 'the desktop reads %s, the client writes %s' % (' '.join(t for t, _ in desk), extract.fmt(client))
     name = re.match(r'public class (\w+)', cls).group(1)
@@ -122,6 +137,33 @@ def gen_decoder(prot, text, cls, client):
     return ('public class Android%s%s{\n    override val prot: ClientProt = AndroidGameClientProt.%s\n\n'
             '    override fun decode(buffer: JagByteBuf)%s {\n%s\n    }\n}\n' % (name, head.group(1), prot, ret,
                                                                             '\n'.join(body))), ties
+
+
+def read_roles(rec):
+    """{(side, prot): [property per client field, in wire order]} of roles.tsv (seeded by `module --roles`)."""
+    out = {}
+    for r in match.read_tsv(os.path.join(rec, 'roles.tsv')):
+        out[(r[0], r[1])] = r[2].split()
+    return out
+
+
+def seed_roles(rec, rs, hand, prev=None):
+    """roles.tsv: the previous build's rows (one revision, one server), then for every codec of the verified
+    hand-written module whose transforms are the client's, the properties it writes in wire order."""
+    rows = {(r[0], r[1]): r for r in match.read_tsv(os.path.join(rec, '..', prev, 'roles.tsv'))} if prev else {}
+    rs.android = hand
+    hc = rs.android_codecs()
+    mapping = {(r[0], r[2]): r for r in match.read_tsv(os.path.join(rec, 'mapping.tsv'))}
+    for (side, prot), lay in sorted(hc.items()):
+        r = mapping.get((side, prot))
+        p = props(hand, side, prot, True)
+        if not r or not p or None in lay or len(p) != len(lay) or ' '.join(f.split(':')[1] for f in r[5].split()) != ' '.join(lay):
+            continue
+        rows.setdefault((side, prot), [side, prot, ' '.join(p), 'from %s' % hand.replace(os.path.expanduser('~'), '~')])
+    with open(os.path.join(rec, 'roles.tsv'), 'w') as f:
+        f.write('# side\tprot\tmessage property per client field (wire order)\tsource\n')
+        f.write(''.join('\t'.join(v) + '\n' for _, v in sorted(rows.items())))
+    return len(rows)
 
 
 def imports(texts, drop):
@@ -155,6 +197,26 @@ def zone(work, x, rows):
     return index, lay
 
 
+def zone_by_widths(index, lay, rs):
+    """The zone indices no dispatcher case names (prots sent only inside UPDATE_ZONE_PARTIAL_ENCLOSED): the one
+    desktop zone prot left of the same size and field widths."""
+    enc = desktop_units(os.path.join(rs.desktop, 'net/rsprot/protocol/game/outgoing'), 'GameServerProt')
+    zone = {p: [t for t, _ in (WRITE.match(ln).groups() for ln in (body_of(c, 'encode') or []) if WRITE.match(ln))]
+            for p, (_, c) in enc.items() if 'ZoneProtEncoder' in c}
+    free = {p: l for p, l in zone.items() if p not in index}
+    how = {}
+    for i, (size, fl) in sorted(lay.items()):
+        if i in index.values() or size == 'var' or not match.complete(fl, size):
+            continue
+        widths = sorted(w for _, w, _ in fl)
+        c = [p for p, l in free.items() if sorted(wire(t)[0] for t in l) == widths and sum(wire(t)[0] for t in l) == size]
+        if len(c) == 1:
+            index[c[0]] = i
+            how[c[0]] = 'size and widths'
+            del free[c[0]]
+    return how
+
+
 def generate(rec, work, rs, hand=None):
     rows = match.read_tsv(os.path.join(rec, 'mapping.tsv'))
     x = json.load(open(os.path.join(work, 'extracted.json')))
@@ -174,7 +236,10 @@ def generate(rec, work, rs, hand=None):
     enc = desktop_units(os.path.join(rs.desktop, 'net/rsprot/protocol/game/outgoing'), 'GameServerProt')
     dec = desktop_units(os.path.join(rs.desktop, 'net/rsprot/protocol/game/incoming'), 'GameClientProt')
     gen, hand_rows, ties, texts = {'s2c': [], 'c2s': []}, [], 0, {'s2c': [], 'c2s': []}
+    roles = read_roles(rec)
+    tied = []
     zindex, zlay = zone(work, x, rows)
+    zhow = zone_by_widths(zindex, zlay, rs)
     for r in rows:
         side, op, prot, size, how = r[0], int(r[1]), r[2], int(r[3]), r[4]
         if how == 'dead':
@@ -193,13 +258,15 @@ def generate(rec, work, rs, hand=None):
             hand_rows.append((side, op, prot, 'no desktop codec'))
             continue
         text, cls = units[prot]
-        k, t = (gen_encoder if side == 's2c' else gen_decoder)(prot, text, cls, sorted(cf))
+        k, t = (gen_encoder if side == 's2c' else gen_decoder)(prot, text, cls, sorted(cf), roles.get((side, prot)))
         if k is None:
             hand_rows.append((side, op, prot, t))
             continue
         gen[side].append(k)
         texts[side].append(text)
         ties += t
+        if t:
+            tied.append((side, op, prot, t))
     for side, fname, extra in (('s2c', 'AndroidGeneratedEncoders.kt', 'import net.rsprot.protocol.ServerProt'),
                                ('c2s', 'AndroidGeneratedDecoders.kt', 'import net.rsprot.protocol.ClientProt')):
         imp = imports(texts[side], r'\.prot\.Game(Server|Client)Prot$')
@@ -209,13 +276,20 @@ def generate(rec, work, rs, hand=None):
                                                                          os.path.basename(rec), '\n'.join(gen[side])))
     zgen, zhand = zone_file(out, rec, rs, zindex, zlay)
     hand_rows += zhand
+    hand_rows += [('s2c', i, '(zone)', 'zone index %d: no prot identified (no dispatcher case names it; size %s, '
+                   '%s: no single desktop zone prot of that size and widths)' % (i, s, extract.fmt(f) or 'no fields read'))
+                  for i, (s, f) in sorted(zlay.items()) if i not in zindex.values()]
+    zline = ', '.join('%s %d (%s)' % (p, i, zhow.get(p, 'dispatcher case')) for p, i in sorted(zindex.items(), key=lambda p: p[1]))
     with open(os.path.join(out, 'HAND.md'), 'w') as f:
+        f.write('Zone index table (%d of %d indices): %s\n\n' % (len(zindex), len(zlay), zline))
         f.write('# Not generated (%d): each hand-written, with its reason\n\n' % len(hand_rows))
         f.write('Extended-info block bodies (extinfo.tsv; check-module checks a writer against it) and the prots '
                 'below.\n\n')
         f.write(''.join('- %s %d %s: %s\n' % h for h in hand_rows))
+        f.write('\n# Generated with a width tie (%d): fields of one width in the desktop order, no verified role in '
+                'roles.tsv\n\n' % len(tied) + ''.join('- %s %d %s: %d tied slots\n' % t for t in tied))
     counts = {'encoders': len(gen['s2c']), 'decoders': len(gen['c2s']), 'zone': zgen, 'hand': len(hand_rows),
-              'ties': ties}
+              'tied codecs': len(tied)}
     if hand:
         counts['compare'] = compare(rec, out, rs, hand, zindex)
     json.dump(counts, open(os.path.join(out, 'counts.json'), 'w'), indent=1, sort_keys=True)
@@ -259,19 +333,21 @@ _PROPS = {}
 
 def props(root, side, prot, older=False):
     """The message properties a codec writes (encoder: `message.x`) or reads into (decoder: `val x =`), in order."""
-    key = (root, side)
-    if key not in _PROPS:
+    k = (root, side)
+    if k not in _PROPS:
         enum = 'AndroidGameServerProt' if side == 's2c' else 'AndroidGameClientProt'
         found = {}
         for f in glob.glob(os.path.join(root, '**', '*.kt'), recursive=True):
             for p, u in rsprot.units(open(f).read(), enum):
-                pat = r'buffer\.p\w+\(message\.(\w+)' if side == 's2c' else r'val (\w+)(?:: \w+)? = buffer\.g\w+\('
-                found.setdefault(p, re.findall(pat, u))
-        _PROPS[key] = found
-    got = _PROPS[key].get(prot)
+                if side == 's2c':
+                    found.setdefault(p, [key(e) for e in re.findall(r'buffer\.p\w+\((.*)\)\s*$', u, re.M)])
+                else:
+                    found.setdefault(p, re.findall(r'val (\w+)(?:: \w+)? = buffer\.g\w+\(', u))
+        _PROPS[k] = found
+    got = _PROPS[k].get(prot)
     if got is None and older:
         base = re.sub(r'_V\d+$', '', prot)
-        got = next((v for k, v in _PROPS[key].items() if re.sub(r'_V\d+$', '', k) == base), None)
+        got = next((v for n, v in _PROPS[k].items() if re.sub(r'_V\d+$', '', n) == base), None)
     return got or []
 
 

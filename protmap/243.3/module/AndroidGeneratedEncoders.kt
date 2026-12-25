@@ -84,8 +84,8 @@ public class AndroidChatFilterSettingsEncoder : MessageEncoder<ChatFilterSetting
         buffer: JagByteBuf,
         message: ChatFilterSettings,
     ) {
-        buffer.p1Alt3(message.publicChatFilter)
-        buffer.p1Alt2(message.tradeChatFilter)
+        buffer.p1Alt3(message.tradeChatFilter)
+        buffer.p1Alt2(message.publicChatFilter)
     }
 }
 
@@ -111,9 +111,9 @@ public class AndroidUpdateZonePartialFollowsV2Encoder : MessageEncoder<UpdateZon
         buffer: JagByteBuf,
         message: UpdateZonePartialFollowsV2,
     ) {
-        buffer.p1(message.level)
-        buffer.p1Alt3(message.zoneX)
         buffer.p1(message.zoneZ)
+        buffer.p1Alt3(message.zoneX)
+        buffer.p1(message.level)
     }
 }
 
@@ -164,8 +164,8 @@ public class AndroidNpcSpotAnimSpecificV2Encoder : MessageEncoder<NpcSpotAnimSpe
         buffer: JagByteBuf,
         message: NpcSpotAnimSpecificV2,
     ) {
-        buffer.p2Alt2(message.index)
-        buffer.p2Alt3(message.id)
+        buffer.p2Alt2(message.id)
+        buffer.p2Alt3(message.index)
         buffer.p1Alt3(message.slot)
         buffer.p4Alt1((message.height shl 16) or message.delay)
     }
@@ -220,11 +220,11 @@ public class AndroidMidiSongV2Encoder : MessageEncoder<MidiSongV2> {
         buffer: JagByteBuf,
         message: MidiSongV2,
     ) {
-        buffer.p2Alt1(message.id)
-        buffer.p2Alt3(message.fadeOutSpeed)
-        buffer.p2Alt1(message.fadeInDelay)
-        buffer.p2Alt3(message.fadeInSpeed)
         buffer.p2Alt1(message.fadeOutDelay)
+        buffer.p2Alt3(message.id)
+        buffer.p2Alt1(message.fadeInSpeed)
+        buffer.p2Alt3(message.fadeInDelay)
+        buffer.p2Alt1(message.fadeOutSpeed)
     }
 }
 
@@ -236,16 +236,16 @@ public class AndroidProjAnimSpecificV5Encoder : MessageEncoder<ProjAnimSpecificV
         buffer: JagByteBuf,
         message: ProjAnimSpecificV5,
     ) {
-        buffer.p4(message.end.packed)
+        buffer.p4(message.start.packed)
         buffer.p2Alt1(message.startTime)
         buffer.p1(message.angle)
         buffer.p2Alt2(message.id)
         buffer.p3Alt1(message.targetIndex)
         buffer.p3Alt1(message.sourceIndex)
-        buffer.p4Alt1(message.start.packed)
+        buffer.p4Alt1(message.end.packed)
+        buffer.p2Alt2(message.endTime)
+        buffer.p2(message.endHeight)
         buffer.p2Alt2(message.startHeight)
-        buffer.p2(message.endTime)
-        buffer.p2Alt2(message.endHeight)
         buffer.p2Alt2(message.progress)
     }
 }
@@ -271,14 +271,14 @@ public class AndroidObjAddSpecificEncoder : MessageEncoder<ObjAddSpecific> {
         buffer: JagByteBuf,
         message: ObjAddSpecific,
     ) {
-        buffer.p1Alt2(message.ownershipType)
+        buffer.p1Alt2(if (message.neverBecomesPublic) 1 else 0)
+        buffer.p2Alt1(message.id)
         buffer.p2Alt1(message.timeUntilPublic)
-        buffer.p2Alt1(message.timeUntilDespawn)
-        buffer.p4Alt2(message.quantity)
-        buffer.p1(message.opFlags.toInt())
-        buffer.p1Alt1(if (message.neverBecomesPublic) 1 else 0)
         buffer.p4Alt2(message.coordGrid.packed)
-        buffer.p2Alt3(message.id)
+        buffer.p1(message.ownershipType)
+        buffer.p1Alt1(message.opFlags.toInt())
+        buffer.p4Alt2(message.quantity)
+        buffer.p2Alt3(message.timeUntilDespawn)
     }
 }
 
@@ -290,8 +290,8 @@ public class AndroidIfMoveSubEncoder : MessageEncoder<IfMoveSub> {
         buffer: JagByteBuf,
         message: IfMoveSub,
     ) {
-        buffer.pCombinedIdAlt1(message.destinationCombinedId)
-        buffer.pCombinedId(message.sourceCombinedId)
+        buffer.pCombinedIdAlt1(message.sourceCombinedId)
+        buffer.pCombinedId(message.destinationCombinedId)
     }
 }
 
@@ -519,9 +519,9 @@ public class AndroidIfSetEventsV2Encoder : MessageEncoder<IfSetEventsV2> {
         message: IfSetEventsV2,
     ) {
         buffer.p2(message.start)
-        buffer.p4Alt1(message.events1)
-        buffer.p2Alt3(message.end)
         buffer.pCombinedIdAlt1(message.combinedId)
+        buffer.p2Alt3(message.end)
+        buffer.p4Alt1(message.events1)
         buffer.p4Alt3(message.events2)
     }
 }
@@ -547,9 +547,9 @@ public class AndroidMidiSwapEncoder : MessageEncoder<MidiSwap> {
         buffer: JagByteBuf,
         message: MidiSwap,
     ) {
-        buffer.p2Alt3(message.fadeOutDelay)
-        buffer.p2Alt1(message.fadeOutSpeed)
-        buffer.p2(message.fadeInDelay)
+        buffer.p2Alt3(message.fadeOutSpeed)
+        buffer.p2Alt1(message.fadeInDelay)
+        buffer.p2(message.fadeOutDelay)
         buffer.p2Alt1(message.fadeInSpeed)
     }
 }
@@ -562,10 +562,10 @@ public class AndroidObjCountSpecificEncoder : MessageEncoder<ObjCountSpecific> {
         buffer: JagByteBuf,
         message: ObjCountSpecific,
     ) {
-        buffer.p4Alt2(message.newQuantity)
+        buffer.p4Alt2(message.coordGrid.packed)
         buffer.p2Alt1(message.id)
         buffer.p4Alt1(message.oldQuantity)
-        buffer.p4Alt3(message.coordGrid.packed)
+        buffer.p4Alt3(message.newQuantity)
     }
 }
 
@@ -589,9 +589,9 @@ public class AndroidIfSetPlayerModelBaseColourEncoder : MessageEncoder<IfSetPlay
         buffer: JagByteBuf,
         message: IfSetPlayerModelBaseColour,
     ) {
-        buffer.p1Alt3(message.colour)
+        buffer.p1Alt3(message.index)
         buffer.pCombinedIdAlt1(message.combinedId)
-        buffer.p1Alt1(message.index)
+        buffer.p1Alt1(message.colour)
     }
 }
 
@@ -640,12 +640,12 @@ public class AndroidMidiSongWithSecondaryEncoder : MessageEncoder<MidiSongWithSe
         buffer: JagByteBuf,
         message: MidiSongWithSecondary,
     ) {
-        buffer.p2(message.primaryId)
-        buffer.p2Alt2(message.fadeInSpeed)
-        buffer.p2Alt3(message.fadeOutDelay)
-        buffer.p2Alt2(message.secondaryId)
+        buffer.p2(message.fadeInDelay)
+        buffer.p2Alt2(message.primaryId)
+        buffer.p2Alt3(message.fadeInSpeed)
+        buffer.p2Alt2(message.fadeOutDelay)
         buffer.p2Alt2(message.fadeOutSpeed)
-        buffer.p2Alt3(message.fadeInDelay)
+        buffer.p2Alt3(message.secondaryId)
     }
 }
 
@@ -657,8 +657,8 @@ public class AndroidMidiSongStopEncoder : MessageEncoder<MidiSongStop> {
         buffer: JagByteBuf,
         message: MidiSongStop,
     ) {
-        buffer.p2Alt3(message.fadeOutSpeed)
-        buffer.p2(message.fadeOutDelay)
+        buffer.p2Alt3(message.fadeOutDelay)
+        buffer.p2(message.fadeOutSpeed)
     }
 }
 
@@ -734,9 +734,9 @@ public class AndroidUpdateZoneFullFollowsV2Encoder : MessageEncoder<UpdateZoneFu
         buffer: JagByteBuf,
         message: UpdateZoneFullFollowsV2,
     ) {
-        buffer.p1Alt1(message.zoneZ)
-        buffer.p1Alt1(message.zoneX)
         buffer.p1Alt1(message.level)
+        buffer.p1Alt1(message.zoneX)
+        buffer.p1Alt1(message.zoneZ)
     }
 }
 
@@ -775,9 +775,9 @@ public class AndroidObjDelSpecificEncoder : MessageEncoder<ObjDelSpecific> {
         buffer: JagByteBuf,
         message: ObjDelSpecific,
     ) {
-        buffer.p4Alt2(message.coordGrid.packed)
-        buffer.p2(message.id)
         buffer.p4Alt2(message.quantity)
+        buffer.p2(message.id)
+        buffer.p4Alt2(message.coordGrid.packed)
     }
 }
 
@@ -789,13 +789,13 @@ public class AndroidCamMoveToCyclesV3Encoder : MessageEncoder<CamMoveToCyclesV3>
         buffer: JagByteBuf,
         message: CamMoveToCyclesV3,
     ) {
-        buffer.p2Alt3(message.height)
-        buffer.p1Alt1(if (message.heightRelative) 1 else 0)
-        buffer.p2(message.cycles)
+        buffer.p2Alt3(message.cycles)
+        buffer.p1Alt1(if (message.ignoreTerrain) 1 else 0)
+        buffer.p2(message.z)
         buffer.p2Alt2(message.x)
         buffer.p1Alt1(message.easing.id)
-        buffer.p1Alt1(if (message.ignoreTerrain) 1 else 0)
-        buffer.p2Alt1(message.z)
+        buffer.p1Alt1(if (message.heightRelative) 1 else 0)
+        buffer.p2Alt1(message.height)
     }
 }
 
@@ -819,8 +819,8 @@ public class AndroidIfSetModelV2Encoder : MessageEncoder<IfSetModelV2> {
         buffer: JagByteBuf,
         message: IfSetModelV2,
     ) {
-        buffer.pCombinedId(message.combinedId)
         buffer.p4(message.model)
+        buffer.pCombinedId(message.combinedId)
     }
 }
 
@@ -857,12 +857,12 @@ public class AndroidCamLookAtV3Encoder : MessageEncoder<CamLookAtV3> {
         buffer: JagByteBuf,
         message: CamLookAtV3,
     ) {
-        buffer.p2Alt3(message.z)
-        buffer.p2Alt1(message.x)
+        buffer.p2Alt3(message.x)
+        buffer.p2Alt1(message.height)
         buffer.p1(message.rate2)
         buffer.p1Alt2(message.rate)
         buffer.p1Alt1(if (message.heightRelative) 1 else 0)
-        buffer.p2Alt3(message.height)
+        buffer.p2Alt3(message.z)
     }
 }
 
@@ -886,13 +886,13 @@ public class AndroidCamRotateToCoordinateV3Encoder : MessageEncoder<CamRotateToC
         buffer: JagByteBuf,
         message: CamRotateToCoordinateV3,
     ) {
-        buffer.p2Alt1(message.cycles)
-        buffer.p1Alt1(if (message.heightRelative) 1 else 0)
-        buffer.p1(if (message.trackTarget) 1 else 0)
+        buffer.p2Alt1(message.height)
+        buffer.p1Alt1(if (message.trackTarget) 1 else 0)
+        buffer.p1(if (message.heightRelative) 1 else 0)
         buffer.p1(message.easing.id)
-        buffer.p2Alt2(message.z)
-        buffer.p2Alt3(message.x)
-        buffer.p2(message.height)
+        buffer.p2Alt2(message.cycles)
+        buffer.p2Alt3(message.z)
+        buffer.p2(message.x)
     }
 }
 
@@ -916,12 +916,12 @@ public class AndroidCamLookAtCyclesEncoder : MessageEncoder<CamLookAtCycles> {
         buffer: JagByteBuf,
         message: CamLookAtCycles,
     ) {
-        buffer.p2Alt2(message.cycles)
-        buffer.p1(message.easing.id)
-        buffer.p2Alt3(message.z)
-        buffer.p1Alt2(if (message.heightRelative) 1 else 0)
-        buffer.p2Alt3(message.x)
         buffer.p2Alt2(message.height)
+        buffer.p1(if (message.heightRelative) 1 else 0)
+        buffer.p2Alt3(message.z)
+        buffer.p1Alt2(message.easing.id)
+        buffer.p2Alt3(message.x)
+        buffer.p2Alt2(message.cycles)
     }
 }
 
@@ -933,15 +933,15 @@ public class AndroidCamMoveToArcV3Encoder : MessageEncoder<CamMoveToArcV3> {
         buffer: JagByteBuf,
         message: CamMoveToArcV3,
     ) {
-        buffer.p1Alt2(if (message.heightRelative) 1 else 0)
+        buffer.p1Alt2(if (message.ignoreTerrain) 1 else 0)
         buffer.p2(message.cycles)
-        buffer.p2Alt2(message.height)
-        buffer.p2Alt2(message.centerZ)
+        buffer.p2Alt2(message.destinationX)
+        buffer.p2Alt2(message.destinationZ)
         buffer.p1Alt1(message.easing.id)
+        buffer.p2Alt1(message.height)
         buffer.p2Alt1(message.centerX)
-        buffer.p2Alt1(message.destinationX)
-        buffer.p1Alt1(if (message.ignoreTerrain) 1 else 0)
-        buffer.p2Alt3(message.destinationZ)
+        buffer.p1Alt1(if (message.heightRelative) 1 else 0)
+        buffer.p2Alt3(message.centerZ)
     }
 }
 
@@ -967,11 +967,11 @@ public class AndroidCamMoveToV3Encoder : MessageEncoder<CamMoveToV3> {
         buffer: JagByteBuf,
         message: CamMoveToV3,
     ) {
-        buffer.p2Alt1(message.x)
-        buffer.p2(message.height)
-        buffer.p1(message.rate)
+        buffer.p2Alt1(message.z)
+        buffer.p2(message.x)
+        buffer.p1(if (message.heightRelative) 1 else 0)
+        buffer.p1Alt1(message.rate)
+        buffer.p2Alt2(message.height)
         buffer.p1Alt1(message.rate2)
-        buffer.p2Alt2(message.z)
-        buffer.p1Alt1(if (message.heightRelative) 1 else 0)
     }
 }

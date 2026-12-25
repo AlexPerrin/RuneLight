@@ -62,6 +62,8 @@ def main(cmd, rev):
         if validate.run(rec, work, rs, a['revision']):
             sys.exit(1)
     if cmd == 'module':
+        if a.get('reference'):
+            module.seed_roles(rec, rs, os.path.expanduser(a['reference']), a.get('prev'))
         print(module.generate(rec, work, rs, a.get('reference') and os.path.expanduser(a['reference'])))
     if cmd in ('generate', 'all'):
         match.generate(rec, rev)

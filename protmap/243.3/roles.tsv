@@ -1,0 +1,53 @@
+# side	prot	message property per client field (wire order)	source
+c2s	RESUME_PAUSEBUTTON	sub combinedId	from ~/src/rsprot-243/protocol/osrs-243/osrs-243-android
+s2c	AMBIENTSOUND_START	fade id	from ~/src/rsprot-243/protocol/osrs-243/osrs-243-android
+s2c	AMBIENTSOUND_STOP	fade	from ~/src/rsprot-243/protocol/osrs-243/osrs-243-android
+s2c	ANIM_SPECIFIC	delay id	from ~/src/rsprot-243/protocol/osrs-243/osrs-243-android
+s2c	CAM_LOOKAT_CYCLES	height heightRelative z easing x cycles	from ~/src/rsprot-243/protocol/osrs-243/osrs-243-android
+s2c	CAM_LOOKAT_V3	x height rate2 rate heightRelative z	from ~/src/rsprot-243/protocol/osrs-243/osrs-243-android
+s2c	CAM_MOVETO_ARC_V3	ignoreTerrain cycles destinationX destinationZ easing height centerX heightRelative centerZ	from ~/src/rsprot-243/protocol/osrs-243/osrs-243-android
+s2c	CAM_MOVETO_CYCLES_V3	cycles ignoreTerrain z x easing heightRelative height	from ~/src/rsprot-243/protocol/osrs-243/osrs-243-android
+s2c	CAM_MOVETO_V3	z x heightRelative rate height rate2	from ~/src/rsprot-243/protocol/osrs-243/osrs-243-android
+s2c	CAM_ROTATETO_COORDINATE_V3	height trackTarget heightRelative easing cycles z x	from ~/src/rsprot-243/protocol/osrs-243/osrs-243-android
+s2c	CAM_SKYBOX	model	from ~/src/rsprot-243/protocol/osrs-243/osrs-243-android
+s2c	CHAT_FILTER_SETTINGS	tradeChatFilter publicChatFilter	from ~/src/rsprot-243/protocol/osrs-243/osrs-243-android
+s2c	CHAT_FILTER_SETTINGS_PRIVATECHAT	privateChatFilter	from ~/src/rsprot-243/protocol/osrs-243/osrs-243-android
+s2c	IF_CLEARINV	combinedId	from ~/src/rsprot-243/protocol/osrs-243/osrs-243-android
+s2c	IF_CLOSESUB	combinedId	from ~/src/rsprot-243/protocol/osrs-243/osrs-243-android
+s2c	IF_MOVESUB	sourceCombinedId destinationCombinedId	from ~/src/rsprot-243/protocol/osrs-243/osrs-243-android
+s2c	IF_OPENSUB	interfaceId destinationCombinedId type	from ~/src/rsprot-243/protocol/osrs-243/osrs-243-android
+s2c	IF_OPENTOP	interfaceId	from ~/src/rsprot-243/protocol/osrs-243/osrs-243-android
+s2c	IF_SETANIM	combinedId anim	from ~/src/rsprot-243/protocol/osrs-243/osrs-243-android
+s2c	IF_SETEVENTS_V2	start combinedId end events1 events2	from ~/src/rsprot-243/protocol/osrs-243/osrs-243-android
+s2c	IF_SETHIDE	hidden combinedId	from ~/src/rsprot-243/protocol/osrs-243/osrs-243-android
+s2c	IF_SETMODEL_V2	model combinedId	from ~/src/rsprot-243/protocol/osrs-243/osrs-243-android
+s2c	IF_SETNPCHEAD_ACTIVE	index combinedId	from ~/src/rsprot-243/protocol/osrs-243/osrs-243-android
+s2c	IF_SETOBJECT	obj count combinedId	from ~/src/rsprot-243/protocol/osrs-243/osrs-243-android
+s2c	IF_SETPLAYERMODEL_BASECOLOUR	index combinedId colour	from ~/src/rsprot-243/protocol/osrs-243/osrs-243-android
+s2c	IF_SETPLAYERMODEL_BODYTYPE	combinedId bodyType	from ~/src/rsprot-243/protocol/osrs-243/osrs-243-android
+s2c	IF_SETPLAYERMODEL_OBJ	obj combinedId	from ~/src/rsprot-243/protocol/osrs-243/osrs-243-android
+s2c	IF_SETPLAYERMODEL_SELF	combinedId copyObjs	from ~/src/rsprot-243/protocol/osrs-243/osrs-243-android
+s2c	IF_SETPOSITION	combinedId x y	from ~/src/rsprot-243/protocol/osrs-243/osrs-243-android
+s2c	IF_SETROTATESPEED	combinedId ySpeed xSpeed	from ~/src/rsprot-243/protocol/osrs-243/osrs-243-android
+s2c	MIDI_SONG_STOP	fadeOutDelay fadeOutSpeed	from ~/src/rsprot-243/protocol/osrs-243/osrs-243-android
+s2c	MIDI_SONG_V2	fadeOutDelay id fadeInSpeed fadeInDelay fadeOutSpeed	from ~/src/rsprot-243/protocol/osrs-243/osrs-243-android
+s2c	MIDI_SONG_WITHSECONDARY	fadeInDelay primaryId fadeInSpeed fadeOutDelay fadeOutSpeed secondaryId	from ~/src/rsprot-243/protocol/osrs-243/osrs-243-android
+s2c	MIDI_SWAP	fadeOutSpeed fadeInDelay fadeOutDelay fadeInSpeed	from ~/src/rsprot-243/protocol/osrs-243/osrs-243-android
+s2c	MINIMAP_TOGGLE	minimapState	from ~/src/rsprot-243/protocol/osrs-243/osrs-243-android
+s2c	NPC_ANIM_SPECIFIC	delay index id	from ~/src/rsprot-243/protocol/osrs-243/osrs-243-android
+s2c	NPC_HEADICON_SPECIFIC	headIconSlot spriteIndex spriteGroup index	from ~/src/rsprot-243/protocol/osrs-243/osrs-243-android
+s2c	NPC_SPOTANIM_SPECIFIC_V2	id index slot height	from ~/src/rsprot-243/protocol/osrs-243/osrs-243-android
+s2c	OBJ_ADD_SPECIFIC	neverBecomesPublic id timeUntilPublic coordGrid ownershipType opFlags quantity timeUntilDespawn	from ~/src/rsprot-243/protocol/osrs-243/osrs-243-android
+s2c	OBJ_COUNT_SPECIFIC	coordGrid id oldQuantity newQuantity	from ~/src/rsprot-243/protocol/osrs-243/osrs-243-android
+s2c	OBJ_DEL_SPECIFIC	quantity id coordGrid	from ~/src/rsprot-243/protocol/osrs-243/osrs-243-android
+s2c	OBJ_ENABLED_OPS_SPECIFIC	opFlags id coordGrid	from ~/src/rsprot-243/protocol/osrs-243/osrs-243-android
+s2c	OBJ_UNCUSTOMISE_SPECIFIC	coordGrid id quantity	from ~/src/rsprot-243/protocol/osrs-243/osrs-243-android
+s2c	PROJANIM_SPECIFIC_V5	start startTime angle id targetIndex sourceIndex end endTime endHeight startHeight progress	from ~/src/rsprot-243/protocol/osrs-243/osrs-243-android
+s2c	SET_NPC_UPDATE_ORIGIN	originX originZ	from ~/src/rsprot-243/protocol/osrs-243/osrs-243-android
+s2c	UPDATE_RUNENERGY_V2	runenergy	from ~/src/rsprot-243/protocol/osrs-243/osrs-243-android
+s2c	UPDATE_RUNWEIGHT	runweight	from ~/src/rsprot-243/protocol/osrs-243/osrs-243-android
+s2c	UPDATE_STAT_V2	stat invisibleBoostedLevel currentLevel experience	from ~/src/rsprot-243/protocol/osrs-243/osrs-243-android
+s2c	UPDATE_ZONE_FULL_FOLLOWS_V2	level zoneX zoneZ	from ~/src/rsprot-243/protocol/osrs-243/osrs-243-android
+s2c	UPDATE_ZONE_PARTIAL_FOLLOWS_V2	zoneZ zoneX level	from ~/src/rsprot-243/protocol/osrs-243/osrs-243-android
+s2c	VARP_LARGE	value id	from ~/src/rsprot-243/protocol/osrs-243/osrs-243-android
+s2c	VARP_SMALL	id value	from ~/src/rsprot-243/protocol/osrs-243/osrs-243-android

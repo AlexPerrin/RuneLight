@@ -5,6 +5,10 @@ import net.rsprot.protocol.ServerProt
 import net.rsprot.protocol.game.outgoing.zone.payload.LocAnim
 import net.rsprot.protocol.game.outgoing.zone.payload.LocDel
 import net.rsprot.protocol.game.outgoing.zone.payload.MapAnim
+import net.rsprot.protocol.game.outgoing.zone.payload.ObjAddV3
+import net.rsprot.protocol.game.outgoing.zone.payload.ObjCountV2
+import net.rsprot.protocol.game.outgoing.zone.payload.ObjCustomise
+import net.rsprot.protocol.game.outgoing.zone.payload.ObjEnabledOps
 import net.rsprot.protocol.game.outgoing.zone.payload.SoundAreaV2
 
 /** Zone prots of protmap/243.3: the index the dispatcher passes the zone function (also the sub-opcode in UPDATE_ZONE_PARTIAL_ENCLOSED) and each payload in the zone function's order and transforms. */
@@ -12,10 +16,34 @@ public object AndroidZoneProts {
     public const val LOC_ADD_CHANGE_V4: Int = 0
     public const val LOC_ADD_CHANGE_V3: Int = 3
     public const val LOC_MERGE: Int = 5
+    public const val OBJ_CUSTOMISE: Int = 7
+    public const val OBJ_COUNT_V2: Int = 8
     public const val SOUND_AREA_V2: Int = 9
     public const val LOC_ANIM: Int = 10
+    public const val OBJ_ENABLED_OPS: Int = 11
     public const val MAP_ANIM: Int = 13
+    public const val OBJ_ADD_V3: Int = 14
     public const val LOC_DEL: Int = 15
+
+    /** OBJ_CUSTOMISE, zone index 7. */
+    public fun writeObjCustomise(buffer: JagByteBuf, message: ObjCustomise) {
+        buffer.p1(message.coordInZonePacked)
+        buffer.p2(message.model)
+        buffer.p4Alt3(message.quantity)
+        buffer.p2Alt2(message.recol)
+        buffer.p2(message.id)
+        buffer.p2Alt3(message.recolIndex)
+        buffer.p2Alt1(message.retexIndex)
+        buffer.p2(message.retex)
+    }
+
+    /** OBJ_COUNT_V2, zone index 8. */
+    public fun writeObjCountV2(buffer: JagByteBuf, message: ObjCountV2) {
+        buffer.p4Alt2(message.newQuantity)
+        buffer.p2(message.id)
+        buffer.p1Alt3(message.coordInZonePacked)
+        buffer.p4Alt1(message.oldQuantity)
+    }
 
     /** SOUND_AREA_V2, zone index 9. */
     public fun writeSoundAreaV2(buffer: JagByteBuf, message: SoundAreaV2) {
@@ -34,12 +62,31 @@ public object AndroidZoneProts {
         buffer.p1(message.locPropertiesPacked)
     }
 
+    /** OBJ_ENABLED_OPS, zone index 11. */
+    public fun writeObjEnabledOps(buffer: JagByteBuf, message: ObjEnabledOps) {
+        buffer.p1(message.coordInZonePacked)
+        buffer.p1Alt1(message.opFlags.toInt())
+        buffer.p2(message.id)
+    }
+
     /** MAP_ANIM, zone index 13. */
     public fun writeMapAnim(buffer: JagByteBuf, message: MapAnim) {
         buffer.p2Alt2(message.id)
         buffer.p1(message.height)
         buffer.p2Alt3(message.delay)
         buffer.p1Alt2(message.coordInZonePacked)
+    }
+
+    /** OBJ_ADD_V3, zone index 14. */
+    public fun writeObjAddV3(buffer: JagByteBuf, message: ObjAddV3) {
+        buffer.p2Alt3(message.id)
+        buffer.p1Alt1(message.coordInZonePacked)
+        buffer.p1Alt3(message.opFlags.toInt())
+        buffer.p2Alt1(message.timeUntilPublic)
+        buffer.p1Alt2(message.ownershipType)
+        buffer.p1(if (message.neverBecomesPublic) 1 else 0)
+        buffer.p4(message.quantity)
+        buffer.p2Alt2(message.timeUntilDespawn)
     }
 
     /** LOC_DEL, zone index 15. */
