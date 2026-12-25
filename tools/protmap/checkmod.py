@@ -9,7 +9,9 @@ Checked, each failure named:
   round-trip  every mapped prot against the codec the server uses (rsprot.Rev.server_codecs): the module's, else the
               RSProt desktop codec it falls back to ('falls back to desktop <Codec>: <desktop fields>, client <fields>',
               a failure when they differ); the same row check as protmap check (validate.row_check: fixed fields
-              field by field, reader-call segments as token sequences); what is not run is counted by its reason
+              field by field, reader-call segments as token sequences); a row the client's code is read only in part
+              still fails when the codec contradicts the part read ('(part) the client reads ..': validate.part_check);
+              what is not run is counted by its reason
   extinfo     the player and NPC writers against extinfo.tsv: each named block the client reads written (none dropped),
               each block written at a flag the client reads, in the
               client's order, its encoder's transforms the block's fields (a fixed block: equal and filling its size;

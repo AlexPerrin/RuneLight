@@ -88,7 +88,12 @@ extracted.json `variants`) and every one must be a path of the codec; a test of 
 read value) is no packet path. A byte set to one of a few constants takes the transform under which they are small
 values (0x80 0x7f 0x7e: Alt3). Between read
 parts a segment the client leaves empty is empty: a codec that writes there fails (a field on the wrong side of a
-string). A row not run names its reason in check.md's 'Not run' list.
+string). A row the client's code is read only in part (bytes taken in pieces or through a call not followed) still fails
+when the codec contradicts the part read: each field read at a known offset (from the packet's start, past a reader
+the codec has there too, past a call of a fixed size) must take the codec's bytes there, in their order and under
+their transforms, a branching codec failing when every path does, and a fixed packet's codec must fill its size; not
+compared are a field whose transform is not read and a plain p1 next to another (one value read in pieces). A row not
+run has no such contradiction and names its reason in check.md's 'Not run' list.
 
 241.4, 242.3 and 242r (242.3 in RSProt 243's names) are records of the revision-keyed process; 243 is 243.2's record made
 by it from 242r (fork-revision-243), kept as the reference the derived 243.2 was checked against (now equal: the clan
@@ -136,9 +141,14 @@ roles.tsv (305 fields from it in all, equal by construction), 1 it has no codec 
 run, every extended-info block the client names written); on a28df3b5 the 10 blocks it drops (player freeze,
 transparency; NPC transparency, head, head icon and body customisation, base animation set, freeze, level change,
 name change: 7dafe0ab writes them); on 135e5490 the 17 blocks it drops (those 10, the player's
-tinting, spotanim, say and exact move and the NPC's exact move, spotanim and tinting); on the generated module alone, 2
-fallbacks to desktop codecs of another layout (MOVE_MINIMAPCLICK, EVENT_NATIVE_MOUSE_CLICK_V2: ties it leaves to the
-hand-written module). Zone index 16 of 16.
+tinting, spotanim, say and exact move and the NPC's exact move, spotanim and tinting); on the generated module alone
+(184 pass, 21 fail, 45 not run), 21 fallbacks to desktop codecs of another layout, which the hand-written module's
+codecs replace. 2 the client's whole layout contradicts: the ties MOVE_MINIMAPCLICK, EVENT_NATIVE_MOUSE_CLICK_V2. 19
+the part read does: 15 rows of HAND.md (MIDI_JINGLE, IF_SETSCROLLPOS, VARP_LONG, IF_SETNPCHEAD, IF_SETANGLE,
+UPDATE_ZONE_PARTIAL_ENCLOSED_V2, MAP_ANIM_SPECIFIC, IF_SETCOLOUR, UPDATE_INV_FULL, PLAYER_SPOTANIM_SPECIFIC_V2,
+LOC_ANIM_SPECIFIC, OBJ_CUSTOMISE_SPECIFIC, OBJ_CUSTOMISE_SPECIFIC_V2, LOC_ADD_CHANGE_V3, LOC_ADD_CHANGE_V4) and 4 zone
+prots (LOC_DEL, LOC_ANIM, SOUND_AREA_V2, MAP_ANIM) whose payload writer is generated (AndroidZoneProts.kt) and whose
+encoder as a packet of its own, a call of that writer, is not. Zone index 16 of 16.
 
 The check failures of 241.4 (c2s 31 MOVE_GAMECLICK, 38 OPLOC6, s2c 108 CAM_TARGET_V4: the 241 module's branching
 encoder writes the selector p1Alt2, the client reads p1Alt3) and 242.3 / 242.4 (c2s 76 OPPLAYERT field 3: the sender

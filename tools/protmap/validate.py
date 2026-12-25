@@ -15,6 +15,13 @@ import match
 import rsprot
 
 
+# each transform's wire bytes by the significance of the value's byte they carry (0 the least)
+ORDER = {2: {'': [1, 0], 'Alt1': [0, 1], 'Alt2': [1, 0], 'Alt3': [0, 1]},
+         3: {'': [2, 1, 0], 'Alt1': [0, 1, 2], 'Alt2': [2, 0, 1], 'Alt3': [1, 2, 0]},
+         4: {'': [3, 2, 1, 0], 'Alt1': [0, 1, 2, 3], 'Alt2': [1, 0, 3, 2], 'Alt3': [2, 3, 0, 1]}}
+ORDER[8] = {alt: [s + 4 for s in o] + o for alt, o in ORDER[4].items()}  # RSProt's p8Alt*: the high p4Alt*, then the low
+
+
 def enc(t, v):
     """RSProt's write of value v with transform t: the wire bytes."""
     w = int(t[1])
@@ -22,10 +29,7 @@ def enc(t, v):
     alt = t[2:]
     if w == 1:
         return [{'': b[0], 'Alt1': (b[0] + 128) & 0xff, 'Alt2': (-b[0]) & 0xff, 'Alt3': (128 - b[0]) & 0xff}[alt]]
-    order = {2: {'': [1, 0], 'Alt1': [0, 1], 'Alt2': [1, 0], 'Alt3': [0, 1]},
-             3: {'': [2, 1, 0], 'Alt1': [0, 1, 2], 'Alt2': [2, 0, 1], 'Alt3': [1, 2, 0]},
-             4: {'': [3, 2, 1, 0], 'Alt1': [0, 1, 2, 3], 'Alt2': [1, 0, 3, 2], 'Alt3': [2, 3, 0, 1]},
-             8: {'': [7, 6, 5, 4, 3, 2, 1, 0]}}[w][alt]
+    order = ORDER[w][alt]
     out = [b[i] for i in order]
     if w == 2 and alt in ('Alt2', 'Alt3'):  # the low byte goes +128
         j = order.index(0)
@@ -40,10 +44,7 @@ def dec(t, data):
     if w == 1:
         x = data[0]
         return {'': x, 'Alt1': (x - 128) & 0xff, 'Alt2': (-x) & 0xff, 'Alt3': (128 - x) & 0xff}[alt]
-    order = {2: {'': [1, 0], 'Alt1': [0, 1], 'Alt2': [1, 0], 'Alt3': [0, 1]},
-             3: {'': [2, 1, 0], 'Alt1': [0, 1, 2], 'Alt2': [2, 0, 1], 'Alt3': [1, 2, 0]},
-             4: {'': [3, 2, 1, 0], 'Alt1': [0, 1, 2, 3], 'Alt2': [1, 0, 3, 2], 'Alt3': [2, 3, 0, 1]},
-             8: {'': [7, 6, 5, 4, 3, 2, 1, 0]}}[w][alt]
+    order = ORDER[w][alt]
     data = list(data)
     if w == 2 and alt in ('Alt2', 'Alt3'):
         j = order.index(0)
@@ -52,19 +53,91 @@ def dec(t, data):
 
 
 def round_trip(codec, client, rnd):
-    """None when every value survives codec -> wire -> client, else the first failure."""
-    vals = [rnd.randrange(1 << (8 * int(t[1]))) for t in codec]
-    wire = [x for t, v in zip(codec, vals) for x in enc(t, v)]
-    if len(client) != len(vals) or len(wire) != sum(w for _, w, _ in client):
-        return 'shape', 'codec %s, client %s' % (' '.join(codec), ' '.join(n or '?' for _, _, n in sorted(client)))
-    got = [dec(n, wire[k:k + w]) for k, w, n in sorted(client)]
-    for i, (a, b) in enumerate(zip(vals, got)):
-        if a != b:
-            return 'fail', 'field %d: codec %s, client %s' % (i, codec[i], sorted(client)[i][2])
+    """None when every value survives codec -> wire -> client, else the first failure. The values are random, then
+    each field's bytes 1, 2, ..: a random byte can read the same through two transforms (0x40 is 0x80 - 0x40)."""
+    for vals in ([rnd.randrange(1 << (8 * int(t[1]))) for t in codec],
+                 [sum((i + 1) << (8 * i) for i in range(int(t[1]))) for t in codec]):
+        data = [x for t, v in zip(codec, vals) for x in enc(t, v)]
+        if len(client) != len(vals) or len(data) != sum(w for _, w, _ in client):
+            return 'shape', 'codec %s, client %s' % (' '.join(codec), ' '.join(n or '?' for _, _, n in sorted(client)))
+        got = [dec(n, data[k:k + w]) for k, w, n in sorted(client)]
+        for i, (a, b) in enumerate(zip(vals, got)):
+            if a != b:
+                return 'fail', 'field %d: codec %s, client %s' % (i, codec[i], sorted(client)[i][2])
     return None
 
 
 READERS = ('str', 'smart', 'huffman')
+
+
+def wire(t):
+    """[(significance, byte transform)] of transform t's wire bytes: p2Alt2 is [(1, ''), (0, 'Alt1')]."""
+    w, alt = int(t[1]), t[2:]
+    if w == 1:
+        return [(0, alt)]
+    return [(s, 'Alt1' if w == 2 and s == 0 and alt in ('Alt2', 'Alt3') else '') for s in ORDER[w][alt]]
+
+
+def contradicted(run, seg):
+    """The first field the client reads (seg: offset, width, transform) that a codec's fixed run writes otherwise, as
+    text, or None. A field may be a part of a wider codec field when its bytes carry consecutive bytes of that value
+    under the same transforms. Not compared: a field past the run, one with an unread transform, and a plain p1 next
+    to another (a value read in pieces: a byte may lose its transform to the arithmetic around it)."""
+    at = [(i, s, x) for i, t in enumerate(run) for s, x in wire(t)]
+    plain = {k for k, _, n in seg if n == 'p1'}
+    for k, w, n in sorted(seg):
+        if n is None or k >= len(at) or n == 'p1' and plain & {k - 1, k + 1}:
+            continue
+        got, want = at[k:k + w], wire(n)
+        if len(got) < w or len({i for i, _, _ in got}) > 1 or [x for _, _, x in got] != [x for _, x in want] or \
+                w > 1 and len({g[1] - c[0] for g, c in zip(got, want)}) > 1:
+            return 'the client reads %s at byte %d, the codec writes %s' % (n, k, ' '.join(run))
+    return None
+
+
+def cut(codec):
+    """A codec's tokens as its fixed runs and the tokens between them."""
+    runs, kinds = [[]], []
+    for t in codec:
+        if re.match(r'p\d', t):
+            runs[-1].append(t)
+        else:
+            kinds.append(t)
+            runs.append([])
+    return runs, kinds
+
+
+def part_check(codec, segs, calls, size):
+    """What a row not compared whole still shows: None, or why the codec contradicts the bytes the client is read to
+    take. Each segment is compared while its offset in the codec is known: from the start, past each reader the codec
+    has there too, and past a call that reads a fixed number of bytes. A branching codec fails when each path does."""
+    if isinstance(codec, rsprot.Branches):
+        whys = [part_check(p, segs, calls, None) for p in codec.paths]
+        return whys[0] if whys and all(whys) else None
+    if not isinstance(codec, (list, tuple)) or not codec or None in codec:
+        return None
+    runs, kinds = cut(codec)
+    n = sum(int(t[1]) for t in runs[0])
+    if size is not None and size >= 0 and not kinds and n != size:
+        return 'the codec %s is %d bytes, the packet %d' % (' '.join(codec), n, size)
+    i = base = 0
+    for j, seg in enumerate(segs):
+        why = contradicted(runs[i], [(base + k, w, t) for k, w, t in seg])
+        if why:
+            return why
+        if j == len(calls):
+            return None
+        fixed = re.search(r'position P(\d+)\)$', calls[j])
+        if fixed:
+            seg = sorted(seg)
+            if seg and (seg[0][0] != 0 or any(a[0] + a[1] != b[0] for a, b in zip(seg, seg[1:]))):
+                return None
+            base += sum(w for _, w, _ in seg) + int(fixed.group(1))
+        elif i < len(kinds) and calls[j] in READERS and calls[j] == kinds[i]:
+            i, base = i + 1, 0
+        else:
+            return None
+    return None
 
 
 def entry(call):
@@ -140,13 +213,7 @@ def sequence(codec, segs, calls, rnd):
         if not any(k == n for k, _, _ in seg) and n != sum(w for _, w, _ in seg):
             return 'skip', 'the codec takes the rest of the packet from byte %d, where the client writes no field boundary' % n
         segs, codec = segs[:-1] + [[f for f in seg if f[0] < n]], codec[:-1]
-    runs, kinds = [[]], []
-    for t in codec:
-        if t in READERS or not re.match(r'p\d', t):
-            kinds.append(t)
-            runs.append([])
-        else:
-            runs[-1].append(t)
+    runs, kinds = cut(codec)
     reps = [i for i, k in enumerate(kinds) if k == 'rest' or k.startswith('loop(')]
     cloops = [i for i, c in enumerate(calls) if c.startswith('loop:')]
     if reps != cloops and len(reps) == len(cloops):
@@ -165,7 +232,10 @@ def sequence(codec, segs, calls, rnd):
         if seg and (sorted(seg)[0][0] != 0 or any(a[0] + a[1] != b[0] for a, b in zip(sorted(seg), sorted(seg)[1:]))):
             return 'skip', 'a segment between reader calls not fully read'
     blind = [(k, w) for seg in segs for k, w, n in seg if n is None]
-    if blind:
+    size = [sum(int(t[1]) for t in run) for run in runs]
+    # not run when the codec's parts have the client's order and sizes (a reader after the client's last known read
+    # may be one the extractor missed)
+    if blind and kinds[:len(calls)] == calls and size[:len(segs)] == [sum(w for _, w, _ in seg) for seg in segs]:
         return 'skip', 'a field whose transform the extractor does not read (%d bytes)' % blind[0][1]
     if kinds != calls or len(runs) != len(segs):
         return 'fail', 'codec %s, client %s' % (' '.join(codec), ' '.join(flat(segs, calls)))
@@ -239,9 +309,37 @@ def client_paths(side, size, e, ctx=None):
     return out, None
 
 
+def zone_payload(side, op, e, ctx):
+    """A zone stub's payload as the zone function reads it: (size or 'var', fields), or None for another row."""
+    if side == 's2c' and op in ctx['zstubs'] and not any(e.get('segments') or []) and \
+            [c.split(':')[0] for c in e.get('calls') or []] == ['call ' + ctx['zfn']]:
+        return ctx['zlay'].get(ctx['zstubs'][op], ('var', []))
+    return None
+
+
 def row_check(side, op, prot, size, e, c, tok, ctx, rnd):
     """One mapped row's round-trip against codec layout c / tokens tok (the server's codec: the module's, else the
-    desktop one it falls back to): ('pass', None), ('fail', why), ('shape', why) or ('skip', the specific reason)."""
+    desktop one it falls back to): ('pass', None), ('fail', why), ('shape', why) or ('skip', the specific reason).
+    A row not compared whole still fails when the codec contradicts the part the client is read to take."""
+    res, why = whole_check(side, op, prot, size, e, c, tok, ctx, rnd)
+    if res not in ('skip', 'shape'):
+        return res, why
+    zone = zone_payload(side, op, e, ctx)
+    if zone:
+        seqs = [([zone[1]], [])]
+    elif e.get('variants') or e.get('segments') is not None:
+        seqs = e.get('variants') or [(e['segments'], e['calls'])]
+    elif 'senders' in e:  # a var-size sender's fields start at its size header, not at the payload
+        seqs = [([s['fields']], []) for s in e['senders']] if size >= 0 else []
+    else:
+        seqs = [([e['fields']], [])]
+    codec = tok if isinstance(tok, (list, rsprot.Branches)) and tok else c
+    bad = next((w for w in (part_check(codec, segs, calls, size) for segs, calls in seqs) if w), None)
+    return ('fail', '(part) ' + bad) if bad else (res, why)
+
+
+def whole_check(side, op, prot, size, e, c, tok, ctx, rnd):
+    """row_check's comparison of the whole row."""
     cf = match.client_fields(e)
     why = 'var-size' if size < 0 else 'no codec on either side (Android module or desktop)' if c is None else \
         'codec not straight-line' if None in c else 'client layout not fully read' if not match.complete(cf, size) \

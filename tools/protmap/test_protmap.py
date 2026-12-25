@@ -559,8 +559,68 @@ class SegmentOrder(unittest.TestCase):
     def test_unread_zone_payload_is_not_run(self):
         ctx = {'zfn': 'FUN_1', 'zstubs': {5: 2}, 'zlay': {2: (14, [])}, 'named': {}, 'zone_writers': {'Z'}}
         e = {'fields': [], 'segments': [[], []], 'calls': ['call FUN_1']}
-        got = validate.row_check('s2c', 5, 'Z', 14, e, ['p1'], ['p1'], ctx, self.rnd)
+        got = validate.row_check('s2c', 5, 'Z', 14, e, ['p8', 'p4', 'p2'], ['p8', 'p4', 'p2'], ctx, self.rnd)
         self.assertEqual(got, ('skip', 'the zone payload\'s 14 bytes not read'))
+
+
+class PartRead(unittest.TestCase):
+    """A row the client's code is read only in part: a codec that contradicts the read part fails, the rest is not run."""
+    rnd = __import__('random').Random(1)
+    ctx = {'zfn': 'none', 'zstubs': {}, 'zlay': {}, 'named': {}, 'zone_writers': set()}
+
+    def check(self, size, codec, **e):
+        fixed = codec if not isinstance(codec, rsprot.Branches) else [None]
+        return validate.row_check('s2c', 1, 'X', size, dict({'fields': []}, **e), fixed, codec, self.ctx, self.rnd)[0]
+
+    def test_field_read_in_pieces(self):  # 243.3 MAP_ANIM_SPECIFIC: the coordinate read byte by byte
+        f = [(0, 2, 'p2Alt2'), (2, 2, 'p2Alt2'), (4, 1, 'p1Alt1'), (5, 1, 'p1'), (6, 1, 'p1'), (7, 1, 'p1')]
+        for codec, want in (('p2Alt2 p2Alt2 p1Alt1 p3Alt3', 'shape'), ('p2Alt1 p2Alt2 p1Alt1 p3Alt3', 'fail'),
+                            ('p3Alt3 p2Alt2 p2Alt2 p1Alt1', 'fail'), ('p2Alt2 p2Alt2 p1 p3Alt3', 'fail'),
+                            ('p3Alt3 p1 p2 p2Alt3', 'fail')):  # the last: the desktop codec it falls back to
+            self.assertEqual(self.check(8, codec.split(), fields=f), want, codec)
+
+    def test_bytes_not_read(self):  # 243.3 IF_SETSCROLLPOS, IF_SETANGLE: the component id goes through a call
+        f = [(0, 2, 'p2Alt2')]
+        self.assertEqual(self.check(6, ['p2Alt2', 'p4Alt1'], fields=f), 'skip')
+        self.assertEqual(self.check(6, ['p4Alt1', 'p2Alt2'], fields=f), 'fail')
+        self.assertEqual(self.check(6, ['p2Alt2', 'p2'], fields=f), 'fail')  # 4 bytes of 6
+        f = [(0, 2, 'p2Alt2'), (2, 2, 'p2Alt3'), (8, 2, 'p2Alt3')]
+        self.assertEqual(self.check(10, ['p2Alt2', 'p2Alt3', 'p4Alt1', 'p2Alt3'], fields=f), 'skip')
+        self.assertEqual(self.check(10, ['p2', 'p2Alt3', 'p4Alt1', 'p2Alt3'], fields=f), 'fail')
+
+    def test_part_of_a_wider_field(self):  # 243.3 IF_SETPLAYERHEAD: a p4Alt2 read as two shorts
+        f = [(0, 2, 'p2'), (2, 2, 'p2'), (3, 1, 'p1')]
+        self.assertEqual(self.check(4, ['p4Alt2'], fields=f), 'skip')
+        self.assertEqual(self.check(4, ['p4Alt1'], fields=f), 'fail')
+
+    def test_lone_byte_in_pieces(self):  # 243.3 LOC_ANIM_SPECIFIC +3: read p1, the codec p1Alt1
+        f = [(0, 1, 'p1'), (1, 1, 'p1'), (2, 1, 'p1'), (3, 1, 'p1'), (4, 2, 'p2')]
+        self.assertEqual(self.check(6, ['p3Alt2', 'p1Alt1', 'p2'], fields=f), 'shape')
+        self.assertEqual(self.check(6, ['p3Alt2', 'p1Alt1', 'p2Alt1'], fields=f), 'fail')
+
+    def test_past_a_fixed_call_and_a_reader(self):  # 243.3 VARP_LONG: 8 bytes in a call, then p2
+        e = {'segments': [[], [(0, 2, 'p2')]], 'calls': ['call FUN_1: a fixed read the extractor does not read whole '
+                                                         '(0:p1 1:p1, position P8)']}
+        self.assertEqual(self.check(10, ['p4Alt3', 'p4Alt3', 'p2'], **e), 'skip')
+        self.assertEqual(self.check(10, ['p8Alt2', 'p2Alt1'], **e), 'fail')
+        e = {'segments': [[], [(0, 8, None), (8, 2, 'p2')]], 'calls': ['str']}  # MESSAGE_FRIENDCHANNEL
+        self.assertEqual(self.check(-1, ['str', 'p8', 'p2'], **e), 'skip')
+        self.assertEqual(self.check(-1, ['str', 'p8', 'p2Alt1'], **e), 'fail')
+        self.assertEqual(self.check(-1, ['p8', 'str', 'p2'], **e), 'fail')
+
+    def test_every_path_contradicted(self):
+        b = rsprot.Branches('the codec branches')
+        e = {'segments': [[(0, 2, 'p2')], []], 'calls': ['call FUN_1: reads the buffer in a loop']}
+        b.paths = [['p2', 'p4'], ['p2Alt1', 'str']]
+        self.assertEqual(self.check(-2, b, **e), 'skip')
+        b.paths = [['p2Alt1', 'p4'], ['p2Alt1', 'str']]
+        self.assertEqual(self.check(-2, b, **e), 'fail')
+
+    def test_values_tell_transforms_apart(self):  # 0x40 reads the same through p1 and p1Alt3
+        class Fixed:
+            def randrange(self, n):
+                return 0x40
+        self.assertEqual(validate.round_trip(['p1Alt3'], [(0, 1, 'p1')], Fixed())[0], 'fail')
 
 
 class LoopEntry(unittest.TestCase):
