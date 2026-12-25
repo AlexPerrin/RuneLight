@@ -2321,18 +2321,18 @@ bool set_minimap_zoom_input(bool on) {
     return true;
 }
 
-// Long-press menu scroll: the top-level menu's offset in pixels (MenuManager +0x2b8, view +0x20 of the
+// Long-press menu scroll: the top-level menu's offset in pixels (MenuManager +0x2e8, view +0x20 of the
 // menu model); drags and flings write it and the next layout clamps it (0x66ee64).
 int menu_scroll() {
     uintptr_t c = client();
     uintptr_t mm = c ? read_at<uintptr_t>(c + 0x413300) : 0;
-    return mm ? read_at<int32_t>(mm + 0x2b8) : 0;
+    return mm ? read_at<int32_t>(mm + 0x2e8) : 0;
 }
 bool set_menu_scroll(int v) {
     uintptr_t c = client();
     uintptr_t mm = c ? read_at<uintptr_t>(c + 0x413300) : 0;
     if (!mm) return false;
-    *reinterpret_cast<volatile int32_t*>(mm + 0x2b8) = v;
+    *reinterpret_cast<volatile int32_t*>(mm + 0x2e8) = v;
     return true;
 }
 
@@ -2342,7 +2342,7 @@ bool begin_target_mode() {
     uintptr_t c = client();
     uintptr_t holder = c ? read_at<uintptr_t>(c + 0x413300) : 0;
     if (!holder) return false;
-    *reinterpret_cast<volatile uint8_t*>(holder + 2000 + 0x9f) = 1;
+    *reinterpret_cast<volatile uint8_t*>(holder + 0x810 + 0x9f) = 1;
     return true;
 }
 
@@ -2524,7 +2524,7 @@ bool reload_scene() {
 }
 
 // Widget target mode ("Use"/spell/targetable widget selected): the state object at
-// *(Client+0x4132b0)+2000 (FUN_00561520, ELF 0x461520). Byte +0x9f bit 0 = target mode on (menu builders
+// *(Client+0x413300)+0x810 (getter ELF 0x469438). Byte +0x9f bit 0 = target mode on (menu builders
 // 0x525c78 and others take the target-entry path, "%s -> %s"); +0x48 = the selected name string. Probe dump.
 std::vector<uint8_t> target_state_bytes(int len) {
     std::vector<uint8_t> out;
@@ -2532,7 +2532,7 @@ std::vector<uint8_t> target_state_bytes(int len) {
     uintptr_t holder = c ? read_at<uintptr_t>(c + 0x413300) : 0;
     if (!holder || len <= 0 || len > 0x400) return out;
     out.resize(len);
-    for (int i = 0; i < len; i++) out[i] = read_at<uint8_t>(holder + 2000 + i);
+    for (int i = 0; i < len; i++) out[i] = read_at<uint8_t>(holder + 0x810 + i);
     return out;
 }
 
@@ -2543,7 +2543,7 @@ bool target_mode(int out[3]) {
     uintptr_t c = client();
     uintptr_t holder = c ? read_at<uintptr_t>(c + 0x413300) : 0;
     if (!holder) return false;
-    uintptr_t st = holder + 2000;
+    uintptr_t st = holder + 0x810;
     out[0] = read_at<uint8_t>(st + 0x9f) != 0;
     out[1] = read_at<int32_t>(st + 0x90);
     out[2] = read_at<int32_t>(st + 0x94);
@@ -2556,7 +2556,7 @@ bool end_target_mode() {
     uintptr_t c = client();
     uintptr_t holder = c ? read_at<uintptr_t>(c + 0x413300) : 0;
     if (!holder) return false;
-    *reinterpret_cast<volatile uint8_t*>(holder + 2000 + 0x9f) = 0;
+    *reinterpret_cast<volatile uint8_t*>(holder + 0x810 + 0x9f) = 0;
     return true;
 }
 
@@ -3246,9 +3246,8 @@ bool sprite_info(int id, int out[6]) {
 bool sprite_array(int which, std::vector<int32_t>& out) {
     uintptr_t c = client();
     if (!g_build || !c || which < 0 || which > 1 || game_state() < 10) return false;
-    // 243.3 holds each array's {count, records} inline in the Client (crosses +0x2548, mapscenes +0x24f8: the
-    // release 0x4350b4 reads ldr [c, #0x2548] / [c, #0x2550]), 242.3 behind a pointer there: obj + 8 / + 0x10 as before.
-    uintptr_t obj = c + (which == 0 ? 0x2540 : 0x24f0);
+    uintptr_t obj = read_at<uintptr_t>(c + (which == 0 ? 0x2560 : 0x2508));
+    if (!obj) return false;
     uint64_t n = read_at<uint64_t>(obj + 8);
     uintptr_t arr = read_at<uintptr_t>(obj + 0x10);
     if (!arr || n == 0 || n > 4096) return false;

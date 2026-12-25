@@ -1,7 +1,7 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1000 470" width="1000" height="470">
 <rect x="0" y="0" width="1000" height="470" fill="#0d1117"/>
-<text x="4" y="21" font-family="sans-serif" font-size="16" fill="#ffffff">Mobile packets: 94.68% mapped (249/263), 91.63% implemented (241); 0 mapped entries unverified</text>
-<g><title>Server→client: 149/153 mapped, 143 implemented</title>
+<text x="4" y="21" font-family="sans-serif" font-size="16" fill="#ffffff">Mobile packets: 94.68% mapped (249/263), 92.40% implemented (243); 0 mapped entries unverified</text>
+<g><title>Server→client: 149/153 mapped, 145 implemented</title>
 <rect x="2.00" y="32.00" width="22.80" height="21.14" fill="#2ea043" stroke="#0d1117" stroke-width="0.5"/>
 <rect x="24.80" y="32.00" width="22.80" height="21.14" fill="#2ea043" stroke="#0d1117" stroke-width="0.5"/>
 <rect x="47.60" y="32.00" width="22.80" height="21.14" fill="#2ea043" stroke="#0d1117" stroke-width="0.5"/>
@@ -145,8 +145,8 @@
 <rect x="458.05" y="137.71" width="22.80" height="21.14" fill="#2ea043" stroke="#0d1117" stroke-width="0.5"/>
 <rect x="480.85" y="137.71" width="22.80" height="21.14" fill="#2ea043" stroke="#0d1117" stroke-width="0.5"/>
 <rect x="503.65" y="137.71" width="22.80" height="21.14" fill="#2ea043" stroke="#0d1117" stroke-width="0.5"/>
-<rect x="526.46" y="137.71" width="22.80" height="21.14" fill="#d29922" stroke="#0d1117" stroke-width="0.5"/>
-<rect x="2.00" y="158.86" width="22.80" height="21.14" fill="#d29922" stroke="#0d1117" stroke-width="0.5"/>
+<rect x="526.46" y="137.71" width="22.80" height="21.14" fill="#2ea043" stroke="#0d1117" stroke-width="0.5"/>
+<rect x="2.00" y="158.86" width="22.80" height="21.14" fill="#2ea043" stroke="#0d1117" stroke-width="0.5"/>
 <rect x="24.80" y="158.86" width="22.80" height="21.14" fill="#d29922" stroke="#0d1117" stroke-width="0.5"/>
 <rect x="47.60" y="158.86" width="22.80" height="21.14" fill="#d29922" stroke="#0d1117" stroke-width="0.5"/>
 <rect x="70.41" y="158.86" width="22.80" height="21.14" fill="#d29922" stroke="#0d1117" stroke-width="0.5"/>

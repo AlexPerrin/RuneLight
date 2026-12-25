@@ -1,5 +1,5 @@
 """Decode `npcprobe` logcat lines (native/src/npc_probe.cpp, setprop debug.osrsrl.npcprobe 1) the way the
-client reader 0x469778 reads them. Usage: adb logcat -d > l.txt; python3 npc_info_decode.py l.txt [-v]
+243 client's reader (ELF 0x471864 on 243.3) reads them. Usage: adb logcat -d > l.txt; python3 npc_info_decode.py l.txt [-v]
 (-v prints every packet, else only adds/removals/count changes)."""
 import re, sys
 CLOCK = [18, 19, 20, 32]; TYPE = [12, 14, 17, 24]
@@ -35,13 +35,14 @@ for k, (t, large, h0, h1, hx) in parts.items():
             idx = b.get(16)
             if idx == 0xffff: adds.append('END'); break
             n = 8 if large else 6
-            dx = b.get(n); dz = b.get(n)
             half = 1 << (n - 1)
-            if dx >= half + (0 if large else 1): dx -= 1 << n
-            if dz >= half + (0 if large else 1): dz -= 1 << n
+            def delta():
+                v = b.get(n)
+                return v - (1 << n) if v >= half + (0 if large else 1) else v
+            jump = b.get(1); typ = b.get(TYPE[b.get(2)])
+            dx = delta(); d = b.get(3); dz = delta()
             clock = b.get(CLOCK[b.get(2)]) if b.get(1) else None
-            typ = b.get(TYPE[b.get(2)])
-            ext = b.get(1); d = b.get(3); jump = b.get(1)
+            ext = b.get(1)
             adds.append(f'add idx={idx} d=({dx},{dz}) clock={clock} type={typ} ext={ext} dir={d} jump={jump}')
         out = f'count={count} upd={upd} adds={adds} bitsleft={b.left()}'
     except IndexError:
