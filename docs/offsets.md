@@ -19,7 +19,7 @@ evidence, are in `native-hand.tsv`.
 - **NPC_INFO reader** `0x471864`: an added NPC reads 16-bit index, jump, type (2-bit size {12,14,17,24}), dx, direction,
   dz, spawn clock flag (2-bit size {18,19,20,32}), extended info; `host/tools/npc_info_decode.py` decodes the
   `debug.osrsrl.npcprobe` lines in this order. A count above the client's list length reads updates for NPCs it does not
-  hold: a server that skips the count-0 packet of a reconnect leaves the lists out of step, and the game crashes later.
+  hold: a server that skips the count-0 packet of a reconnect leaves the lists out of step, and the game can crash.
 
 ## Build 242.3 (GNU build id `fd48d175738b53127a4859bf54cd6498929c6205`), the previous build
 

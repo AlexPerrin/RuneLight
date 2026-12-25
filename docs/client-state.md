@@ -21,16 +21,18 @@ from this file). Tasks and blockers: `python3 ~/osrs-harness/hd.py status`. Last
 
 ## API probe at build 243.3
 
-The mobile api-probe on the 243.3 build (logged in at spawn on the revision-243 live stack, no run set-up) is 93.8%
-(1175/1252); report in evidence/client-port-243/api-probe.tsv. The probe never calls what changes the session:
-`Client.setGameState`, `openWorldHopper`, `hopToWorld` and `stopNow` are skipped, each row saying what the call would do,
-so it stays logged in on its world and writes its report on mobile and desktop. With the first three called live they
-pass (94.1%, 1178/1252, the 242.3 build's count).
+The mobile api-probe on the 243.3 build (logged in at spawn on the revision-243 live stack, one friend and one ignore on
+the account) is 94.1% (1178/1252); report in evidence/client-port-243/api-probe.tsv. Without a listed friend the three
+rows that need one (`Nameable.getName`, `getPrevName`, `ChatPlayer.getWorld`) are unreached: 93.8% (1175/1252). The probe
+never calls what changes the session: `Client.setGameState`, `openWorldHopper`, `hopToWorld` and `stopNow` are skipped,
+each row saying what the call would do, so it stays logged in on its world and writes its report on mobile and desktop.
+Run it on a session that has not reconnected: the server's Android module does not send the first packets of a
+reconnect (fork-android-rsprot-243-packet-group), so the NPC list is stale after one and the game can crash.
 The port's 243.3 layout changes the probe found: the crosses/mapscenes sprite array pointers at Client +0x2560/+0x2508
 (8 and 272 sprites, as in 242.3), the menu scroll and target mode state in the MenuManager (+0x2e8, +0x810), the
 ambient sound vectors of 8-byte owning pointers, the world list's 16-byte entries (World* at +8) in the container
 0xb0b810, the camera block +0x10, the menu model's select slot (vtable slots 2/3). The core plugins (Ground Items,
-Opponent Information, Quest Helper) and the devtools plugin start on it. Network QA: evidence/client-port-243/netqa-061c079c.md.
+Opponent Information, Quest Helper) and the devtools plugin start on it. Network QA: evidence/client-port-243/netqa-b1a251f0.md.
 
 ## Login screen pages
 
