@@ -4762,9 +4762,9 @@ std::vector<AmbientSound> ambient_sounds() {
     uintptr_t wv = top_world_view();
     if (!wv) return out;
     uintptr_t b = read_at<uintptr_t>(wv + kAmbientLive), e = read_at<uintptr_t>(wv + kAmbientLive + 8);
-    if (!b || e < b || (e - b) / 16 > 4096) return out;
-    for (uintptr_t p = b; p < e; p += 16) {
-        uintptr_t obj = read_at<uintptr_t>(p + 8);
+    if (!b || e < b || (e - b) / 8 > 4096) return out;
+    for (uintptr_t p = b; p < e; p += 8) {
+        uintptr_t obj = read_at<uintptr_t>(p);
         if (!obj) continue;
         AmbientSound a{obj, -1, read_at<int32_t>(obj + 0x40), {}};
         if (uintptr_t snd = read_at<uintptr_t>(obj + 0x20)) a.id = read_at<int32_t>(snd);
@@ -4786,27 +4786,26 @@ bool ambient_clear() {
     return true;
 }
 
+// Both vectors hold owning pointers, 8 bytes each (243.3: the clear 0x4be6a4 moves each one live -> pending, its
+// push_back 0x4d1d14 when pending is full, and deletes through vtable slot 1; 242.3 held 16-byte shared_ptrs).
 bool ambient_remove(uintptr_t obj) {
     uintptr_t wv = top_world_view();
     if (!wv || !obj) return false;
     auto* live = reinterpret_cast<uintptr_t*>(wv + kAmbientLive);
     auto* pending = reinterpret_cast<uintptr_t*>(wv + kAmbientPending);
-    for (uintptr_t p = live[0]; p && p < live[1]; p += 16) {
-        if (read_at<uintptr_t>(p + 8) != obj) continue;
-        uintptr_t ctrl = read_at<uintptr_t>(p);
-        // Copy into pending (+1 owner), as 0x4bb16c: inline when there is room, else its push_back 0x4cb3d4.
-        if (pending[0] && pending[1] + 16 <= pending[2]) {
-            std::memcpy(reinterpret_cast<void*>(pending[1]), reinterpret_cast<void*>(p), 16);
-            pending[1] += 16;
-            if (ctrl) __atomic_fetch_add(reinterpret_cast<int32_t*>(ctrl + 8), 1, __ATOMIC_ACQ_REL);
+    for (uintptr_t p = live[0]; p && p < live[1]; p += 8) {
+        if (read_at<uintptr_t>(p) != obj) continue;
+        // Move into pending, as the clear does: inline when there is room, else its push_back (which takes it from p).
+        if (pending[0] && pending[1] + 8 <= pending[2]) {
+            *reinterpret_cast<uintptr_t*>(pending[1]) = obj;
+            pending[1] += 8;
         } else {
             reinterpret_cast<void (*)(uintptr_t, uintptr_t)>(g_base + 0x4d1d14)(wv + kAmbientPending, p);
         }
-        // Erase from live (-1 owner; pending still holds one, so it never reaches zero here).
-        std::memmove(reinterpret_cast<void*>(p), reinterpret_cast<void*>(p + 16), live[1] - p - 16);
-        live[1] -= 16;
-        std::memset(reinterpret_cast<void*>(live[1]), 0, 16);
-        if (ctrl) __atomic_fetch_sub(reinterpret_cast<int32_t*>(ctrl + 8), 1, __ATOMIC_ACQ_REL);
+        // Erase from live: the pointer is pending's now.
+        std::memmove(reinterpret_cast<void*>(p), reinterpret_cast<void*>(p + 8), live[1] - p - 8);
+        live[1] -= 8;
+        *reinterpret_cast<uintptr_t*>(live[1]) = 0;
         return true;
     }
     return false;
@@ -4817,15 +4816,14 @@ bool ambient_restore(uintptr_t obj) {
     if (!wv || !obj) return false;
     auto* live = reinterpret_cast<uintptr_t*>(wv + kAmbientLive);        // begin, end, cap
     auto* pending = reinterpret_cast<uintptr_t*>(wv + kAmbientPending);
-    if (!live[0] || live[1] + 16 > live[2]) return false;  // no spare capacity (a cleared vector keeps its own)
-    for (uintptr_t p = pending[0]; p && p < pending[1]; p += 16) {
-        if (read_at<uintptr_t>(p + 8) != obj) continue;
-        // Raw move of the {ctrl, obj} pair: the reference goes with it, no count changes.
-        std::memcpy(reinterpret_cast<void*>(live[1]), reinterpret_cast<void*>(p), 16);
-        live[1] += 16;
-        std::memmove(reinterpret_cast<void*>(p), reinterpret_cast<void*>(p + 16), pending[1] - p - 16);
-        pending[1] -= 16;
-        std::memset(reinterpret_cast<void*>(pending[1]), 0, 16);
+    if (!live[0] || live[1] + 8 > live[2]) return false;  // no spare capacity (a cleared vector keeps its own)
+    for (uintptr_t p = pending[0]; p && p < pending[1]; p += 8) {
+        if (read_at<uintptr_t>(p) != obj) continue;
+        *reinterpret_cast<uintptr_t*>(live[1]) = obj;  // the pointer moves back with its ownership
+        live[1] += 8;
+        std::memmove(reinterpret_cast<void*>(p), reinterpret_cast<void*>(p + 8), pending[1] - p - 8);
+        pending[1] -= 8;
+        *reinterpret_cast<uintptr_t*>(pending[1]) = 0;
         return true;
     }
     return false;
