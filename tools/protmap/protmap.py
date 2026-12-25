@@ -4,8 +4,10 @@
   protmap.py extract <rev>   size tables, constructor, decompiled dispatcher + senders, read/write sequences
   protmap.py match <rev>     opcode -> prot: size, field widths, carry-over from the previous revision, hand
   protmap.py check <rev>     static checks and the round-trip test; nonzero exit on a failure
+  protmap.py extinfo <rev>   the player and NPC extended-info blocks (anchors.json "extinfo") into extinfo.tsv
   protmap.py generate <rev>  enum rows and the docs table from mapping.tsv
-  protmap.py all <rev>       the four in order
+  protmap.py all <rev>       the five in order
+  protmap.py check-module <build> <module dir>   an RSProt Android module against the build's tables (checkmod.py)
 
 <rev> is a build (243.3) or a record (242r, 243). Inputs: protmap/<rev>/anchors.json ({so, project, program, dispatcher, rsprot,
 prev, revision}; tools/protmap/re-build.sh <build> <previous build> writes it from the previous build's by function matching)
@@ -21,6 +23,8 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 REPO = os.path.abspath(os.path.join(HERE, '..', '..'))
 
+import checkmod  # noqa: E402
+import extinfo  # noqa: E402
 import extract  # noqa: E402
 import match  # noqa: E402
 import rsprot  # noqa: E402
@@ -49,6 +53,9 @@ def main(cmd, rev):
             f.write(extract.tsv(x))
     if cmd in ('match', 'all'):
         match.run(rec, work, rs, a.get('prev'), a['revision'])
+    if cmd in ('extinfo', 'all') and a.get('extinfo'):
+        extinfo.run(rec, work, a['project'], a['extinfo'], a.get('reference') and os.path.expanduser(a['reference']),
+                    a.get('prev'))
     if cmd in ('check', 'all'):
         if validate.run(rec, work, rs, a['revision']):
             sys.exit(1)
@@ -57,6 +64,8 @@ def main(cmd, rev):
 
 
 if __name__ == '__main__':
+    if len(sys.argv) == 4 and sys.argv[1] == 'check-module':
+        sys.exit(checkmod.main(sys.argv[2], sys.argv[3], REPO))
     if len(sys.argv) != 3:
         sys.exit(__doc__)
     main(sys.argv[1], sys.argv[2])

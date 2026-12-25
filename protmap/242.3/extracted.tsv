@@ -136,7 +136,7 @@ s2c	133	1	0:p1
 s2c	134	-2	
 s2c	135	-2	
 s2c	136	8	0:p4 4:p4Alt3
-s2c	137	-2	0:p4Alt3 4:p1Alt1 5:p1Alt3 6:p2Alt3 8:p4 12:p2Alt2 14:p1 15:p1 16:p2 18:p1Alt2 19:p2Alt3
+s2c	137	-2	0:p4Alt3 4:p1Alt1 5:p1Alt3 6:p2Alt3 8:p4 12:p2Alt2 14:p1Alt2 15:p1 16:p2 18:p1Alt2 19:p2Alt3
 s2c	138	4	0:p4Alt2
 s2c	139	-2	
 s2c	140	3	0:p2 2:p1

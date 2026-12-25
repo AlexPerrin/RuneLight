@@ -1,0 +1,41 @@
+# kind	order	flag	block	size	fields (offset:transform)	shapes	readers called (Ghidra)
+player	0	0x200	?	var		call	FUN_00594fd8
+player	1	0x800	temp_move_speed	1	0:p1Alt1		
+player	2	0x4	appearance	var	0:p1 1:p1	loop	
+player	3	0x2	face	1	0:p1Alt2		
+player	4	0x1000	tinting	8	0:p2Alt1 2:p2Alt2 4:p1Alt2 5:p1 6:p1Alt3 7:p1Alt1		
+player	5	0x400	chat	var	0:p2Alt2 2:p1Alt1 3:p1Alt1 4:p1Alt2 5:p1Alt3 6:p1Alt3 7:p1Alt3 8:p1Alt3 9:p1Alt3 10:p1Alt3 11:p1Alt3 12:p1Alt3	copy	
+player	6	0x8000	move_speed	1	0:p1Alt3		
+player	7	0x40000	?	5	0:p2 2:p2Alt3 4:p1Alt1		
+player	8	0x10000	headbars	var	0:p1Alt1 1:p1 3:p1 6:p1 7:p1 8:p1Alt2 9:p1Alt2	loop	
+player	9	0x80	sequence	3	0:p2Alt2 2:p1Alt1		
+player	10	0x20000	hitmarks	var	0:p1Alt2 1:p1 3:p1 5:p1 6:p1 7:p1 8:p1	loop	
+player	11	0x80000	?	7	0:p2Alt2 2:p2Alt3 4:p1 5:p1 6:p1		
+player	12	0x10	spotanim	var	0:p1Alt1 1:p1Alt2 2:p2Alt3 4:p4Alt1 8:p1Alt2	loop	
+player	13	0x40	?	var	4:p1Alt2	copy	
+player	14	0x8	?	1			
+player	15	0x20	say	var		call	FUN_00594fd8
+player	16	0x100000	?	1			
+player	17	0x4000	exact_move	10	0:p1Alt2 1:p1Alt2 2:p1 3:p1Alt3 4:p2Alt1 6:p2Alt2 8:p2Alt1		
+npc	0	0x10000	?	0			
+npc	1	0x800000	?	0			
+npc	2	0x2000	?	7	0:p2Alt3 2:p2Alt1 4:p1Alt3 5:p1Alt3 6:p1		
+npc	3	0x1000000	?	var	0:p1Alt2 1:p1Alt1	loop unrolled	
+npc	4	0x1000	ops	1	0:p1Alt3		
+npc	5	0x40	face	1	0:p1Alt2		
+npc	6	0x80	transformation	2	0:p2Alt1		
+npc	7	0x400000	?	var	0:p1 1:p1Alt1	loop	
+npc	8	0x2000000	headbars	var	0:p1Alt1 1:p1 3:p1 6:p1 7:p1 8:p1Alt1 9:p1	loop	
+npc	9	0x40000	?	var	0:p1Alt1 1:p1 3:p1 5:p1	loop	
+npc	10	0x4000	exact_move	10	0:p1Alt2 1:p1 2:p1Alt2 3:p1 4:p2Alt2 6:p2Alt3 8:p2		
+npc	11	0x8000	?	var	0:p1Alt3 1:p1Alt3	loop unrolled	
+npc	12	0x100000	hitmarks	var	0:p1Alt1 1:p1 3:p1 5:p1 6:p1 7:p1 9:p1	loop	
+npc	13	0x20000	?	4	0:p4Alt1 4:p2Alt1 6:p2Alt3 8:p2Alt3 10:p2Alt3 12:p2Alt2 14:p2Alt2 16:p2Alt1 18:p2Alt3 20:p2Alt1 22:p2 24:p2Alt2 26:p2 28:p2Alt1 30:p2		
+npc	14	0x4	?	0			
+npc	15	0x2	spotanim	var	0:p1Alt2 1:p1 2:p2Alt3 4:p4Alt1 8:p1	loop	
+npc	16	0x20	?	5	0:p2Alt2 2:p2 4:p1		
+npc	17	0x200	?	4	0:p4		
+npc	18	0x8	say	var		call	FUN_00594fd8
+npc	19	0x10	sequence	3	0:p2Alt2 2:p1Alt2		
+npc	20	0x100	tinting	8	0:p2Alt1 2:p2Alt1 4:p1Alt3 5:p1Alt3 6:p1Alt1 7:p1Alt3		
+npc	21	0x400	?	var		call	FUN_00594fd8

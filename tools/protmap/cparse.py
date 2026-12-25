@@ -54,7 +54,8 @@ def offset(addr, sym):
 def statements(body):
     """The body's statements in text order, control-flow keywords dropped."""
     text = re.sub(r'/\*.*?\*/', '', body, flags=re.S)
-    text = re.sub(r'\b(?:if|while|for|switch)\s*\(', '(', text)
+    text = re.sub(r'\bfor\s*\(', '', text)  # a for's init, test and step as statements
+    text = re.sub(r'\b(?:if|while|switch)\s*\(', '(', text)
     text = re.sub(r'(?m)^\s*\w+:(?!:)', '', text)  # labels
     for s in re.split(r'[;{}]', text):
         s = ' '.join(s.split())
@@ -385,8 +386,11 @@ def name(width, wire):
 
 
 def fields(seq):
-    """Fields of a read sequence, in wire order: (offset, width, transform or None)."""
+    """Fields of a read sequence, in wire order: (offset, width, transform or None). A test of a byte against zero
+    tells nothing of its transform, so the uses that transform it come first."""
     done, out = set(), []
+    zero = re.compile(r'[\s()]*R\d+w\d+[\s()]*[!=]=\s*0[\s()]*')
+    seq.uses.sort(key=lambda u: bool(zero.fullmatch(u)))
     norm = lambda u: re.sub(r'\*\s*0x100\b', '<< 8', re.sub(r'\*\s*0x10000\b', '<< 0x10', re.sub(r'\*\s*0x1000000\b', '<< 0x18', u)))
     comb = []
     for u in map(norm, seq.uses):

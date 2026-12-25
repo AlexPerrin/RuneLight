@@ -141,7 +141,7 @@
 | 134 | WORLDENTITY_INFO_V7 | -2 | carry-over | - |
 | 135 | GROUP_VAR | -2 | carry-over | - |
 | 136 | IF_SETMODEL_V2 | 8 | carry-over | 0:p4 4:p4Alt3 |
-| 137 | OBJ_CUSTOMISE_SPECIFIC_V2 | -2 | carry-over | 0:p4Alt3 4:p1Alt1 5:p1Alt3 6:p2Alt3 8:p4 12:p2Alt2 14:p1 15:p1 16:p2 18:p1Alt2 19:p2Alt3 |
+| 137 | OBJ_CUSTOMISE_SPECIFIC_V2 | -2 | carry-over | 0:p4Alt3 4:p1Alt1 5:p1Alt3 6:p2Alt3 8:p4 12:p2Alt2 14:p1Alt2 15:p1 16:p2 18:p1Alt2 19:p2Alt3 |
 | 138 | CAM_SKYBOX | 4 | carry-over | 0:p4Alt2 |
 | 139 | GROUP_FULL | -2 | carry-over | - |
 | 140 | AMBIENTSOUND_START | 3 | carry-over | 0:p2 2:p1 |

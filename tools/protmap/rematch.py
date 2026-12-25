@@ -322,11 +322,14 @@ def main(prev_dir, cur_dir):
     pa = os.path.join(REPO, 'protmap', prev, 'anchors.json')
     if os.path.exists(pa):
         a = json.load(open(pa))
-        d = int(a['dispatcher'], 0) - GBASE
-        nd = fmap.get(d, (None,))[0]
-        if nd is None:
-            v = po.map_code(old, new, idx, d)
-            nd = v.most_common(1)[0][0] if v else None
+        def carry(ghidra):  # a function of the previous build (Ghidra address) in this one, or None
+            d = int(ghidra, 0) - GBASE
+            nd = fmap.get(d, (None,))[0]
+            if nd is None:
+                v = po.map_code(old, new, idx, d)
+                nd = v.most_common(1)[0][0] if v else None
+            return nd
+        nd = carry(a['dispatcher'])
         rev = re.match(r'\d+', build).group(0)
         prev_rev = a.get('revision', re.match(r'\d+', prev).group(0))
         root = a['rsprot'] if rev == prev_rev else '~/src/rsprot-%s' % rev
@@ -335,6 +338,8 @@ def main(prev_dir, cur_dir):
               'project': cur_dir.replace(os.path.expanduser('~'), '~') + '/ghidra/osclient',
               'dispatcher': fmt(nd + GBASE) if nd is not None else '?', 'rsprot': root, 'prev': prev,
               'revision': rev}
+        if a.get('extinfo'):  # the player and NPC extended-info readers
+            na['extinfo'] = {k: fmt(carry(v) + GBASE) if carry(v) is not None else '?' for k, v in a['extinfo'].items()}
         if os.path.isdir(os.path.expanduser(ref)):
             na['reference'] = ref
         os.makedirs(os.path.join(REPO, 'protmap', build), exist_ok=True)

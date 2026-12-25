@@ -100,7 +100,7 @@
 | 93 | LOC_ANIM_SPECIFIC | 6 | carry-over | 0:p2Alt2 2:p1Alt3 3:p1 4:p1 5:p1 |
 | 94 | MAP_ANIM_SPECIFIC | 8 | carry-over | 0:p2Alt2 2:p1 4:p1 5:p1Alt2 6:p2Alt1 |
 | 95 | IF_CLOSESUB | 4 | carry-over | 0:p4 |
-| 96 | PROJANIM_SPECIFIC_V4 | 27 | size | 0:p2Alt2 2:p2Alt3 4:p1 5:p1 6:p1 7:p1 8:p2Alt2 10:p1Alt2 11:p2Alt2 13:p2Alt3 15:p3Alt3 18:p3Alt2 21:p2 23:p4Alt3 |
+| 96 | PROJANIM_SPECIFIC_V4 | 27 | carry-over | 0:p2Alt2 2:p2Alt3 4:p1 5:p1 6:p1 7:p1 8:p2Alt2 10:p1Alt2 11:p2Alt2 13:p2Alt3 15:p3Alt3 18:p3Alt2 21:p2 23:p4Alt3 |
 | 97 | IF_SETANIM | 6 | carry-over | 0:p4Alt3 4:p2Alt2 |
 | 98 | UPDATE_IGNORELIST | -2 | carry-over | - |
 | 99 | UPDATE_TRADINGPOST_V1 | -2 | carry-over | 0:p1 1:w8? |
@@ -141,7 +141,7 @@
 | 134 | WORLDENTITY_INFO_V7 | -2 | carry-over | - |
 | 135 | GROUP_VAR | -2 | carry-over | - |
 | 136 | IF_SETMODEL_V2 | 8 | carry-over | 0:p4 4:p4Alt3 |
-| 137 | OBJ_CUSTOMISE_SPECIFIC_V2 | -2 | carry-over | 0:p4Alt3 4:p1Alt1 5:p1Alt3 6:p2Alt3 8:p4 12:p2Alt2 14:p1 15:p1 16:p2 18:p1Alt2 19:p2Alt3 |
+| 137 | OBJ_CUSTOMISE_SPECIFIC_V2 | -2 | carry-over | 0:p4Alt3 4:p1Alt1 5:p1Alt3 6:p2Alt3 8:p4 12:p2Alt2 14:p1Alt2 15:p1 16:p2 18:p1Alt2 19:p2Alt3 |
 | 138 | CAM_SKYBOX | 4 | carry-over | 0:p4Alt2 |
 | 139 | GROUP_FULL | -2 | carry-over | - |
 | 140 | AMBIENTSOUND_START | 3 | carry-over | 0:p2 2:p1 |
