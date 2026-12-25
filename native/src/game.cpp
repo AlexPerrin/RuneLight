@@ -328,8 +328,8 @@ uintptr_t ge_slot_raw(int slot, uint8_t out[0x28]) {
 // Touch state Client+0x40e988: 3 held, 4 released (the release runs onDragComplete +0x500 and the
 // swap 0x528b50(…, dragged, dragged-on)).
 namespace {
-constexpr uint32_t kDragged = 0x413b18, kDraggedOn = 0x413b40, kDragging = 0x413b60, kDragCycles = 0x413b64,
-                   kTouchState = 0x40e9c8;
+constexpr uint32_t kDragged = 0x413b28, kDraggedOn = 0x413b50, kDragging = 0x413b70, kDragCycles = 0x413b74,
+                   kTouchState = 0x40e9d8;
 }
 bool drag_state(int out[7]) {
     uintptr_t c = client();
@@ -1560,7 +1560,7 @@ bool close_sub_interface(int component, int group, bool unload) {
 bool trigger_dialog_abort() {
     uintptr_t c = client();
     if (!c) return false;
-    int root = read_at<int32_t>(c + 0x413ac8);
+    int root = read_at<int32_t>(c + 0x413ad8);
     if (root == -1) return false;
     reinterpret_cast<void (*)(uintptr_t, int, int)>(g_base + 0x448d4c)(c, root, 0x17);
     return true;
@@ -1706,11 +1706,11 @@ bool message_set_text(int id, const std::string& text) {
 // index (0x3ef964 adds). 0x44141c(client) bumps the chat cycle (Client +0x413e6c) so the chatbox
 // rebuilds, as after any new message.
 namespace {
-constexpr uintptr_t kChatChannels = 0xaba560, kChatChanged = 0x44141c;
+constexpr uintptr_t kChatChannels = 0xac86b8, kChatChanged = 0x4432f4;
 // All messages in arrival order: libc++ std::list {prev, next, size} at 0xaba590, newest first
 // (push_front in the Message constructor 0x3f5e14); node {prev, next, int id}; Message +0 = node.
 // The chatbox's All tab walks it by uid (chat_getprevuid 0x3f061c / chat_getnextuid 0x3f0694).
-constexpr uintptr_t kChatList = 0xaba590;
+constexpr uintptr_t kChatList = 0xac86e8;
 uintptr_t chat_channel(int type) {
     uintptr_t map = g_base + kChatChannels;
     auto buckets = read_at<uintptr_t>(map + 8);
@@ -1732,7 +1732,7 @@ uintptr_t chat_channel(int type) {
 // regionLowX/Y (+0x50/+0x58) * 64 (0x4b795c/0x4b797c), current map 6616 = *(int*)area (area = wm+0xb8),
 // coordinmap 6621 = area lookup by id in the wm+0x78 bucket table (0x4b6be0) and the area's sections
 // (+0x68..+0x70, 16-byte {ctrl, section*}) vtable slot 6 contains(level, x, z) (0x5c57f4).
-static constexpr uintptr_t kClientWorldMap = 0x4186a0;
+static constexpr uint32_t kClientWorldMap = 0x4186b0;
 
 static uintptr_t world_map() {
     uintptr_t c = client();
@@ -2040,7 +2040,7 @@ bool set_fps_limit(int fps) {
 // each redraw. Static RE run 302 (re/decomp/00689180.c): it calls the tile draw 0x6de9d4 for tiles 1..102 at
 // pixel offset 48*size + 48 + x*zoom + (103-y)*zoom*size.
 namespace {
-constexpr uintptr_t kMinimapBuild = 0x549634;
+constexpr uintptr_t kMinimapBuild = 0x5526d4;
 constexpr uint32_t kMinimapBuildCode[4] = {0xd10203ff, 0xa9027bfd, 0xa9036ffc, 0xa90467fa};
 using MinimapBuildFn = void (*)(uintptr_t, int, uintptr_t);
 MinimapBuildFn g_minimap_build = nullptr;
@@ -2137,7 +2137,7 @@ void invert_camera_drag(bool pitch, bool yaw) {
 // client 0x1136cc0) and a per-id flag table (0x1136ca8, 1 = the varp is long: readers take the long
 // table, else the int one), all {?, u64 count, data*}. Values are read as the game's readers do.
 namespace {
-constexpr uintptr_t kVarpLongServer = 0x1136d00, kVarpLongClient = 0x1136cc0, kVarpIsLong = 0x1136ca8;
+constexpr uintptr_t kVarpLongServer = 0x1145800, kVarpLongClient = 0x11457c0, kVarpIsLong = 0x11457a8;
 }
 bool varps_long(bool server, std::vector<int64_t>& out) {
     out.clear();
@@ -2185,7 +2185,7 @@ int login_field() { return g_build ? read_at<int32_t>(g_base + 0xacb5d4) : -1; }
 // 0xadd5e0, password 0xafdb38, authenticator PIN 0xafdb68 (typed by 0x479adc, drawn by 0x4233b0, sent by
 // the submit 0x47bfd0). Written with the game's string assign 0x3f68a8, as CC_SETTEXT. Game thread only.
 // shortcut: an Android text field already showing (0x479770) keeps its old text until refocused.
-constexpr uintptr_t kLoginUser = 0xadd5e0, kLoginPassword = 0xafdb38, kLoginPin = 0xafdb68;
+constexpr uintptr_t kLoginUser = 0xaeb740, kLoginPassword = 0xb0bc78, kLoginPin = 0xb0bca8;
 static const uintptr_t kLoginText[3] = {kLoginUser, kLoginPassword, kLoginPin};
 std::string login_text(int which) {
     return g_build && which >= 0 && which < 3 ? read_string(g_base + kLoginText[which]) : std::string();
@@ -2275,7 +2275,7 @@ std::atomic<bool> g_fire_on{true};
 void hook_fire(void* anim, int x, int cycle, void* r) {
     if (g_fire_on.load(std::memory_order_relaxed)) g_fire_orig(anim, x, cycle, r);
 }
-constexpr uintptr_t kFireDraw = 0x52b2c4;
+constexpr uintptr_t kFireDraw = 0x532614;
 constexpr uint32_t kFireDrawCode[4] = {0xa9bd7bfd, 0xf9000bf5, 0xa9024ff4, 0x910003fd};
 }  // namespace
 void install_fire_hook() {
@@ -2316,12 +2316,12 @@ bool set_minimap_zoom_input(bool on) {
 // menu model); drags and flings write it and the next layout clamps it (0x66ee64).
 int menu_scroll() {
     uintptr_t c = client();
-    uintptr_t mm = c ? read_at<uintptr_t>(c + 0x4132f0) : 0;
+    uintptr_t mm = c ? read_at<uintptr_t>(c + 0x413300) : 0;
     return mm ? read_at<int32_t>(mm + 0x2b8) : 0;
 }
 bool set_menu_scroll(int v) {
     uintptr_t c = client();
-    uintptr_t mm = c ? read_at<uintptr_t>(c + 0x4132f0) : 0;
+    uintptr_t mm = c ? read_at<uintptr_t>(c + 0x413300) : 0;
     if (!mm) return false;
     *reinterpret_cast<volatile int32_t*>(mm + 0x2b8) = v;
     return true;
@@ -2331,7 +2331,7 @@ bool set_menu_scroll(int v) {
 // own enter 0x5025c8 also sets the widget, verb and name and runs onTargetEnter).
 bool begin_target_mode() {
     uintptr_t c = client();
-    uintptr_t holder = c ? read_at<uintptr_t>(c + 0x4132f0) : 0;
+    uintptr_t holder = c ? read_at<uintptr_t>(c + 0x413300) : 0;
     if (!holder) return false;
     *reinterpret_cast<volatile uint8_t*>(holder + 2000 + 0x9f) = 1;
     return true;
@@ -2520,7 +2520,7 @@ bool reload_scene() {
 std::vector<uint8_t> target_state_bytes(int len) {
     std::vector<uint8_t> out;
     uintptr_t c = client();
-    uintptr_t holder = c ? read_at<uintptr_t>(c + 0x4132f0) : 0;
+    uintptr_t holder = c ? read_at<uintptr_t>(c + 0x413300) : 0;
     if (!holder || len <= 0 || len > 0x400) return out;
     out.resize(len);
     for (int i = 0; i < len; i++) out[i] = read_at<uint8_t>(holder + 2000 + i);
@@ -2532,7 +2532,7 @@ std::vector<uint8_t> target_state_bytes(int len) {
 // Wiki's 0x13800), +0x9f non-zero while target mode is on (Cancel clears it), +0x20 verb, +0x68 selected name.
 bool target_mode(int out[3]) {
     uintptr_t c = client();
-    uintptr_t holder = c ? read_at<uintptr_t>(c + 0x4132f0) : 0;
+    uintptr_t holder = c ? read_at<uintptr_t>(c + 0x413300) : 0;
     if (!holder) return false;
     uintptr_t st = holder + 2000;
     out[0] = read_at<uint8_t>(st + 0x9f) != 0;
@@ -2545,7 +2545,7 @@ bool target_mode(int out[3]) {
 // also reset other fields there; the menu builders only test +0x9f).
 bool end_target_mode() {
     uintptr_t c = client();
-    uintptr_t holder = c ? read_at<uintptr_t>(c + 0x4132f0) : 0;
+    uintptr_t holder = c ? read_at<uintptr_t>(c + 0x413300) : 0;
     if (!holder) return false;
     *reinterpret_cast<volatile uint8_t*>(holder + 2000 + 0x9f) = 0;
     return true;
@@ -2553,14 +2553,14 @@ bool end_target_mode() {
 
 int friend_list_state() {
     uintptr_t c = client();
-    auto fm = c ? read_at<uintptr_t>(c + 0x4700) : 0;
+    auto fm = c ? read_at<uintptr_t>(c + 0x4718) : 0;
     return fm ? read_at<int32_t>(fm + 0x150) : 0;
 }
 
 bool friend_list(bool ignores, std::vector<FriendEntry>& out) {
     out.clear();
     uintptr_t c = client();
-    auto fm = c ? read_at<uintptr_t>(c + 0x4700) : 0;
+    auto fm = c ? read_at<uintptr_t>(c + 0x4718) : 0;
     if (!fm || read_at<int32_t>(fm + 0x150) != 2) return false;
     uintptr_t box = fm + (ignores ? 0xb8 : 0x08);
     int n = read_at<int32_t>(box + 0xc);
@@ -2590,7 +2590,7 @@ bool friend_list(bool ignores, std::vector<FriendEntry>& out) {
 bool pending_logins(std::vector<PendingLogin>& out) {
     out.clear();
     uintptr_t c = client();
-    auto fm = c ? read_at<uintptr_t>(c + 0x4700) : 0;
+    auto fm = c ? read_at<uintptr_t>(c + 0x4718) : 0;
     if (!fm) return false;
     uintptr_t b = read_at<uintptr_t>(fm + 0xa0), e = read_at<uintptr_t>(fm + 0xa8);
     if (!b || e < b || (e - b) % 0x38 || (e - b) / 0x38 > 400) return false;
@@ -3075,8 +3075,8 @@ bool varbit_def(int id, VarbitDef& out) {
 // std::vector<uint16_t> ids {begin, end, cap}, +0x417bc0 next index, +0x417bc4 count.
 // Static RE (gen 21). // unverified: no plugin path exercised on the device yet
 namespace {
-constexpr uint32_t kGeIds = 0x417be8, kGeIndex = 0x417c00, kGeCount = 0x417c04;
-constexpr uintptr_t kOperatorNew = 0xa02524, kOperatorDelete = 0xa02594;
+constexpr uint32_t kGeIds = 0x417bf8, kGeIndex = 0x417c10, kGeCount = 0x417c14;
+constexpr uintptr_t kOperatorNew = 0xa0ff80, kOperatorDelete = 0xa0fff0;
 }  // namespace
 
 bool set_ge_search_ids(const int16_t* ids, int n) {
@@ -3203,7 +3203,7 @@ bool sprite(int id, std::vector<uint32_t>& pixels, int& width, int& height) {
     if (!g_build || !c || id < 0 || id > 0xfffff) return false;
     // Only once the game is past its loading screens (state >= 10) and the cache has its
     // sprites archive (+0x10): a call during startup crashed the game thread.
-    auto cache = read_at<uintptr_t>(c + 0x413ad8);
+    auto cache = read_at<uintptr_t>(c + 0x413ae8);
     if (!cache || game_state() < 10 || !read_at<uintptr_t>(cache + 0x10)) return false;
     bool ok = false;
     using Fn = const uintptr_t* (*)(uintptr_t, int, int, bool, bool, int, bool*);
@@ -3223,7 +3223,7 @@ bool sprite(int id, std::vector<uint32_t>& pixels, int& width, int& height) {
 bool sprite_info(int id, int out[6]) {
     uintptr_t c = client();
     if (!g_build || !c || id < 0 || id > 0xfffff) return false;
-    auto cache = read_at<uintptr_t>(c + 0x413ad8);
+    auto cache = read_at<uintptr_t>(c + 0x413ae8);
     if (!cache || game_state() < 10 || !read_at<uintptr_t>(cache + 0x10)) return false;
     bool ok = false;
     using Fn = const uintptr_t* (*)(uintptr_t, int, int, bool, bool, int, bool*);
@@ -3357,7 +3357,7 @@ bool sprite_write(int id, const uint32_t* pixels, int width, int height) {
     if (!g_build || !c || id < 0 || id > 0xfffff) return false;
     // Only once the game is past its loading screens (state >= 10) and the cache has its
     // sprites archive (+0x10): a call during startup crashed the game thread.
-    auto cache = read_at<uintptr_t>(c + 0x413ad8);
+    auto cache = read_at<uintptr_t>(c + 0x413ae8);
     if (!cache || game_state() < 10 || !read_at<uintptr_t>(cache + 0x10)) return false;
     bool ok = false;
     using Fn = const uintptr_t* (*)(uintptr_t, int, int, bool, bool, int, bool*);
@@ -3755,7 +3755,7 @@ void drawlog_cycle() {
         drawn.swap(g_drawn);
         caller = g_draw_caller;
     }
-    int px = read_at<int32_t>(c + 0xcbbc), py = read_at<int32_t>(c + 0xcbc0);
+    int px = read_at<int32_t>(c + 0xcbcc), py = read_at<int32_t>(c + 0xcbd0);
     int bx = read_at<int32_t>(wv + g_build->wv_base_x), by = read_at<int32_t>(wv + g_build->wv_base_y);
     int count = read_at<int32_t>(wv + g_build->wv_npc_count);
     auto indices = read_at<const int32_t*>(wv + g_build->wv_npc_indices);
@@ -3892,7 +3892,7 @@ bool object_model(int plane, int sx, int sy, int layer, uint64_t tag, ObjectMode
 // +0x50 seq id (-1 none), +0x54 u16 frame cycle, +0x56 u16 frame}, a second state +0x60 (the replaced loc's
 // animation), +0x80 last cycle (desktop's cycleStart; getModel advances from it and stores the cycle).
 namespace {
-constexpr uintptr_t kDynamicObjectVtable = 0xa865a8;
+constexpr uintptr_t kDynamicObjectVtable = 0xa94648;
 
 uintptr_t object_renderable(int plane, int sx, int sy, int layer, uint64_t tag, int slot) {
     uintptr_t c = client();
@@ -4031,7 +4031,7 @@ static bool with_type(int kind, int id, F f) {
         auto sp = reinterpret_cast<const uintptr_t* (*)(int)>(g_base + g_build->get_loc_type)(id);
         return sp && sp[1] && f(sp[1]);
     }
-    constexpr uintptr_t kGetStructType = 0x65822c;  // build 242
+    constexpr uintptr_t kGetStructType = 0x6644f4;  // build 242
     uintptr_t fn = kind == 0 ? g_build->get_obj_type : kind == 1 ? g_build->get_npc_type : kind == 3 ? kGetStructType : 0;
     if (!fn) return false;
     struct SharedPtr {
@@ -4185,7 +4185,7 @@ namespace {
 // EntryList: +0x00 callbacks (0xa0 each: invoker at +0, storage at +0x10), +0x18 entries
 // (0x150 each). Entry: +0x50 target, +0xb8 option (24-byte strings, each followed by a small
 // arena), +0x120..+0x148 parameters, +0x14f kind byte.
-constexpr uint32_t kMgrMenu = 0x140, kMgrShown = 0x7c0, kMenuNodes = 0x140, kListEntries = 0x18;
+constexpr uint32_t kMgrMenu = 0x140, kMgrShown = 0x800, kMenuNodes = 0x140, kListEntries = 0x18;
 constexpr uint32_t kEntrySize = 0x150, kNodeSize = 0x18;
 
 uintptr_t menu_manager() {
@@ -4498,7 +4498,7 @@ uintptr_t scene_tile(uintptr_t scene, int plane, int x, int y) {
 
 // The loader frees the map arrays after the build, so they are copied whenever it builds a plane
 // of the top-level scene (0x71b25c(scene, map data, ..., plane); map data 0x1d60b48).
-constexpr uintptr_t kSceneLoad = 0x71b25c, kMapData = 0x1d60b48;
+constexpr uintptr_t kSceneLoad = 0x728a68, kMapData = 0x1d6fce8;
 constexpr uint32_t kSceneLoadCode[4] = {0xd106c3ff, 0x6d1423e9, 0xa9157bfd, 0xa9166ffc};
 using SceneLoadFn = void (*)(uintptr_t, uintptr_t, uint64_t, int, int, int);
 SceneLoadFn g_scene_load = nullptr;
@@ -4585,7 +4585,7 @@ bool scene_terrain(int what, int plane, int x, int y, std::vector<int32_t>& out)
 // zeroing (0x74d894, return address 0x42380c) is hooked to put the notches the host took from the app's
 // ACTION_SCROLL events there, as desktop's MouseWheel.useRotation at the start of the cycle.
 namespace {
-constexpr uintptr_t kAfterWheelReset = 0x74d894, kAfterWheelResetRet = 0x42380c;
+constexpr uintptr_t kAfterWheelReset = 0x75b0f8, kAfterWheelResetRet = 0x425e08;
 constexpr uint32_t kAfterWheelResetCode[4] = {0xa9bf7bfd, 0x910003fd, 0x9100a001, 0x2a1f03e0};
 using AfterWheelResetFn = int (*)(uintptr_t);
 AfterWheelResetFn g_after_wheel_reset = nullptr;
@@ -4798,7 +4798,7 @@ bool ambient_remove(uintptr_t obj) {
             pending[1] += 16;
             if (ctrl) __atomic_fetch_add(reinterpret_cast<int32_t*>(ctrl + 8), 1, __ATOMIC_ACQ_REL);
         } else {
-            reinterpret_cast<void (*)(uintptr_t, uintptr_t)>(g_base + 0x9f3fc8)(wv + kAmbientPending, p);
+            reinterpret_cast<void (*)(uintptr_t, uintptr_t)>(g_base + 0x4d1d14)(wv + kAmbientPending, p);
         }
         // Erase from live (-1 owner; pending still holds one, so it never reaches zero here).
         std::memmove(reinterpret_cast<void*>(p), reinterpret_cast<void*>(p + 16), live[1] - p - 16);
@@ -5040,8 +5040,8 @@ void install_message_hook() {
 }
 
 namespace {
-constexpr uintptr_t kMenuOpenCheck = 0x54de74, kDragCheckRet = 0x4265f4;
-constexpr uint32_t kMenuOpenCheckCode[4] = {0xf943e008, 0xf100011f, 0x1a9f07e0, 0xd65f03c0};
+constexpr uintptr_t kMenuOpenCheck = 0x556f6c, kDragCheckRet = 0x428c30;
+constexpr uint32_t kMenuOpenCheckCode[4] = {0xf9440008, 0xf100011f, 0x1a9f07e0, 0xd65f03c0};
 void (*g_drag_cb)() = nullptr;
 }
 }  // namespace game
@@ -5066,7 +5066,7 @@ void install_drag_hook(void (*cb)()) {
 namespace {
 // 0x4b9028 starts `tst w2, #0xff; b.eq` (PC-relative), so the hook goes at 0x4b9030, where no stack
 // or register has changed yet: returning from the replacement returns to 0x4b9028's caller.
-constexpr uintptr_t kSoundQueueBody = 0x4b9030;
+constexpr uintptr_t kSoundQueueBody = 0x4bc474;
 constexpr uint32_t kSoundQueueBodyCode[4] = {0xd101c3ff, 0xa9037bfd, 0xf90023f7, 0xa90557f6};
 using SoundQueueFn = void (*)(uintptr_t, uint32_t, uint32_t, uint32_t);
 SoundQueueFn g_sound_orig = nullptr;
@@ -5090,13 +5090,13 @@ namespace {
 // 0x28-byte entry to the same queue as 0x4b9028 (x/z are scene tiles, packed as bytes). Callers:
 // the SOUND_AREA zone prot (0x46f9c0, in the zone handler 0x46edb0) and the animation frame-sound
 // handler (0x480168 in 0x486170). Its prologue has no PC-relative code, so the hook sits on entry.
-constexpr uintptr_t kAreaSound = 0x4b9170;
+constexpr uintptr_t kAreaSound = 0x4bc5b4;
 constexpr uint32_t kAreaSoundCode[4] = {0xd10243ff, 0xa9037bfd, 0xa9046ffc, 0xa90567fa};
 // Frame-sound handler: a stack object {vtable 0xa6c5a8, +0x08 plane*, +0x10/+0x14 fine x/z of the
 // animated thing, +0x18 "is the local player", +0x20 sound system} built by the actor update
 // (0x435240: x/z = actor +0x268/+0x26c), loc animations (0x49af40: the loc's x/z) and others, and
 // passed to the sequence advance 0x659534, which calls slot 2 = 0x486170(handler, SeqType*, frame).
-constexpr uintptr_t kFrameSoundSlot = 0xa7a758;
+constexpr uintptr_t kFrameSoundSlot = 0xa88578;
 using AreaSoundFn = void (*)(uintptr_t, uint32_t, uint32_t, uint32_t, uint32_t, uint32_t, uint32_t, uint32_t, uint32_t, uint32_t);
 using FrameSoundFn = void (*)(uintptr_t, uintptr_t, int);
 AreaSoundFn g_area_orig = nullptr;
@@ -5198,10 +5198,10 @@ bool take_message_inventories(int id, std::vector<Inventory>& out) {
 namespace {
 // RuneLite's allWidgetsAreOpTargetable: the menu builder 0x525c78 takes a widget as a target only when
 // the flags from 0x466cf0(client, Widget_sp*) have bit 21 (0x200000); that call returns to 0x4d006c.
-constexpr uintptr_t kWidgetFlags = 0x466cf0, kTargetFlagsRet = 0x4d006c;
-constexpr uint32_t kWidgetFlagsCode[4] = {0xf9400428, 0x91504c09, 0xb94c792a, 0xf9463929};
+constexpr uintptr_t kWidgetFlags = 0x468cc4, kTargetFlagsRet = 0x4d6e30;
+constexpr uint32_t kWidgetFlagsCode[4] = {0xf9400428, 0x91504c09, 0xb94c892a, 0xf9464129};
 // The widget position layout 0x46494c(clamp, Widget*, parent width, parent height) writes +0x5c/+0x60.
-constexpr uintptr_t kWidgetAlign = 0x46494c;
+constexpr uintptr_t kWidgetAlign = 0x466920;
 constexpr uint32_t kWidgetAlignCode[4] = {0xb9403c28, 0x7100051f, 0x5400026d, 0x7100091f};
 volatile bool g_all_op_targetable = false;
 bool g_flags_query = false;  // game thread: widget_target_flags asks 0x466cf0 as the menu builder does

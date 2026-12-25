@@ -260,24 +260,14 @@ def port_native(old, new, idx, lidx, fmap, items):
                 rows.append((f, n, k, v, va + size * hit[1], 'section %s %s' % (hit[0], 'end' if hit[1] else 'start'), ''))
             else:
                 rows.append((f, n, k, v, None, 'section ?', ''))
-    named = {}  # an inline use of a named value takes the named row's port (a Client offset or a large value)
-    for r in rows:
-        if r[2] in ('addr', 'off'):
-            named.setdefault(r[3], set()).add((r[1], r[4]))
-    for f, n, k, v, ctx in items:
-        if k == 'named':
-            ports = named.get(v, set())
-            news = {w for _n, w in ports}
-            rows.append((f, n, 'inline', v, news.pop() if len(news) == 1 else None,
-                         'as ' + '/'.join(sorted(m for m, _w in ports)), ''))
     # a struct moves in blocks: a field with fewer than 2 votes takes the shift of its nearest well-voted
     # neighbours in the same struct (game.cpp's prefix: f_ Client, wv_ WorldView, w_ Widget, ...): the one shift
     # they agree on (or the only side there is), or of two, the one its own votes name
     client = {(f, n) for f, n, k, v, ctx in items if k == 'inline' and ctx == ['client']}
 
-    def group(r):  # the struct of an offset row, or None
+    def group(r):  # the struct of an offset row, or None (a large kName offset is a Client one)
         if r[2] == 'off' and r[0] == 'game.cpp':
-            return r[1].split('_')[0]
+            return 'f' if r[1].startswith('k') and r[3] >= 0x10000 else r[1].split('_')[0]
         return 'f' if (r[0], r[1]) in client else None
     strong = defaultdict(list)
     for r in rows:
@@ -296,6 +286,16 @@ def port_native(old, new, idx, lidx, fmap, items):
             rows[i] = r[:4] + (r[3] + d, 'neighbours %+#x' % d, r[6])
         if not pick and len(shifts) > 1 and r[4] is not None and not voted:  # nothing decides: say so
             rows[i] = r[:4] + (None, 'neighbours disagree (%s)' % ' '.join('%+#x' % d for d in sorted(shifts)), r[6])
+    named = {}  # an inline use of a named value takes the named row's port (a Client offset or a large value)
+    for r in rows:
+        if r[2] in ('addr', 'off'):
+            named.setdefault(r[3], set()).add((r[1], r[4]))
+    for f, n, k, v, ctx in items:
+        if k == 'named':
+            ports = named.get(v, set())
+            news = {w for _n, w in ports}
+            rows.append((f, n, 'inline', v, news.pop() if len(news) == 1 else None,
+                         'as ' + '/'.join(sorted(m for m, _w in ports)), ''))
     order = {(f, n): i for i, (f, n, *_rest) in enumerate(items)}
     return sorted(rows, key=lambda r: order[(r[0], r[1])])
 
@@ -368,7 +368,7 @@ def main(prev_dir, cur_dir):
             f.write('# file\tname\tkind\t%s\t%s\thow\tvotes\n' % (sname, build))
             for r in rows:
                 f.write('\t'.join([r[0], r[1], r[2], fmt(r[3]), fmt(r[4]), r[5], r[6]]) + '\n')
-        gm = [r for r in rows if r[0] == 'game.cpp']
+        gm = [r for r in rows if r[0] == 'game.cpp' and not r[1].startswith('k')]  # the Build fields
         bid = build_id(os.path.join(cur_dir, 'osclient.so'))
         vals = ', '.join(fmt(r[4]) if r[4] is not None else '/*?%s*/0' % r[1] for r in gm)
         with open(os.path.join(rec, 'native.inc'), 'w') as f:
