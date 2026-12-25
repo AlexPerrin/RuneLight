@@ -19,7 +19,8 @@
 # HealthBarConfig comes from the fight's head bars, DynamicObject from an animated loc in the scene.
 # Last, one at a time: closeInterface closes the open modal client-side ("modal" in probewait: it waits for one, e.g.
 # equipment stats), menuAction walks onto the player's own tile (the server closes the modal too; the fight stops),
-# setGameState(LOADING) reloads the scene (a ground object it removed comes back). The session and world stay as they are.
+# changeMemoryMode drops ground decorations and reloads the scene. The calls that change the session (setGameState,
+# openWorldHopper, hopToWorld) are skipped, never called: the session and world stay as they are through the report.
 set -euo pipefail
 ROOT=$(cd "$(dirname "$0")/.." && pwd)
 OUT=${1:-$ROOT/re/out/api-probe}
