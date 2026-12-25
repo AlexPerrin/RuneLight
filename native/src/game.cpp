@@ -328,8 +328,8 @@ uintptr_t ge_slot_raw(int slot, uint8_t out[0x28]) {
 // Touch state Client+0x40e988: 3 held, 4 released (the release runs onDragComplete +0x500 and the
 // swap 0x528b50(…, dragged, dragged-on)).
 namespace {
-constexpr uintptr_t kDragged = 0x413b18, kDraggedOn = 0x413b40, kDragging = 0x413b60, kDragCycles = 0x413b64,
-                    kTouchState = 0x40e9c8;
+constexpr uint32_t kDragged = 0x413b18, kDraggedOn = 0x413b40, kDragging = 0x413b60, kDragCycles = 0x413b64,
+                   kTouchState = 0x40e9c8;
 }
 bool drag_state(int out[7]) {
     uintptr_t c = client();
@@ -2185,7 +2185,8 @@ int login_field() { return g_build ? read_at<int32_t>(g_base + 0xacb5d4) : -1; }
 // 0xadd5e0, password 0xafdb38, authenticator PIN 0xafdb68 (typed by 0x479adc, drawn by 0x4233b0, sent by
 // the submit 0x47bfd0). Written with the game's string assign 0x3f68a8, as CC_SETTEXT. Game thread only.
 // shortcut: an Android text field already showing (0x479770) keeps its old text until refocused.
-static const uintptr_t kLoginText[3] = {0xadd5e0, 0xafdb38, 0xafdb68};
+constexpr uintptr_t kLoginUser = 0xadd5e0, kLoginPassword = 0xafdb38, kLoginPin = 0xafdb68;
+static const uintptr_t kLoginText[3] = {kLoginUser, kLoginPassword, kLoginPin};
 std::string login_text(int which) {
     return g_build && which >= 0 && which < 3 ? read_string(g_base + kLoginText[which]) : std::string();
 }

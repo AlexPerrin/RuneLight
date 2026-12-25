@@ -5,6 +5,7 @@ native.tsv names every native offset of the sources (rematch.py): a named row (f
 source line (file:line, the literal it reads), with its value in the build the sources target and in <build>. This
 writes <build>'s values into the sources:
   game.cpp's kBuilds         replaced by native.inc (the Build entry of <build>)
+  game.cpp  kNAME  ...        a constexpr beside it, as in every other file
   file  NAME   addr/off/code  `NAME = <old>` -> `NAME = <new>` in native/src/<file> (agent.py: tools/agent.py)
   file:line    inline/addr    the literal <old> on that line -> <new>
 Refuses (nothing written) when a row's old value is not where native.tsv says, or a row is undecided ('?'), unless
@@ -47,8 +48,8 @@ def main(argv):
             if new is None:
                 errors.append('%s %s undecided (--decide=%s=VALUE)' % (where, old, where if ':' in where else name))
                 continue
-        if old == new or (where == 'game.cpp' and ':' not in where):
-            continue  # unchanged, or a Build field (native.inc)
+        if old == new or (where == 'game.cpp' and not name.startswith('k')):
+            continue  # unchanged, or a Build field (native.inc); game.cpp's kNames are its constexprs
         if ':' in where:
             f, line = where.split(':')
             lines, i = text(f), int(line) - 1

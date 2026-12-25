@@ -130,12 +130,11 @@ def native_items():
     name, ids, vals = entries[-1]  # the newest build the sources hold
     assert len(vals) == len(fields), 'game.cpp: %d Layout fields, %d values in %s' % (len(fields), len(vals), name)
     items += [('game.cpp', n, k, v, c) for (n, k, c), v in zip(fields, vals)]
-    for f in ('script_hooks.cpp', 'draw_hide.cpp', 'npc_probe.cpp', 'friends_probe.cpp'):
+    for f in ('game.cpp', 'script_hooks.cpp', 'draw_hide.cpp', 'npc_probe.cpp', 'friends_probe.cpp', 'jni_bridge.cpp'):
         text = open(os.path.join(REPO, 'native', 'src', f)).read()
-        for m in re.finditer(r'constexpr (uintptr_t|uint32_t) ([^;]+);', text):
-            for d in m.group(2).split(', k'):
-                d = d if d.startswith('k') else 'k' + d
-                mm = re.match(r'(\w+)(\[\d+\])?\s*=\s*(\{[^}]*\}|0x[0-9a-fA-F]+)', d)
+        for m in re.finditer(r'constexpr (uintptr_t|uint32_t) ([^;]+);', text):  # game.cpp: beside its Build entry
+            for d in re.split(r',\s*(?=k[A-Z])', m.group(2)):
+                mm = re.match(r'\s*(k\w+)(\[\d+\])?\s*=\s*(\{[^}]*\}|0x[0-9a-fA-F]+)', d)
                 if not mm:
                     continue
                 n, arr, v = mm.groups()
@@ -143,7 +142,7 @@ def native_items():
                     items.append((f, n, 'code', [int(x, 16) for x in re.findall(r'0x[0-9a-f]+', v)], []))
                 else:
                     items.append((f, n, 'addr' if m.group(1) == 'uintptr_t' else 'off', int(v, 16), []))
-    known = {v for _, _, k, v, _ in items if k in ('addr', 'off')}
+    known = {v for _, _, k, v, _ in items if k in ('addr', 'off')}  # an inline use of a named value: ported as it is
     for f in sorted(os.listdir(os.path.join(REPO, 'native', 'src'))):  # struct offsets written inline in code
         if not f.endswith('.cpp'):
             continue
@@ -153,10 +152,14 @@ def native_items():
                 continue
             seen = set()
             for base, x in re.findall(r'(?:\b(\w+(?:\(\))?) \+ |\(|, )(0x[0-9a-f]{3,8})\b', code):
-                if int(x, 16) in known or x in seen:
+                if x in seen:
                     continue
                 seen.add(x)
-                if base == 'g_base':  # a global of the library, written inline
+                if int(x, 16) in known and (base in ('c', 'client()') or int(x, 16) >= 0x10000):
+                    items.append(('%s:%d' % (f, i), x, 'named', int(x, 16), []))
+                elif int(x, 16) in known:
+                    continue
+                elif base == 'g_base':  # a global of the library, written inline
                     items.append(('%s:%d' % (f, i), x, 'addr', int(x, 16), []))
                 elif len(x) <= 8:  # a struct offset; 'c' (client()) marks a Client one
                     items.append(('%s:%d' % (f, i), x, 'inline', int(x, 16), ['client'] if base in ('c', 'client()') else []))
@@ -257,6 +260,16 @@ def port_native(old, new, idx, lidx, fmap, items):
                 rows.append((f, n, k, v, va + size * hit[1], 'section %s %s' % (hit[0], 'end' if hit[1] else 'start'), ''))
             else:
                 rows.append((f, n, k, v, None, 'section ?', ''))
+    named = {}  # an inline use of a named value takes the named row's port (a Client offset or a large value)
+    for r in rows:
+        if r[2] in ('addr', 'off'):
+            named.setdefault(r[3], set()).add((r[1], r[4]))
+    for f, n, k, v, ctx in items:
+        if k == 'named':
+            ports = named.get(v, set())
+            news = {w for _n, w in ports}
+            rows.append((f, n, 'inline', v, news.pop() if len(news) == 1 else None,
+                         'as ' + '/'.join(sorted(m for m, _w in ports)), ''))
     # a struct moves in blocks: a field with fewer than 2 votes takes the shift of its nearest well-voted
     # neighbours in the same struct (game.cpp's prefix: f_ Client, wv_ WorldView, w_ Widget, ...): the one shift
     # they agree on (or the only side there is), or of two, the one its own votes name
