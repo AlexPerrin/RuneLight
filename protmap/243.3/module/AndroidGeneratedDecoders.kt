@@ -5,6 +5,7 @@ import net.rsprot.protocol.ClientProt
 import net.rsprot.protocol.game.incoming.buttons.If1Button
 import net.rsprot.protocol.game.incoming.buttons.If3Button
 import net.rsprot.protocol.game.incoming.buttons.IfButtonD
+import net.rsprot.protocol.game.incoming.buttons.IfButtonT
 import net.rsprot.protocol.game.incoming.buttons.IfSubOp
 import net.rsprot.protocol.game.incoming.clan.ClanChannelFullRequest
 import net.rsprot.protocol.game.incoming.clan.ClanSettingsFullRequest
@@ -19,10 +20,15 @@ import net.rsprot.protocol.game.incoming.locs.OpLocV3
 import net.rsprot.protocol.game.incoming.misc.client.DetectModifiedClient
 import net.rsprot.protocol.game.incoming.misc.client.Idle
 import net.rsprot.protocol.game.incoming.misc.client.MapBuildComplete
+import net.rsprot.protocol.game.incoming.misc.client.MembershipPromotionEligibility
 import net.rsprot.protocol.game.incoming.misc.client.NoTimeout
+import net.rsprot.protocol.game.incoming.misc.client.RSevenStatus
+import net.rsprot.protocol.game.incoming.misc.client.SendPingReply
 import net.rsprot.protocol.game.incoming.misc.client.SoundJingleEnd
+import net.rsprot.protocol.game.incoming.misc.client.WindowStatus
 import net.rsprot.protocol.game.incoming.misc.user.CloseModal
 import net.rsprot.protocol.game.incoming.misc.user.ExitFreecam
+import net.rsprot.protocol.game.incoming.misc.user.IfCrmViewOp
 import net.rsprot.protocol.game.incoming.misc.user.SetChatFilterSettings
 import net.rsprot.protocol.game.incoming.misc.user.SetHeading
 import net.rsprot.protocol.game.incoming.misc.user.Teleport
@@ -34,6 +40,8 @@ import net.rsprot.protocol.game.incoming.objs.OpObjTV2
 import net.rsprot.protocol.game.incoming.objs.OpObjV2
 import net.rsprot.protocol.game.incoming.players.OpPlayer
 import net.rsprot.protocol.game.incoming.players.OpPlayerTV2
+import net.rsprot.protocol.game.incoming.resumed.ResumePCountDialog
+import net.rsprot.protocol.game.incoming.resumed.ResumePObjDialog
 import net.rsprot.protocol.game.incoming.resumed.ResumePauseButton
 import net.rsprot.protocol.game.incoming.worldentities.OpWorldEntity
 import net.rsprot.protocol.game.incoming.worldentities.OpWorldEntity6
@@ -124,6 +132,21 @@ public class AndroidOpObj2V2Decoder : MessageDecoder<OpObjV2> {
     }
 }
 
+public class AndroidWindowStatusDecoder : MessageDecoder<WindowStatus> {
+    override val prot: ClientProt = AndroidGameClientProt.WINDOW_STATUS
+
+    override fun decode(buffer: JagByteBuf): WindowStatus {
+        val windowMode = buffer.g1()
+        val frameWidth = buffer.g2()
+        val frameHeight = buffer.g2()
+        return WindowStatus(
+            windowMode,
+            frameWidth,
+            frameHeight,
+        )
+    }
+}
+
 public class AndroidTeleportDecoder : MessageDecoder<Teleport> {
     override val prot: ClientProt = AndroidGameClientProt.TELEPORT
 
@@ -166,6 +189,27 @@ public class AndroidOpObj1V2Decoder : MessageDecoder<OpObjV2> {
             controlKey,
             1,
             subop,
+        )
+    }
+}
+
+public class AndroidIfButtonTDecoder : MessageDecoder<IfButtonT> {
+    override val prot: ClientProt = AndroidGameClientProt.IF_BUTTONT
+
+    override fun decode(buffer: JagByteBuf): IfButtonT {
+        val selectedSub = buffer.g2Alt2()
+        val selectedObj = buffer.g2()
+        val selectedCombinedId = buffer.gCombinedId()
+        val targetObj = buffer.g2()
+        val targetSub = buffer.g2Alt2()
+        val targetCombinedId = buffer.gCombinedIdAlt3()
+        return IfButtonT(
+            selectedCombinedId,
+            selectedSub,
+            selectedObj,
+            targetCombinedId,
+            targetSub,
+            targetObj,
         )
     }
 }
@@ -258,6 +302,15 @@ public class AndroidOpPlayer4Decoder : MessageDecoder<OpPlayer> {
     }
 }
 
+public class AndroidResumePCountDialogDecoder : MessageDecoder<ResumePCountDialog> {
+    override val prot: ClientProt = AndroidGameClientProt.RESUME_P_COUNTDIALOG
+
+    override fun decode(buffer: JagByteBuf): ResumePCountDialog {
+        val count = buffer.g4()
+        return ResumePCountDialog(count)
+    }
+}
+
 public class AndroidExamineNpcDecoder : MessageDecoder<ExamineNpc> {
     override val prot: ClientProt = AndroidGameClientProt.EXAMINE_NPC
 
@@ -286,6 +339,23 @@ public class AndroidOpObjTV2Decoder : MessageDecoder<OpObjTV2> {
             selectedCombinedId,
             selectedSub,
             selectedObj,
+        )
+    }
+}
+
+public class AndroidSendPingReplyDecoder : MessageDecoder<SendPingReply> {
+    override val prot: ClientProt = AndroidGameClientProt.SEND_PING_REPLY
+
+    override fun decode(buffer: JagByteBuf): SendPingReply {
+        val value1 = buffer.g4Alt1()
+        val value2 = buffer.g4()
+        val gcPercentTime = buffer.g1()
+        val fps = buffer.g1()
+        return SendPingReply(
+            fps,
+            gcPercentTime,
+            value1,
+            value2,
         )
     }
 }
@@ -324,6 +394,15 @@ public class AndroidOpLocTV3Decoder : MessageDecoder<OpLocTV3> {
             selectedSub,
             selectedObj,
         )
+    }
+}
+
+public class AndroidRSevenStatusDecoder : MessageDecoder<RSevenStatus> {
+    override val prot: ClientProt = AndroidGameClientProt.RSEVEN_STATUS
+
+    override fun decode(buffer: JagByteBuf): RSevenStatus {
+        val packed = buffer.g1()
+        return RSevenStatus(packed)
     }
 }
 
@@ -564,6 +643,26 @@ public class AndroidOpLoc3V2Decoder : MessageDecoder<OpLocV2> {
     }
 }
 
+public class AndroidOpLoc4V2Decoder : MessageDecoder<OpLocV2> {
+    override val prot: ClientProt = AndroidGameClientProt.OPLOC4_V2
+
+    override fun decode(buffer: JagByteBuf): OpLocV2 {
+        val id = buffer.g2()
+        val z = buffer.g2()
+        val subop = buffer.g1Alt1()
+        val controlKey = buffer.g1() == 1
+        val x = buffer.g2Alt2()
+        return OpLocV2(
+            id,
+            x,
+            z,
+            controlKey,
+            4,
+            subop,
+        )
+    }
+}
+
 public class AndroidOpNpc2V2Decoder : MessageDecoder<OpNpcV2> {
     override val prot: ClientProt = AndroidGameClientProt.OPNPC2_V2
 
@@ -630,6 +729,19 @@ public class AndroidClanChannelFullRequestDecoder : MessageDecoder<ClanChannelFu
     }
 }
 
+public class AndroidMembershipPromotionEligibilityDecoder : MessageDecoder<MembershipPromotionEligibility> {
+    override val prot: ClientProt = AndroidGameClientProt.MEMBERSHIP_PROMOTION_ELIGIBILITY
+
+    override fun decode(buffer: JagByteBuf): MembershipPromotionEligibility {
+        val eligibleForIntroductoryPrice = buffer.g1()
+        val eligibleForTrialPurchase = buffer.g1()
+        return MembershipPromotionEligibility(
+            eligibleForIntroductoryPrice,
+            eligibleForTrialPurchase,
+        )
+    }
+}
+
 public class AndroidOpObj5V2Decoder : MessageDecoder<OpObjV2> {
     override val prot: ClientProt = AndroidGameClientProt.OPOBJ5_V2
 
@@ -666,6 +778,27 @@ public class AndroidOpLoc2V3Decoder : MessageDecoder<OpLocV3> {
             controlKey,
             2,
             subop,
+        )
+    }
+}
+
+public class AndroidIfCrmViewOpDecoder : MessageDecoder<IfCrmViewOp> {
+    override val prot: ClientProt = AndroidGameClientProt.IF_CRMVIEW_OP
+
+    override fun decode(buffer: JagByteBuf): IfCrmViewOp {
+        val behaviour3 = buffer.g4()
+        val sub = buffer.g2Alt3()
+        val behaviour1 = buffer.g4Alt3()
+        val combinedId = buffer.gCombinedIdAlt2()
+        val behaviour2 = buffer.g4Alt1()
+        val serverTarget = buffer.g4()
+        return IfCrmViewOp(
+            serverTarget,
+            combinedId,
+            sub,
+            behaviour1,
+            behaviour2,
+            behaviour3,
         )
     }
 }
@@ -835,6 +968,15 @@ public class AndroidOpLoc5V2Decoder : MessageDecoder<OpLocV2> {
             5,
             subop,
         )
+    }
+}
+
+public class AndroidResumePObjDialogDecoder : MessageDecoder<ResumePObjDialog> {
+    override val prot: ClientProt = AndroidGameClientProt.RESUME_P_OBJDIALOG
+
+    override fun decode(buffer: JagByteBuf): ResumePObjDialog {
+        val obj = buffer.g2()
+        return ResumePObjDialog(obj)
     }
 }
 

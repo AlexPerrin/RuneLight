@@ -179,12 +179,17 @@ class Seq:
         self.sym, self.ptr, self.val, self.write = dict(sym), {}, {}, write
         self.uses, self.stores, self.loads = [], {}, {}
         self.obj, self.calls = obj, []  # obj: the buffer object's name; calls: [(segment, function)]
-        self.loop, self.loopstores = 0, set()  # the depth of loops marked by mark_loops; offsets stored inside one
+        # the depth of loops marked by mark_loops; {offset stored inside one: the outermost loop's number}
+        self.loop, self.loopstores, self.loops = 0, {}, 0
+        # a sender's packet object (pobj: the constructor's argument, its stack offset), the buffer object write
+        # helpers are given (hobj, 8 below it), the position variable, and writer(fn, argi): what a helper writes
+        self.pobj = self.hobj = self.writer = None
+        self.posvar, self.sent = '_POS', False
 
     def reader_call(self, s):
         """A call given the buffer object (`FUN_x(auStack_1d0,..)`): it reads on from the position, so what follows
         is a new segment whose offsets count from where the call leaves the position."""
-        m = re.match(r'^(?:\w+ = )?(FUN_[0-9a-f]+)\((.*)\)$', s)
+        m = re.match(r'^(?:\w+ = )?(FUN_[0-9a-f]+|INLINE_\w+)\((.*)\)$', s)
         if not m or not self.obj or not any(a.strip().lstrip('&') == self.obj for a in _top_split(m.group(2))):
             return False
         self.calls.append((len(self.calls) + 1, m.group(1)))
@@ -192,6 +197,46 @@ class Seq:
         for n, v in list(self.sym.items()):
             if v != 'B':
                 self.sym[n] = 'P%d' % base
+        return True
+
+    def helper_call(self, s):
+        """A sender's call given the buffer object (`FUN_x(&ppStack_1d0, v)`): a write helper. Its fixed writes are
+        stored at the position (its parameters replaced by the call's arguments) and the position moves past them; a
+        string, smart or huffman write, or one the extractor does not read, cuts the sequence like a reader call. A call
+        given the packet object itself is the send: what follows is not this packet's."""
+        m = re.match(r'^(?:\w+ = )?(FUN_[0-9a-f]+)\((.*)\)$', s)
+        if not m or not self.hobj:
+            return False
+        args = [a.strip() for a in _top_split(m.group(2))]
+        if any(re.fullmatch(r'&?\w+_%s' % self.pobj, a) for a in args):
+            self.sent = True
+            return True
+        i = next((i for i, a in enumerate(args) if re.fullmatch(r'&?\w+_%s' % self.hobj, a)), None)
+        if i is None:
+            return False
+        r = self.writer(m.group(1), i) if self.writer else 'call %s: not decompiled' % m.group(1)
+        if isinstance(r, str) and r.endswith('writes no byte of the buffer'):
+            return True  # the buffer object's own upkeep (its destructor, a capacity check)
+        cur = self.sym.get(self.posvar)
+        if isinstance(r, tuple) and cur and re.fullmatch(r'P\d*', cur):
+            stores, size = r
+            k0 = int(cur[1:] or 0)
+            for k, (w, v) in stores.items():
+                v = re.sub(r'\bparam_(\d+)\b', lambda p: '(%s)' % args[int(p.group(1)) - 1]
+                           if int(p.group(1)) <= len(args) else p.group(0), v)
+                if self.loop and k0 + k not in self.stores:
+                    self.loopstores[k0 + k] = self.loops
+                self.stores.setdefault(k0 + k, (w, self.subst(v)))
+            self.sym[self.posvar] = 'P%d' % (k0 + size)
+            return True
+        if isinstance(r, tuple):
+            r = 'call %s: the position before it is not known' % m.group(1)
+        self.calls.append((len(self.calls) + 1, r))
+        base = len(self.calls) * self.SEG
+        for n, v in list(self.sym.items()):
+            if v != 'B':
+                self.sym[n] = 'P%d' % base
+        self.sym[self.posvar] = 'P%d' % base
         return True
 
     def _access(self, m_type, addr):
@@ -236,8 +281,13 @@ class Seq:
         return IDENT.sub(lambda m: '(%s)' % self.val[m.group(0)] if m.group(0) in self.val else m.group(0), e)
 
     def step(self, s):
+        if self.sent:
+            return
         if s in (LOOP_BEGIN, LOOP_END):
             self.loop += 1 if s == LOOP_BEGIN else -1
+            self.loops += s == LOOP_BEGIN and self.loop == 1
+            return
+        if self.write and self.helper_call(s):
             return
         if self.reader_call(s):
             return
@@ -251,7 +301,7 @@ class Seq:
             for a in _top_split(re.sub(r'^\w+\((.*)\)$', r'\1', s)):
                 self._use(self.subst(a))
             return
-        lhs, rhs = m.group(1).strip(), m.group(2).strip()
+        lhs, rhs = m.group(1).strip(), re.sub(r'^(\(\w+ \*\)) \(', r'\1(', m.group(2).strip())
         if lhs.endswith(('+', '-', '*', '|', '&', '^')):
             return
         mt = re.match(r'^\*\((\w+) \*\)\((.*)\)$', lhs) or re.match(r'^\*\((\w+) \*\)(\w+)$', lhs)
@@ -271,9 +321,12 @@ class Seq:
                 i = int(mp.group(2), 0) if mp.lastindex == 2 else 0
                 acc = (k + i * w, w)
             v = self.subst(rhs)
+            ks = getattr(self, 'consts', {}).get(CAST.sub('', rhs).strip())
+            if acc and self.write and acc[1] == 1 and ks and len(ks) > 1 and select_set(ks):
+                v = select_set(ks) % CAST.sub('', rhs).strip()  # a byte set to one of a few constants: their transform
             if acc and self.write:
                 if self.loop and acc[0] not in self.stores:
-                    self.loopstores.add(acc[0])
+                    self.loopstores[acc[0]] = self.loops
                 self.stores.setdefault(acc[0], (acc[1], v))
             else:
                 self._use(v)
@@ -286,9 +339,19 @@ class Seq:
             return
         if not re.match(r'^\w+$', lhs):
             return
+        if self.write:  # the constants a variable is set to on the code's paths (`k = 0x80; .. k = 0x7e; .. k = 0x7f;`)
+            self.consts = getattr(self, 'consts', {})
+            n = re.fullmatch(r'-?(?:0x[0-9a-f]+|\d+)', chr_ints(CAST.sub('', rhs)).strip())
+            if n:
+                self.consts.setdefault(lhs, set()).add(int(n.group(0), 0) & 0xff)
+            else:
+                self.consts.pop(lhs, None)
         prevval = self.val.get(lhs, '')
-        if prevval and not self.write and re.search(r'\b%s\b' % lhs, rhs):  # x = -0x80 - x: x's old value
-            rhs = re.sub(r'\b%s\b' % lhs, '(%s)' % prevval, rhs)
+        if prevval and re.search(r'\b%s\b' % lhs, rhs) and (not self.write or re.search(r'>>[^|]*\|[^|]*<<', rhs) or re.fullmatch(
+                r'(?:%s\s*(?:\^|\+|-|\|)\s*(?:0x80|0xffffff80)|-\s*%s|0x80\s*-\s*%s)' % ((re.escape(lhs),) * 3), CAST.sub('', rhs).strip())):
+            # x = -0x80 - x (a read), x = x >> 0x20 | x << 0x20 (a write's byte swap in steps), x = x ^ 0x80 (a write's
+            # transform): x's old value
+            rhs = re.sub(r'\b%s\b' % lhs, lambda _: '(%s)' % prevval, rhs)
         self.ptr.pop(lhs, None)
         self.val.pop(lhs, None)
         mp = re.match(r'^\((\w+) \*\)\((.*)\)$', rhs) or re.match(r'^\((\w+) \*\)(\w+)$', rhs)
@@ -324,12 +387,12 @@ class Seq:
             return
         if self.write:
             prev = prevval
-            rot = any(int(a, 0) + int(b, 0) == 16 for a in re.findall(r'>>\s*(0x[0-9a-f]+|\d+)', prev)
+            rot = any(int(a, 0) + int(b, 0) in (16, 32, 64) for a in re.findall(r'>>\s*(0x[0-9a-f]+|\d+)', prev)
                       for b in re.findall(r'<<\s*(0x[0-9a-f]+|\d+)', prev))  # x >> 8 - s | x << 8 + s: swapped
-            if (re.search(r'<<\s*8\b', prev) and re.search(r'>>\s*8\b|\|', prev) or rot) and len(v) < len(prev):
+            if (re.search(r'<<\s*8\b|\*\s*0x100\b', prev) and re.search(r'>>\s*8\b|\|', prev) or rot) and len(v) < len(prev):
                 self.val[lhs] = prev
                 return  # the endianness check's swap branch, then its no-swap branch: the wire is the swap
-            if len(v) < 400:
+            if len(v) < 1500:
                 self.val[lhs] = v.strip()
             return
         if 'R' in v and re.search(r'R\d+w\d+', v):
@@ -383,6 +446,15 @@ def select(cond, before, after):
     zero, one = (b, a) if op == '==' else (a, b)
     form = SELECT.get((zero, one))
     return form % flag if form else None
+
+
+def select_set(consts):
+    """The transform's expression (SELECT's forms) under which the constants a byte is set to are all small values
+    (0 .. 15: a flag or a few choices, 0x80 0x7f 0x7e -> 0 1 2 under Alt3), when exactly one transform does so."""
+    dec = {'%s': lambda c: c, '%s ^ 0x80': lambda c: (c - 0x80) & 0xff, '-%s': lambda c: -c & 0xff,
+           '0x80 - %s': lambda c: (0x80 - c) & 0xff}
+    fit = [f for f, d in dec.items() if max(d(c) for c in consts) < 16]
+    return fit[0] if len(fit) == 1 else None
 
 
 def chr_ints(v):
@@ -500,13 +572,31 @@ def fields(seq):
     return sorted(out)
 
 
+def top_shift(src):
+    """The match of a stored byte's own shift (`(v) >> 0x10`, under a top-level transform such as ^ 0x80), not a
+    shift inside v (a value byte-swapped before it is stored), else the first shift in src."""
+    e = unparen(src)
+    e = unparen(re.sub(r'^(?:0x80-|-)|(?:\^0x80|[+-]0x80)$', '', e))
+    depth, last = 0, None
+    for i, ch in enumerate(e):
+        depth += ch == '(' and 1 or ch == ')' and -1 or 0
+        if depth == 0 and e.startswith('>>', i):
+            last = i
+    if last is not None:
+        return re.fullmatch(r'>>(0x[0-9a-f]+|\d+)', e[last:])
+    if depth == 0 and re.search(r'>>.*\|.*<<|<<.*\|.*>>', e):  # the stored byte is the value's low byte
+        return None
+    return re.search(r'>>(0x[0-9a-f]+|\d+)', src)
+
+
 def write_fields(seq):
     """Fields of a write sequence: stores grouped by their source value, wire order."""
     groups = {}
     for k, (w, v) in sorted(seq.stores.items()):
         src = unparen(re.sub(r'0xffffff80\b', '0x80', re.sub(r'\s+', '', CAST.sub('', v))))  # a sign-extended byte constant
         root = re.sub(r'>>(0x[0-9a-f]+|\d+)|\^0x80|0x80-|-0x80|\+0x80|^-|[()]', '', src)
-        groups.setdefault(root, []).append((k, w, src))
+        # a byte joins the bytes of the same value; a wider store, or a 0 stored (placeholder, terminator), is its own
+        groups.setdefault((root, k) if src in ('0', '0x0') or w > 1 else root, []).append((k, w, src))
     out = []
     for root, g in groups.items():
         if len(g) == 1 and g[0][1] > 1:
@@ -515,14 +605,14 @@ def write_fields(seq):
             sh = [(int(a, 0), int(b, 0)) for a in re.findall(r'>>(0x[0-9a-f]+|\d+)', flat)
                   for b in re.findall(r'<<(0x[0-9a-f]+|\d+)', flat)]
             # (x >> 8 - s | x << 8 + s) stored as 16 bits is x << s byte-swapped: a packed value, big-endian
-            swapped = re.search(r'0xff00ff00|>>8\||<<8\||<<0x18', flat) or (w == 2 and any(a + b == 16 for a, b in sh))
-            out.append((k, w, {2: 'p2', 4: 'p4'}.get(w) if swapped else {2: 'p2Alt1', 4: 'p4Alt1'}.get(w)))
+            swapped = re.search(r'0xff00ff00|>>8\||<<8\||<<0x18|\*0x100\|', flat) or (w == 2 and any(a + b == 16 for a, b in sh))
+            out.append((k, w, {2: 'p2', 4: 'p4', 8: 'p8'}.get(w) if swapped else {2: 'p2Alt1', 4: 'p4Alt1'}.get(w)))
             continue
         run = [k for k, _, _ in g]
         if len(g) > 1 and run == list(range(run[0], run[0] + len(run))) and len(run) in (2, 3, 4):
             wire = []
             for k, _, src in g:
-                sh = re.search(r'>>(0x[0-9a-f]+|\d+)', src)
+                sh = top_shift(src)
                 x = 'a1' if re.search(r'\^0x80|\+0x80|\|0x80|-0x80$', src) and not src.startswith('-') else \
                     'a3' if re.search(r'0x80-', src) or re.match(r'^-.*-0x80', src) else 'a2' if src.startswith('-') else ''
                 wire.append(((int(sh.group(1), 0) // 8) if sh else 0, x))
@@ -580,11 +670,70 @@ def buffer_object(base):
     return None if not m else '%x' % (int(m.group(1), 16) + 0x10)
 
 
-def read_tokens(body, sym, base, seq=None):
+def inline_smart(body, obj):
+    """body with each smart read written inline (a byte read, a test of its sign, two bytes read when it is set and
+    the position + 1 or + 2 after) as the reader call `INLINE_SMART(obj); v = P;` (v: the position after it)."""
+    if not obj:
+        return body
+    pat = re.compile(r'(\w+) = \(ushort\)\*\(char \*\)\((\w+) \+ (\w+)\);\s*if \(\*\(char \*\)\(\2 \+ \3\) < \'\\0\'\) \{')
+    out, i = [], 0
+    for m in pat.finditer(body):
+        if m.start() < i:
+            continue
+        then_end = _block_end(body, m.end() - 1)
+        then = body[m.end():then_end - 1]
+        e = re.match(r'\s*else \{\s*(\w+) = %s \+ 1;\s*\}' % re.escape(m.group(3)), body[then_end:])
+        if not e or not re.search(r'\b%s = %s \+ 2;' % (re.escape(e.group(1)), re.escape(m.group(3))), then):
+            continue
+        out.append(body[i:m.start()] + 'INLINE_SMART(%s);\n    %s = %s;' % (obj, e.group(1), m.group(3)))
+        i = then_end + e.end()
+    return ''.join(out) + body[i:]
+
+
+def branches(body, obj, wire=lambda head, cond: True, call=None):
+    """The bodies of each path through body's top-level if / else blocks that hold a reader call and test a value
+    read from the packet (wire(head, cond): the then block kept and the else dropped, or the else kept and the then
+    dropped; a test of anything else is the client's own state, not the packet's shape); [body] when there is none.
+    At most 16."""
+    if not obj and not call:
+        return [body]
+    call = call or re.compile(r'\b(?:FUN_[0-9a-f]+|INLINE_\w+)\([^;]*&?\b%s\b' % re.escape(obj))
+    ind = next((len(ln) - len(ln.lstrip(' ')) for ln in body.split('\n')[1:] if ln.strip()), 4)  # the level of the code
+    for m in re.finditer(r'(?m)^ {%d}if \((?:[^()]|\([^()]*(?:\([^()]*\))*[^()]*\))*\) \{$' % ind, body):
+        then_end = _block_end(body, m.end() - 1)
+        e = re.match(r'\s*else \{', body[then_end:])
+        if not e:
+            continue
+        else_end = _block_end(body, then_end + e.end() - 1)
+        then, other = body[m.end():then_end - 1], body[then_end + e.end():else_end - 1]
+        if not (call.search(then) or call.search(other)) or not wire(body[:m.start()], m.group(0).strip()[4:-3]):
+            continue
+        head, tail = body[:m.start()], body[else_end:]
+        out = []
+        for part in (then, other):
+            for rest in branches(tail, obj, lambda h, c: wire(head + part + h, c), call):
+                v = head + part + rest
+                if v not in out:
+                    out.append(v)
+        return out[:16]
+    return [body]
+
+
+def read_tokens(body, sym, base, seq=None, paths=False):
     """(segments, calls): a handler's reads cut at each call given the buffer object (a string or other reader):
-    segments[i] the fields of segment i (offsets from its start), calls[i] the function between i and i + 1."""
+    segments[i] the fields of segment i (offsets from its start), calls[i] the function between i and i + 1. With
+    paths, [(segments, calls)] of each path through its if / else blocks that read (branches)."""
     off = buffer_object(base)
     obj = next(iter(re.findall(r'\b(\w+_%s)\b' % off, body)), None) if off else None
+    body = inline_smart(body, obj)
+    if paths:
+        def wire(head, cond):
+            s = (seq or Seq)(sym, obj=obj)
+            for st in statements(head):
+                s.step(st)
+            v = s.subst(cond)  # the value itself, not something the client looks up by it
+            return re.search(r'R\d+w\d+', v) is not None and not re.search(r'\*\s*\(|\[', v)
+        return [read_tokens(b, sym, base, seq) for b in branches(body, obj, wire)]
     s = (seq or Seq)(sym, obj=obj)
     for st in statements(body):
         s.step(st)
@@ -646,6 +795,7 @@ def opcodes(parts, k, var):
 
 LOOP_BEGIN, LOOP_END = 'LOOP_BEGIN', 'LOOP_END'
 CONCAT = re.compile(r'\bCONCAT\d\d\((\w+),(\w+)\)')
+PIECES = re.compile(r'\b(\w+) = \(undefined1\)([^;]+);\s*(\w+) = \(undefined7\)\(\(ulong\)([^;]+) >> 8\);')
 
 
 def mark_loops(text):
@@ -666,7 +816,14 @@ def write_tokens(s, fl):
     (calls 'str'; the next segment counts from after the terminator); another store in a loop is a counted loop
     ('a loop the extractor does not read entry by entry'); segments[i] the fields of segment i."""
     segs, calls, start, cut = [[]], [], 0, None
+    helpers = [f for _, f in s.calls]  # write helpers that cut the sequence: segment i starts at i * SEG
+    seg = 0
     for k, w, t in fl:
+        while seg < len(helpers) and k >= (seg + 1) * Seq.SEG:
+            calls.append(helpers[seg])
+            segs.append([])
+            seg += 1
+            start, cut = seg * Seq.SEG, None
         if cut is not None and k < cut:
             continue
         nxt = s.stores.get(k + 1)
@@ -675,21 +832,51 @@ def write_tokens(s, fl):
             segs.append([])
             start = cut = k + 2
             continue
-        if k in s.loopstores:
-            calls.append('a loop the extractor does not read entry by entry')
+        if k in s.loopstores:  # one loop's stores: an entry the loop repeats ('loop:' its fields from the entry's start)
+            entry = [(k2, w2, t2) for k2, w2, t2 in fl if k2 >= k and s.loopstores.get(k2) == s.loopstores[k]]
+            calls.append('loop:' + ' '.join('%d:%d:%s' % (k2 - k, w2, t2) for k2, w2, t2 in entry))
             segs.append([])
-            start = cut = k + w
+            start = cut = max(k2 + w2 for k2, w2, _ in entry)
             continue
         segs[-1].append((k - start, w, t))
+    for f in helpers[seg:]:
+        calls.append(f)
+        segs.append([])
     return segs, calls
 
 
-def senders(text, ctor, seq=None, trace=None):
+class Toks(tuple):
+    """A sender's (segments, calls) and .variants: those of each path through its if / else blocks that write, when
+    there are more than one."""
+    def __new__(cls, t):
+        self = super().__new__(cls, t)
+        self.variants = []
+        return self
+
+
+def packet_vars(part):
+    """(packet object offset, base names, position names, helper object offset) of a constructor call's tail, from
+    the stack layout of the packet the constructor fills: its argument at offset O (`&local_1d8`), the buffer object
+    write helpers are given at O - 8, the buffer's base at O - 0x18 and its position at O - 0x20 (or its pieces)."""
+    m = re.match(r'\s*&?\w*?_([0-9a-f]+)\s*,', part)
+    if not m:
+        return None
+    o = int(m.group(1), 16)
+    names = lambda off: sorted(set(re.findall(r'\b(\w+_%x)\b' % off, part)))
+    return '%x' % o, names(o - 0x18), names(o - 0x20), '%x' % (o - 8)
+
+
+def senders(text, ctor, seq=None, trace=None, writer=None):
     """[(opcode, write fields, guard, (segments, calls) of write_tokens)] for each call to the packet constructor in one function, the
     opcode a literal or a variable set to literals on the paths reaching the call (opcodes()).
-    The buffer's B / P are the pair most stores use after the call (`*(T *)(B + P [+ k]) = v`)."""
+    The buffer's B / P are the pair most stores use after the call (`*(T *)(B + P [+ k]) = v`) and the packet's own
+    base and position variables (packet_vars); a call given the buffer object is a write helper, read by
+    writer(fn, argi) (Seq.helper_call)."""
     out = []
+    text = re.sub(r'\bCONCAT\d\d\((\w+)\._\d+_\d+_,\(\w+\)\1\)', r'\1', text)  # a variable rejoined from its own halves
     text = CONCAT.sub(r'\1_\2', text)  # a position Ghidra splits into stack pieces: one name
+    text = PIECES.sub(lambda m: '%s_%s = %s;' % (m.group(3), m.group(1), m.group(2)) if unparen(m.group(4)) == unparen(m.group(2))
+                      else m.group(0), text)  # its pieces assigned together: the one name assigned
     parts = re.split(r'\b%s\(' % ctor, text)
     for k in range(1, len(parts)):
         part, prefix = parts[k], ''.join(parts[:k])
@@ -705,19 +892,43 @@ def senders(text, ctor, seq=None, trace=None):
         if not pairs:  # the stores go through a typed pointer into the buffer (`p = (T *)(B + P); *p = v`)
             for b, p in re.findall(r'\w+ = \(\w+ \*\)\((\w+) \+ (\w+)\);', part):
                 pairs[(b, p)] = pairs.get((b, p), 0) + 1
-        if pairs:
-            b, p = max(pairs, key=pairs.get)
+        pv = packet_vars(part)
+        start = len(prefix) + k * (len(ctor) + 1) + (part.index(';') + 1 if ';' in part else 0)
+        after = path_after(text, r'\b%s\(' % ctor, start)
+        helper = pv and re.search(r'\bFUN_[0-9a-f]+\([^;]*&?\b\w+_%s\b' % pv[3], after)
+        if pairs or helper:
+            b, p = max(pairs, key=pairs.get) if pairs else ('_BASE', '_POS')
             s = (seq or Seq)({b: 'B', p: 'P'}, write=True)
             for st in statements(dominating(prefix)):
                 s.step(st)
             s.stores.clear()
             s.sym = {b: 'B', p: 'P'}
-            start = len(prefix) + k * (len(ctor) + 1) + (part.index(';') + 1 if ';' in part else 0)
-            after = path_after(text, r'\b%s\(' % ctor, start)
+            if pv:
+                s.sym.update({n: 'B' for n in pv[1]})
+                s.sym.update({n: 'P' for n in pv[2]})
+                s.pobj, s.hobj, s.writer = pv[0], pv[3], writer
+                s.posvar = next((n for n in pv[2] if n == p), pv[2][0] if pv[2] else '_POS')
+                s.sym.setdefault(s.posvar, 'P')
+            s0 = dict(s.sym)
             for st in statements(mark_loops(after)):
                 s.step(st)
             fl = write_fields(s)
-            toks = write_tokens(s, fl)
+            toks = Toks(write_tokens(s, fl))
+            if pv:  # the sender's if / else blocks that write: each path is a packet the client sends
+                writes = re.compile(r'\b(?:FUN_[0-9a-f]+\([^;]*&?\b\w+_%s\b|\*\(\w+ \*\)\([^;]*\) =)' % pv[3])
+                bodies = branches(after, None, call=writes)
+                if len(bodies) > 1:
+                    for body in bodies:
+                        ps = (seq or Seq)({b: 'B', p: 'P'}, write=True)
+                        for st in statements(dominating(prefix)):
+                            ps.step(st)
+                        ps.stores.clear()
+                        ps.sym, ps.pobj, ps.hobj, ps.writer, ps.posvar = dict(s0), s.pobj, s.hobj, writer, s.posvar
+                        for st in statements(mark_loops(body)):
+                            ps.step(st)
+                        t = write_tokens(ps, write_fields(ps))
+                        if t not in toks.variants:
+                            toks.variants.append(t)
             if trace is not None:
                 trace.append((ops, s, dominating(prefix), after))
         out += [(op, fl, g, toks) for op, g in ops]

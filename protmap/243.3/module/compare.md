@@ -2,13 +2,13 @@
 
 Each compared codec's fields are split: decided from the client's own code (a field whose width is unique in the client's layout: order, width and transform read from the .so) or taken from the reference (one of several fields of a width: its property is roles.tsv's, from the verified module, so equal by construction). Equality is reported over the first only.
 
-Codecs: all fields from the reference 35, same over the fields decided from the client 89
+Codecs: all fields from the reference 39, same over the fields decided from the client 94
 
-Fields: decided from the client, equal 135, taken from the reference (roles.tsv) 256
+Fields: decided from the client, equal 140, taken from the reference (roles.tsv) 280
 
 
 
-## Fields taken from the reference (68 codecs): the roles.tsv row each came from
+## Fields taken from the reference (74 codecs): the roles.tsv row each came from
 
 - s2c 0 CHAT_FILTER_SETTINGS: tradeChatFilter publicChatFilter from roles.tsv (the verified module ~/src/rsprot-243/protocol/osrs-243/osrs-243-android at the same wire position (its transforms equal the client's))
 - s2c 7 NPC_ANIM_SPECIFIC: index id from roles.tsv (the verified module ~/src/rsprot-243/protocol/osrs-243/osrs-243-android at the same wire position (its transforms equal the client's))
@@ -49,10 +49,13 @@ Fields: decided from the client, equal 135, taken from the reference (roles.tsv)
 - s2c 152 CAM_MOVETO_V3: z x heightRelative rate height rate2 from roles.tsv (the verified module ~/src/rsprot-243/protocol/osrs-243/osrs-243-android at the same wire position (its transforms equal the client's))
 - c2s 4 OPNPC1_V2: controlKey subop from roles.tsv (the verified module ~/src/rsprot-243/protocol/osrs-243/osrs-243-android at the same wire position (its transforms equal the client's))
 - c2s 8 OPOBJ2_V2: subop controlKey x id z from roles.tsv (the verified module ~/src/rsprot-243/protocol/osrs-243/osrs-243-android at the same wire position (its transforms equal the client's))
+- c2s 10 WINDOW_STATUS: frameWidth frameHeight from roles.tsv (the verified module ~/src/rsprot-243/protocol/osrs-243/osrs-243-android at the same wire position (its transforms equal the client's))
 - c2s 12 TELEPORT: z x from roles.tsv (the verified module ~/src/rsprot-243/protocol/osrs-243/osrs-243-android at the same wire position (its transforms equal the client's))
 - c2s 14 OPOBJ1_V2: z controlKey x subop id from roles.tsv (the verified module ~/src/rsprot-243/protocol/osrs-243/osrs-243-android at the same wire position (its transforms equal the client's))
+- c2s 15 IF_BUTTONT: selectedSub selectedObj selectedCombinedId targetObj targetSub targetCombinedId from roles.tsv (the verified module ~/src/rsprot-243/protocol/osrs-243/osrs-243-android at the same wire position (its transforms equal the client's))
 - c2s 21 OPLOCT_V2: x selectedObj selectedSub z id from roles.tsv (the verified module ~/src/rsprot-243/protocol/osrs-243/osrs-243-android at the same wire position (its transforms equal the client's))
 - c2s 25 OPOBJT_V2: x z id selectedSub selectedObj from roles.tsv (the verified module ~/src/rsprot-243/protocol/osrs-243/osrs-243-android at the same wire position (its transforms equal the client's))
+- c2s 26 SEND_PING_REPLY: value1 value2 gcPercentTime fps from roles.tsv (the verified module ~/src/rsprot-243/protocol/osrs-243/osrs-243-android at the same wire position (its transforms equal the client's))
 - c2s 31 OPLOCT_V3: x selectedObj selectedSub z from roles.tsv (the verified module ~/src/rsprot-243/protocol/osrs-243/osrs-243-android at the same wire position (its transforms equal the client's))
 - c2s 42 OPLOC4_V3: controlKey z x subop from roles.tsv (the verified module ~/src/rsprot-243/protocol/osrs-243/osrs-243-android at the same wire position (its transforms equal the client's))
 - c2s 43 OPPLAYERT_V2: selectedObj selectedSub index from roles.tsv (the verified module ~/src/rsprot-243/protocol/osrs-243/osrs-243-android at the same wire position (its transforms equal the client's))
@@ -63,11 +66,14 @@ Fields: decided from the client, equal 135, taken from the reference (roles.tsv)
 - c2s 55 OPNPCT_V2: index selectedSub selectedObj from roles.tsv (the verified module ~/src/rsprot-243/protocol/osrs-243/osrs-243-android at the same wire position (its transforms equal the client's))
 - c2s 59 OPLOC1_V2: controlKey z subop id x from roles.tsv (the verified module ~/src/rsprot-243/protocol/osrs-243/osrs-243-android at the same wire position (its transforms equal the client's))
 - c2s 60 OPLOC3_V2: x subop controlKey id z from roles.tsv (the verified module ~/src/rsprot-243/protocol/osrs-243/osrs-243-android at the same wire position (its transforms equal the client's))
+- c2s 61 OPLOC4_V2: id z subop controlKey x from roles.tsv (the verified module ~/src/rsprot-243/protocol/osrs-243/osrs-243-android at the same wire position (its transforms equal the client's))
 - c2s 64 OPNPC2_V2: subop controlKey from roles.tsv (the verified module ~/src/rsprot-243/protocol/osrs-243/osrs-243-android at the same wire position (its transforms equal the client's))
 - c2s 66 EXAMINE_OBJ_V2: id z x from roles.tsv (the verified module ~/src/rsprot-243/protocol/osrs-243/osrs-243-android at the same wire position (its transforms equal the client's))
 - c2s 67 OPOBJ3_V2: controlKey z x id subop from roles.tsv (the verified module ~/src/rsprot-243/protocol/osrs-243/osrs-243-android at the same wire position (its transforms equal the client's))
+- c2s 71 MEMBERSHIP_PROMOTION_ELIGIBILITY: eligibleForIntroductoryPrice eligibleForTrialPurchase from roles.tsv (the verified module ~/src/rsprot-243/protocol/osrs-243/osrs-243-android at the same wire position (its transforms equal the client's))
 - c2s 72 OPOBJ5_V2: subop z id x controlKey from roles.tsv (the verified module ~/src/rsprot-243/protocol/osrs-243/osrs-243-android at the same wire position (its transforms equal the client's))
 - c2s 73 OPLOC2_V3: z subop x controlKey from roles.tsv (the verified module ~/src/rsprot-243/protocol/osrs-243/osrs-243-android at the same wire position (its transforms equal the client's))
+- c2s 74 IF_CRMVIEW_OP: behaviour3 behaviour1 combinedId behaviour2 serverTarget from roles.tsv (the verified module ~/src/rsprot-243/protocol/osrs-243/osrs-243-android at the same wire position (its transforms equal the client's))
 - c2s 81 OPOBJ4_V2: z x controlKey subop id from roles.tsv (the verified module ~/src/rsprot-243/protocol/osrs-243/osrs-243-android at the same wire position (its transforms equal the client's))
 - c2s 86 IF_BUTTOND: targetSub targetObj targetCombinedId selectedCombinedId selectedObj selectedSub from roles.tsv (the verified module ~/src/rsprot-243/protocol/osrs-243/osrs-243-android at the same wire position (its transforms equal the client's))
 - c2s 87 SET_CHATFILTERSETTINGS: publicChatFilter privateChatFilter tradeChatFilter from roles.tsv (the verified module ~/src/rsprot-243/protocol/osrs-243/osrs-243-android at the same wire position (its transforms equal the client's))
@@ -79,22 +85,26 @@ Fields: decided from the client, equal 135, taken from the reference (roles.tsv)
 - c2s 107 OPLOC5_V3: x z subop controlKey from roles.tsv (the verified module ~/src/rsprot-243/protocol/osrs-243/osrs-243-android at the same wire position (its transforms equal the client's))
 - c2s 109 OPLOC3_V3: x controlKey z subop from roles.tsv (the verified module ~/src/rsprot-243/protocol/osrs-243/osrs-243-android at the same wire position (its transforms equal the client's))
 
-## Fields of one width: where the desktop order and the evidence disagree (43)
+## Fields of one width: where the desktop order and the evidence disagree (47)
 
 - c2s 8 OPOBJ2_V2: the desktop order would give controlKey subop x z id; the evidence gives subop controlKey x id z (the verified module ~/src/rsprot-243/protocol/osrs-243/osrs-243-android at the same wire position (its transforms equal the client's)); the hand-written module agrees with the evidence
 - c2s 12 TELEPORT: the desktop order would give level x oculusSyncValue z; the evidence gives level z oculusSyncValue x (the verified module ~/src/rsprot-243/protocol/osrs-243/osrs-243-android at the same wire position (its transforms equal the client's)); the hand-written module agrees with the evidence
 - c2s 14 OPOBJ1_V2: the desktop order would give x subop z controlKey id; the evidence gives z controlKey x subop id (the verified module ~/src/rsprot-243/protocol/osrs-243/osrs-243-android at the same wire position (its transforms equal the client's)); the hand-written module agrees with the evidence
+- c2s 15 IF_BUTTONT: the desktop order would give targetSub selectedSub targetCombinedId targetObj selectedObj selectedCombinedId; the evidence gives selectedSub selectedObj selectedCombinedId targetObj targetSub targetCombinedId (the verified module ~/src/rsprot-243/protocol/osrs-243/osrs-243-android at the same wire position (its transforms equal the client's)); the hand-written module agrees with the evidence
 - c2s 21 OPLOCT_V2: the desktop order would give selectedObj selectedCombinedId x controlKey z id selectedSub; the evidence gives x selectedCombinedId selectedObj controlKey selectedSub z id (the verified module ~/src/rsprot-243/protocol/osrs-243/osrs-243-android at the same wire position (its transforms equal the client's)); the hand-written module agrees with the evidence
 - c2s 25 OPOBJT_V2: the desktop order would give z selectedObj x controlKey selectedSub selectedCombinedId id; the evidence gives x z id controlKey selectedSub selectedCombinedId selectedObj (the verified module ~/src/rsprot-243/protocol/osrs-243/osrs-243-android at the same wire position (its transforms equal the client's)); the hand-written module agrees with the evidence
+- c2s 26 SEND_PING_REPLY: the desktop order would give value1 value2 fps gcPercentTime; the evidence gives value1 value2 gcPercentTime fps (the verified module ~/src/rsprot-243/protocol/osrs-243/osrs-243-android at the same wire position (its transforms equal the client's)); the hand-written module agrees with the evidence
 - c2s 31 OPLOCT_V3: the desktop order would give z selectedObj controlKey selectedSub x selectedCombinedId id; the evidence gives x selectedObj controlKey selectedSub z selectedCombinedId id (the verified module ~/src/rsprot-243/protocol/osrs-243/osrs-243-android at the same wire position (its transforms equal the client's)); the hand-written module agrees with the evidence
 - c2s 42 OPLOC4_V3: the desktop order would give id controlKey x z subop; the evidence gives id controlKey z x subop (the verified module ~/src/rsprot-243/protocol/osrs-243/osrs-243-android at the same wire position (its transforms equal the client's)); the hand-written module agrees with the evidence
 - c2s 43 OPPLAYERT_V2: the desktop order would give controlKey selectedSub index selectedCombinedId selectedObj; the evidence gives controlKey selectedObj selectedSub selectedCombinedId index (the verified module ~/src/rsprot-243/protocol/osrs-243/osrs-243-android at the same wire position (its transforms equal the client's)); the hand-written module agrees with the evidence
 - c2s 47 EVENT_CAMERA_POSITION: the desktop order would give angleX angleY; the evidence gives angleY angleX (the verified module ~/src/rsprot-243/protocol/osrs-243/osrs-243-android at the same wire position (its transforms equal the client's)); the hand-written module agrees with the evidence
 - c2s 59 OPLOC1_V2: the desktop order would give subop x controlKey z id; the evidence gives controlKey z subop id x (the verified module ~/src/rsprot-243/protocol/osrs-243/osrs-243-android at the same wire position (its transforms equal the client's)); the hand-written module agrees with the evidence
 - c2s 60 OPLOC3_V2: the desktop order would give id subop controlKey z x; the evidence gives x subop controlKey id z (the verified module ~/src/rsprot-243/protocol/osrs-243/osrs-243-android at the same wire position (its transforms equal the client's)); the hand-written module agrees with the evidence
+- c2s 61 OPLOC4_V2: the desktop order would give x id subop controlKey z; the evidence gives id z subop controlKey x (the verified module ~/src/rsprot-243/protocol/osrs-243/osrs-243-android at the same wire position (its transforms equal the client's)); the hand-written module agrees with the evidence
 - c2s 66 EXAMINE_OBJ_V2: the desktop order would give x z id; the evidence gives id z x (the verified module ~/src/rsprot-243/protocol/osrs-243/osrs-243-android at the same wire position (its transforms equal the client's)); the hand-written module agrees with the evidence
 - c2s 67 OPOBJ3_V2: the desktop order would give controlKey x id z subop; the evidence gives controlKey z x id subop (the verified module ~/src/rsprot-243/protocol/osrs-243/osrs-243-android at the same wire position (its transforms equal the client's)); the hand-written module agrees with the evidence
 - c2s 72 OPOBJ5_V2: the desktop order would give subop x id z controlKey; the evidence gives subop z id x controlKey (the verified module ~/src/rsprot-243/protocol/osrs-243/osrs-243-android at the same wire position (its transforms equal the client's)); the hand-written module agrees with the evidence
+- c2s 74 IF_CRMVIEW_OP: the desktop order would give behaviour3 sub behaviour1 behaviour2 combinedId serverTarget; the evidence gives behaviour3 sub behaviour1 combinedId behaviour2 serverTarget (the verified module ~/src/rsprot-243/protocol/osrs-243/osrs-243-android at the same wire position (its transforms equal the client's)); the hand-written module agrees with the evidence
 - c2s 81 OPOBJ4_V2: the desktop order would give x id controlKey subop z; the evidence gives z x controlKey subop id (the verified module ~/src/rsprot-243/protocol/osrs-243/osrs-243-android at the same wire position (its transforms equal the client's)); the hand-written module agrees with the evidence
 - c2s 86 IF_BUTTOND: the desktop order would give targetSub targetObj targetCombinedId selectedCombinedId selectedSub selectedObj; the evidence gives targetSub targetObj targetCombinedId selectedCombinedId selectedObj selectedSub (the verified module ~/src/rsprot-243/protocol/osrs-243/osrs-243-android at the same wire position (its transforms equal the client's)); the hand-written module agrees with the evidence
 - c2s 88 OPLOC2_V2: the desktop order would give id z subop x controlKey; the evidence gives z id controlKey x subop (the verified module ~/src/rsprot-243/protocol/osrs-243/osrs-243-android at the same wire position (its transforms equal the client's)); the hand-written module agrees with the evidence
