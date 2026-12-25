@@ -119,18 +119,18 @@ def run(build, side, op, rec, work, rs, reference=None):
             out.append('    fields (offset, transform, the statements it came from):')
             show_fields(fl, s, text, out)
     out.append('  client layout used by match: %s' % (extract.fmt(sorted(client)) or '(none)'))
-    if r and reference:
+    if r and reference:  # the same row check as protmap check, against the codec the server uses
         rs.android = reference
-        codec = rs.android_codecs().get((side, r[2]))
-        size = int(r[3])
-        if not codec:
-            out.append('  round-trip: not run (no codec for %s in %s)' % (r[2], reference))
-        elif size < 0 or None in codec or not match.complete(client, size):
-            out.append('  round-trip: not run (%s); codec %s' % (
-                'var-size' if size < 0 else 'codec not straight-line' if None in codec else 'client layout not fully read',
-                ' '.join(t or '?' for t in codec)))
-        else:
-            err = validate.round_trip(codec, client, random.Random(build))
-            out.append('  round-trip: %s; codec %s, client %s' % (
-                'pass' if not err else '%s (%s)' % err, ' '.join(codec), ' '.join(t for _, _, t in sorted(client))))
+        codec, toks, fb = rs.server_codecs()
+        a = json.load(open(os.path.join(rec, 'anchors.json')))
+        key = (side, r[2])
+        res, why = validate.row_check(side, op, r[2], int(r[3]), e, codec.get(key), toks.get(key, 'none'),
+                                      validate.context(work, x, a, rs), random.Random(build))
+        segs = e.get('segments')
+        out.append('  round-trip: %s%s; codec%s %s%s' % (
+            res if res in ('pass', 'fail') else 'not run', '' if res == 'pass' else ' (%s)' % why,
+            ' (%s)' % fb[key] if key in fb else '', ' '.join(t or '?' for t in codec.get(key) or []) or '(none)',
+            '; tokens %s, client segments %s calls %s' % (' '.join(map(str, toks.get(key) or [])),
+                                                         [extract.fmt(sg) for sg in segs], e.get('calls'))
+            if segs is not None else ', client %s' % ' '.join(t or '?' for _, _, t in sorted(client))))
     return out
