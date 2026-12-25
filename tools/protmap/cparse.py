@@ -55,10 +55,102 @@ def statements(body):
     """The body's statements in text order, control-flow keywords dropped."""
     text = re.sub(r'/\*.*?\*/', '', body, flags=re.S)
     text = re.sub(r'\b(?:if|while|for|switch)\s*\(', '(', text)
+    text = re.sub(r'(?m)^\s*\w+:(?!:)', '', text)  # labels
     for s in re.split(r'[;{}]', text):
         s = ' '.join(s.split())
         if s and not re.match(r'^(?:else|do|break|return|goto|case|default|LAB_|switchD|code|continue)\b', s):
             yield s
+
+
+def dominating(prefix):
+    """The prefix's text on the path to its end: blocks closed before the end are dropped (a sibling branch's
+    assignments do not reach the code after it), the enclosing blocks' openers and statements kept."""
+    stack = [[]]
+    cur = ''
+    for ch in re.sub(r'/\*.*?\*/', '', prefix, flags=re.S):
+        if ch == '{':
+            stack[-1].append(cur + '{')
+            stack.append([])
+            cur = ''
+        elif ch == '}':
+            stack[-1].append(cur)
+            cur = ''
+            if len(stack) > 1:
+                stack.pop()
+                stack[-1][-1] = stack[-1][-1][:-1] + ';'  # the dropped block's opener stays, as a statement
+        else:
+            cur += ch
+    return ''.join(''.join(b) for b in stack) + cur
+
+
+def _block_end(text, i):
+    """The index after the balanced {...} block (or single statement) starting at or after i."""
+    j = i
+    while j < len(text) and text[j] in ' \t\n':
+        j += 1
+    if text.startswith('if', j):  # else if (...) {..}: skip the condition
+        depth, j = 0, text.index('(', j)
+        while True:
+            depth += text[j] == '(' and 1 or text[j] == ')' and -1 or 0
+            j += 1
+            if depth == 0:
+                break
+        while text[j] in ' \t\n':
+            j += 1
+    if text[j] != '{':
+        return text.index(';', j) + 1
+    depth = 0
+    while j < len(text):
+        depth += text[j] == '{' and 1 or text[j] == '}' and -1 or 0
+        j += 1
+        if depth == 0:
+            return j
+    return j
+
+
+def path_after(part, stop=None, i=0):
+    """The code a call's tail runs, in order, up to `stop` (the next call of the constructor): a forward `goto L;`
+    continues at `L:` (the branches join there), and where the block holding the call closes, its `else` siblings
+    are skipped."""
+    out, depth, seen = [], 0, set()
+    pat = re.compile(r'goto (\w+);|[{}]' + ('|' + stop if stop else ''))
+    while i < len(part):
+        m = pat.search(part, i)
+        if not m:
+            out.append(part[i:])
+            break
+        out.append(part[i:m.start()])
+        if m.group(0) not in ('{', '}') and not m.group(0).startswith('goto '):
+            break
+        if m.group(1):
+            lab = re.compile(r'^%s:' % re.escape(m.group(1)), re.M).search(part)
+            if lab and m.group(1) not in seen:
+                seen.add(m.group(1))
+                i, depth = lab.end(), 0  # the label's depth is taken as the new base
+                continue
+            out.append(m.group(0))
+            i = m.end()
+            continue
+        out.append(m.group(0))
+        i = m.end()
+        depth += 1 if m.group(0) == '{' else -1
+        if depth < 0:
+            depth = 0
+            while re.match(r'\s*else\b', part[i:]):
+                i = _block_end(part, part.index('else', i) + 4)
+    return ''.join(out)
+
+
+def unparen(s):
+    """s without parentheses enclosing all of it."""
+    while s.startswith('(') and s.endswith(')'):
+        depth = 0
+        for i, ch in enumerate(s):
+            depth += ch == '(' and 1 or ch == ')' and -1 or 0
+            if depth == 0 and i < len(s) - 1:
+                return s
+        s = s[1:-1]
+    return s
 
 
 def _top_split(s, sep=','):
@@ -117,7 +209,12 @@ class Seq:
         return IDENT.sub(lambda m: '(%s)' % self.val[m.group(0)] if m.group(0) in self.val else m.group(0), e)
 
     def step(self, s):
+        cond, self.cond = getattr(self, 'cond', None), None
         m = re.match(r'^(.*?[^=!<>])=([^=].*)$', s)
+        c = re.fullmatch(r'\(*(\w+) (==|!=) (?:\(\w+\))?(?:0x0|0)\)*', s)
+        if c:  # a test on a flag: a constant assigned next is the flag's other value
+            self.cond = (c.group(1), c.group(2))
+            return
         if not m:
             for a in _top_split(re.sub(r'^\w+\((.*)\)$', r'\1', s)):
                 self._use(self.subst(a))
@@ -144,6 +241,11 @@ class Seq:
                 self._use(v)
             return
         lhs = re.sub(r'^\w[\w ]*\s+\**(?=\w+$)', '', lhs)
+        if re.match(r'^\w+\.\w+$', lhs) and not self.write:  # a piece of a stack variable (uStack_500._0_4_)
+            v = self.subst(rhs)
+            if re.search(r'R\d+w\d+', v) and not re.fullmatch(r'[\s()]*R\d+w\d+[\s()]*', CAST.sub('', v)):
+                self._use(v)  # the byte swap, then the native-order branch: the use is the swap
+            return
         if not re.match(r'^\w+$', lhs):
             return
         prevval = self.val.get(lhs, '')
@@ -159,6 +261,9 @@ class Seq:
         if self.write and self.sym.get(lhs) == 'B':
             return
         if self.write and lhs in self.sym and self._pos(rhs) is None:
+            if self.stores:  # the packet is written: a later reuse of the variable is not its position
+                self.sym.pop(lhs)
+                return
             self.sym[lhs] = 'P0'
             self.stores.clear()
             return
@@ -173,6 +278,9 @@ class Seq:
                 self.sym[lhs] = 'B'
                 return
         v = self.subst(rhs)
+        if self.write and cond and select(cond, prevval, chr_ints(rhs)):
+            self.val[lhs] = select(cond, prevval, chr_ints(rhs))
+            return
         if self.write:
             prev = prevval
             if re.search(r'<<\s*8\b', prev) and re.search(r'>>\s*8\b|\|', prev) and len(v) < len(prev):
@@ -206,6 +314,22 @@ class Seq:
         v = chr_ints(v)
         if re.search(r'R\d+w\d+', v):
             self.uses.append(CAST.sub('', v))
+
+
+SELECT = {(0x80, 0x7f): '0x80 - %s', (0x80, 0x81): '%s ^ 0x80', (0, 0xff): '-%s', (0, 1): '%s'}
+
+
+def select(cond, before, after):
+    """A flag written as one of two constants (`x = 0x7f; if (f == 0) x = 0x80;`): the transform's expression of
+    the flag (0x80 - f, f ^ 0x80, -f, f) when the pair is one transform's image of 0 and 1, else None."""
+    num = lambda t: int(t, 0) & 0xff if re.fullmatch(r'-?(?:0x[0-9a-f]+|\d+)', (t or '').strip()) else None
+    a, b = num(chr_ints(before or '')), num(after)
+    if a is None or b is None:
+        return None
+    flag, op = cond
+    zero, one = (b, a) if op == '==' else (a, b)
+    form = SELECT.get((zero, one))
+    return form % flag if form else None
 
 
 def chr_ints(v):
@@ -315,7 +439,7 @@ def write_fields(seq):
     """Fields of a write sequence: stores grouped by their source value, wire order."""
     groups = {}
     for k, (w, v) in sorted(seq.stores.items()):
-        src = re.sub(r'\s+', '', CAST.sub('', v))
+        src = unparen(re.sub(r'0xffffff80\b', '0x80', re.sub(r'\s+', '', CAST.sub('', v))))  # a sign-extended byte constant
         root = re.sub(r'>>(0x[0-9a-f]+|\d+)|\^0x80|0x80-|-0x80|\+0x80|^-|[()]', '', src)
         groups.setdefault(root, []).append((k, w, src))
     out = []
@@ -450,11 +574,12 @@ def senders(text, ctor):
         if pairs:
             b, p = max(pairs, key=pairs.get)
             s = Seq({b: 'B', p: 'P'}, write=True)
-            for st in statements(prefix):
+            for st in statements(dominating(prefix)):
                 s.step(st)
             s.stores.clear()
             s.sym = {b: 'B', p: 'P'}
-            for st in statements(part.split(';', 1)[1] if ';' in part else part):
+            start = len(prefix) + k * (len(ctor) + 1) + (part.index(';') + 1 if ';' in part else 0)
+            for st in statements(path_after(text, r'\b%s\(' % ctor, start)):
                 s.step(st)
             fl = write_fields(s)
         out += [(op, fl, g) for op, g in ops]

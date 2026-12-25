@@ -81,6 +81,63 @@ LAB_end:
         self.assertEqual(sorted((op, g) for op, _, g in cparse.senders(self.C, 'F')),
                          [(6, 4), (0x13, 1), (0x14, 2), (0x3e, 3), (0x41, 6)])
 
+    # 243.3 0x677f08 (OPNPC*_V2) and 0x674d4c (OPLOC*_V3): branches that write the head, then join at a label
+    # that writes the subop; a sibling branch reassigns the subop's variable; a flag written as one of two constants
+    JOIN = """
+  sub = (byte)param_2[2];
+  if (op == 1) {
+    F(&b,4,x);
+    lVar14 = local_a0;
+    P = lVar14;
+    *(byte *)(B + P) = q;
+    lVar14 = P;
+    c = -0x80 - sub;
+    goto LAB_join;
+  }
+  if (op == 2) {
+    F(&b,0x40,x);
+    P = local_a0;
+    *(byte *)(B + P) = q ^ 0x80;
+    sub = k | 0x80;
+    u = 0x7f;
+    if (ctrl == (code)0x0) {
+      u = 0x80;
+    }
+    *(byte *)(B + P + 1) = u;
+    P = P + 2;
+    goto LAB_tail;
+  }
+  else if (op == 3) {
+    F(&b,0x33,x);
+    P = local_a0;
+    *(byte *)(B + P) = q;
+    lVar14 = P;
+    c = -sub;
+LAB_join:
+    P = lVar14 + 4;
+    *(char *)(B + lVar14 + 3) = c;
+  }
+LAB_tail:
+  lVar14 = G(x);
+  return;
+"""
+
+    def test_join_sibling_and_flag(self):
+        got = {op: f for op, f, _ in cparse.senders(self.JOIN, 'F')}
+        self.assertEqual(got[4], [(0, 1, 'p1'), (3, 1, 'p1Alt3')])  # the subop written after the join
+        self.assertEqual(got[0x33], [(0, 1, 'p1'), (3, 1, 'p1Alt2')])  # op 2's `sub = k | 0x80` does not reach it
+        self.assertEqual(got[0x40], [(0, 1, 'p1Alt1'), (1, 1, 'p1Alt3')])  # 0x7f / 0x80 by the flag: 0x80 - flag
+
+    def test_swap_into_stack_piece(self):  # 243.3 PROJANIM_SPECIFIC_V5 +21: swapped unless the flag says native
+        body = '''
+    uVar82 = *(ushort *)(B + P + 0x15);
+    uStack_500._0_4_ = (uint)(uVar82 >> 8) | (uVar82 & 0xff00ff) << 8;
+    if (bVar41) {
+      uStack_500._0_4_ = (uint)uVar82;
+    }
+'''
+        self.assertEqual(cparse.read_layout(body, {'B': 'B', 'P': 'P'}), [(0x15, 2, 'p2')])
+
     def test_successor(self):
         pool = {'OPLOC1_V2': 8, 'OPLOC1_V3': 9, 'MESSAGE_PUBLIC': -1}
         self.assertEqual(match.successor('OPLOC1', 8, pool), 'OPLOC1_V2')

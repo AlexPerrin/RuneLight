@@ -1,5 +1,3 @@
 # side	opcode	prot (or dead)	reason
-c2s	51	OPNPC3_V2	open (check: round-trip field 2, codec p1Alt2, client p1Alt1): the extractor reads branch 2 of sender 00677e2c (bVar16, p1Alt1); OPNPC3 is branch 3, which writes -param_2[2] (p1Alt2), as the codec does (evidence/fork-revision-243 run 584); carried from 243.2 unchanged
-s2c	37	PROJANIM_SPECIFIC_V5	open (check: round-trip field 8, codec p2, client p2Alt1): the byte swap the extractor reads applies only when the FUN_00b5c9cc flag is set, so the wire field is big-endian p2, as the codec has it (run 584); carried from 243.2 unchanged
 s2c	50	LOC_ADD_CHANGE_V4	open (bench: reference LOC_ADD_CHANGE_V3): the opcode 50 form (opFlags p1, coord p1, id p2Alt2, props p1, ops) and the 99 form are both read; which RSProt name goes with which wire form is unverified (fork-revision-243, for the live check in client-port-243)
 s2c	99	LOC_ADD_CHANGE_V3	open (bench: reference LOC_ADD_CHANGE_V4): twin of 50, same question

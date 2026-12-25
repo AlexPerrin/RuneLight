@@ -1,11 +1,11 @@
 # protmap check, rev 242.4
 
-Round-trip: 84 pass, 0 fail, 166 not run (var-size, no Android codec, the client layout not fully read, or shapes differ).
+Round-trip: 98 pass, 0 fail, 152 not run (var-size, no Android codec, the client layout not fully read, or shapes differ).
 
 ## Failures (0)
 
 
-## Shapes not compared (8)
+## Shapes not compared (10)
 
 The client reads a field in pieces (a packed coordinate or colour byte by byte), or the codec branches, so field-by-field comparison does not apply; the size check still does.
 
@@ -15,6 +15,8 @@ The client reads a field in pieces (a packed coordinate or colour byte by byte),
 - s2c 36 SET_ACTIVE_WORLD_V2 round-trip not compared: codec p2 p1 p2 p1, client p2 p1
 - s2c 93 LOC_ANIM_SPECIFIC: client widths [1, 1, 1, 1, 2], RSProt [1, 2, 3]
 - s2c 93 LOC_ANIM_SPECIFIC round-trip not compared: codec p2Alt2 p1Alt3 p3Alt2, client p2Alt2 p1Alt3 p1 p1 p1
+- s2c 96 PROJANIM_SPECIFIC_V4: client widths [1, 1, 1, 1, 1, 2, 2, 2, 2, 2, 2, 3, 3, 4], RSProt [1, 2, 2, 2, 2, 2, 2, 3, 3, 4, 4]
+- s2c 96 PROJANIM_SPECIFIC_V4 round-trip not compared: codec p2Alt2 p2Alt3 p4Alt2 p2Alt2 p1Alt2 p2Alt2 p2Alt3 p3Alt3 p3Alt2 p2 p4Alt3, client p2Alt2 p2Alt3 p1 p1 p1 p1 p2Alt2 p1Alt2 p2Alt2 p2Alt3 p3Alt3 p3Alt2 p2 p4Alt3
 - s2c 127 OBJ_CUSTOMISE_SPECIFIC_V1: client widths [1, 1, 1, 1, 2, 2, 2, 2, 4, 4], RSProt [2, 2, 2, 2, 2, 2, 4, 4]
 - s2c 127 OBJ_CUSTOMISE_SPECIFIC_V1 round-trip not compared: codec p2Alt2 p2Alt1 p2Alt2 p4Alt2 p2Alt1 p2Alt1 p4Alt1 p2Alt1, client p2Alt2 p1 p1 p2Alt2 p4Alt2 p2Alt1 p1 p1 p4Alt1 p2Alt1
 

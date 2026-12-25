@@ -41,7 +41,7 @@
 | 34 | UPDATE_ZONE_PARTIAL_ENCLOSED_V2 | -2 | carry-over | 0:p1Alt3 1:p1Alt1 2:p1Alt1 3:p1 |
 | 35 | REBUILD_WORLDENTITY_V2 | -2 | carry-over | - |
 | 36 | MIDI_SONG_V2 | 10 | carry-over | 0:p2Alt1 2:p2Alt3 4:p2Alt1 6:p2Alt3 8:p2Alt1 |
-| 37 | PROJANIM_SPECIFIC_V5 | 27 | by hand | 0:p4 4:p2Alt1 6:p1 7:p2Alt2 9:p3Alt1 12:p3Alt1 15:p4Alt1 19:p2Alt2 21:p2Alt1 23:p2Alt2 25:p2Alt2 |
+| 37 | PROJANIM_SPECIFIC_V5 | 27 | carry-over | 0:p4 4:p2Alt1 6:p1 7:p2Alt2 9:p3Alt1 12:p3Alt1 15:p4Alt1 19:p2Alt2 21:p2 23:p2Alt2 25:p2Alt2 |
 | 38 | VARCLAN_ENABLE | 0 | carry-over | - |
 | 39 | ANIM_SPECIFIC | 3 | carry-over | 0:p1 1:p2 |
 | 40 | CLANCHANNEL_DELTA | -2 | carry-over | 0:p1 |
@@ -79,7 +79,7 @@
 | 72 | VARP_RESET | 0 | carry-over | - |
 | 73 | MINIMAP_TOGGLE | 1 | carry-over | 0:p1 |
 | 74 | UPDATE_INV_STOPTRANSMIT | 2 | carry-over | 0:p2 |
-| 75 | RUNCLIENTSCRIPT | -2 | carry-over | 0:p1 1:p1 6:p1 |
+| 75 | RUNCLIENTSCRIPT | -2 | carry-over | 0:p1 1:p1 2:p4 6:p1 |
 | 76 | VARP_LARGE | 6 | carry-over | 0:p4Alt1 4:p2Alt2 |
 | 77 | MESSAGE_PRIVATE | -2 | carry-over | 0:p2 2:p3 5:p1 |
 | 78 | IF_SETOBJECT | 10 | carry-over | 0:p2Alt3 2:p4Alt2 6:p4Alt2 |
@@ -164,9 +164,9 @@
 |---|---|---|---|---|
 | 0 | OP_0 | 15 | dead | - |
 | 1 | OPWORLDENTITY3 | 3 | carry-over | 0:p2 2:p1Alt2 |
-| 2 | OPPLAYER7 | 3 | carry-over | 0:p1Alt2 1:p1Alt1 |
+| 2 | OPPLAYER7 | 3 | carry-over | 0:p1Alt2 1:p2Alt3 |
 | 3 | OPPLAYER1 | 3 | carry-over | 0:p2 2:p1Alt1 |
-| 4 | OPNPC1_V2 | 4 | carry-over | 0:p1 1:p2Alt2 |
+| 4 | OPNPC1_V2 | 4 | carry-over | 0:p1 1:p2Alt2 3:p1Alt3 |
 | 5 | EVENT_MOUSE_CLICK | 6 | carry-over | - |
 | 6 | EVENT_NATIVE_MOUSE_MOVE | -1 | carry-over | - |
 | 7 | FRIENDLIST_DEL | -1 | carry-over | 0:p1 1:p1 2:p1 |
@@ -176,7 +176,7 @@
 | 11 | OP_11 | 15 | dead | - |
 | 12 | TELEPORT | 9 | carry-over | - |
 | 13 | EXAMINE_LOC | 2 | carry-over | 0:p2 |
-| 14 | OPOBJ1_V2 | 8 | carry-over | 0:p2Alt1 2:p1Alt2 3:p2 5:p1 6:p1 |
+| 14 | OPOBJ1_V2 | 8 | carry-over | 0:p2Alt1 2:p1Alt2 3:p2 5:p1 6:p2Alt1 |
 | 15 | IF_BUTTONT | 16 | carry-over | - |
 | 16 | OPPLAYER8 | 3 | carry-over | 0:p1Alt3 1:p2 |
 | 17 | CLANSETTINGS_FULL_REQUEST | 1 | carry-over | 0:p1 |
@@ -191,29 +191,29 @@
 | 26 | SEND_PING_REPLY | 10 | carry-over | - |
 | 27 | MESSAGE_PRIVATE | -2 | carry-over | - |
 | 28 | MOVE_GAMECLICK | -1 | carry-over | - |
-| 29 | OPPLAYER5 | 3 | carry-over | 0:p1 1:p1 |
+| 29 | OPPLAYER5 | 3 | carry-over | 0:p1 1:p2Alt1 |
 | 30 | MESSAGE_PUBLIC | -1 | carry-over | - |
 | 31 | OPLOCT_V3 | 16 | carry-over | - |
 | 32 | FRIENDCHAT_JOIN_LEAVE | -1 | carry-over | 0:p1 1:p1 2:p1 |
 | 33 | RSEVEN_STATUS | 1 | carry-over | - |
 | 34 | IF_BUTTON | 4 | carry-over | 0:p4 |
 | 35 | OP_35 | -1 | dead | - |
-| 36 | AFFINEDCLANSETTINGS_SETMUTED_FROMCHANNEL | -1 | carry-over | - |
+| 36 | AFFINEDCLANSETTINGS_SETMUTED_FROMCHANNEL | -1 | carry-over | 0:p2 |
 | 37 | HISCORE_REQUEST | -1 | carry-over | 0:p1 1:p1 3:p1 4:p1 |
 | 38 | EVENT_MOUSE_MOVE | -1 | carry-over | - |
 | 39 | OP_39 | 11 | dead | - |
 | 40 | SET_HEADING | 1 | carry-over | 0:p1 |
 | 41 | DETECT_MODIFIED_CLIENT | 4 | carry-over | 0:p4Alt1 |
-| 42 | OPLOC4_V3 | 9 | carry-over | 0:w2? 2:p1 3:p1 4:p2Alt2 6:p1 7:p1 |
+| 42 | OPLOC4_V3 | 9 | carry-over | 0:p3Alt3 3:p1Alt3 4:p2Alt2 6:p2Alt1 8:p1Alt2 |
 | 43 | OPPLAYERT_V2 | 11 | carry-over | - |
 | 44 | MAP_BUILD_COMPLETE | 0 | carry-over | - |
 | 45 | EXAMINE_LOC_V2 | 3 | carry-over | - |
 | 46 | MOVE_MINIMAPCLICK | -1 | carry-over | 0:p1 1:p2Alt2 3:p1 4:p1 5:p1 6:p1 7:w2? 9:p1 10:p1 |
 | 47 | EVENT_CAMERA_POSITION | 4 | carry-over | - |
-| 48 | OPLOC1_V3 | 9 | carry-over | 0:p1Alt3 1:p1 2:p2Alt1 4:p2Alt2 6:p1 |
+| 48 | OPLOC1_V3 | 9 | carry-over | 0:p1Alt3 1:p1Alt3 2:p2Alt1 4:p2Alt2 6:p3 |
 | 49 | IF_SUBOP | 10 | carry-over | - |
 | 50 | OPWORLDENTITY4 | 3 | carry-over | 0:p1Alt1 1:p2 |
-| 51 | OPNPC3_V2 | 4 | by hand | 0:p1Alt3 1:p2Alt1 3:p1Alt1 |
+| 51 | OPNPC3_V2 | 4 | carry-over | 0:p1Alt3 1:p2Alt1 3:p1Alt2 |
 | 52 | EVENT_MOUSE_SCROLL | 2 | carry-over | - |
 | 53 | CLIENT_CHEAT | -1 | carry-over | 0:p1 1:p1 2:p1 3:p1 |
 | 54 | OP_54 | 11 | dead | - |
@@ -221,12 +221,12 @@
 | 56 | EXIT_FREECAM | 0 | carry-over | - |
 | 57 | CONNECTION_TELEMETRY | -1 | carry-over | - |
 | 58 | CLANCHANNEL_KICKUSER | -1 | carry-over | 0:p1 1:p1 4:p1 5:p1 |
-| 59 | OPLOC1_V2 | 8 | carry-over | 0:p1 1:p2Alt2 3:p1Alt3 4:p1Alt1 5:p1 6:p2 |
-| 60 | OPLOC3_V2 | 8 | carry-over | 0:p2 2:p1Alt3 3:p1Alt2 4:p1Alt1 5:p1 6:p2Alt2 |
-| 61 | OPLOC4_V2 | 8 | carry-over | 0:p1 2:p2 4:p1Alt1 5:p1 6:p1 |
+| 59 | OPLOC1_V2 | 8 | carry-over | 0:p1 1:p2Alt2 3:p1Alt3 4:p2Alt1 6:p2 |
+| 60 | OPLOC3_V2 | 8 | carry-over | 0:p2 2:p1Alt3 3:p1Alt2 4:p2Alt3 6:p2Alt2 |
+| 61 | OPLOC4_V2 | 8 | carry-over | 0:p1 2:p2 4:p1Alt1 5:p1 6:p1 7:p1 |
 | 62 | AFFINEDCLANSETTINGS_ADDBANNED_FROMCHANNEL | -1 | carry-over | 0:p1 1:p1 4:p1 5:p1 |
 | 63 | EVENT_NATIVE_MOUSE_CLICK_V2 | 7 | carry-over | - |
-| 64 | OPNPC2_V2 | 4 | carry-over | 0:p1Alt1 1:p2 |
+| 64 | OPNPC2_V2 | 4 | carry-over | 0:p1Alt1 1:p2 3:p1Alt1 |
 | 65 | FRIENDLIST_ADD | -1 | carry-over | 0:p1 1:p1 2:p1 |
 | 66 | EXAMINE_OBJ_V2 | 6 | carry-over | - |
 | 67 | OPOBJ3_V2 | 8 | carry-over | 0:p1 1:p2Alt1 3:p2Alt2 5:p2Alt1 7:p1Alt1 |
@@ -235,25 +235,25 @@
 | 70 | CLANCHANNEL_FULL_REQUEST | 1 | carry-over | 0:p1 |
 | 71 | MEMBERSHIP_PROMOTION_ELIGIBILITY | 2 | carry-over | - |
 | 72 | OPOBJ5_V2 | 8 | carry-over | 0:p1Alt2 1:p2Alt2 3:p2Alt1 5:p2Alt2 7:p1Alt1 |
-| 73 | OPLOC2_V3 | 9 | carry-over | 0:p2 2:p1Alt2 3:p1 4:p1 5:w2? 7:p1 |
-| 74 | IF_CRMVIEW_OP | 22 | carry-over | - |
+| 73 | OPLOC2_V3 | 9 | carry-over | 0:p2 2:p1Alt2 3:p2Alt1 5:p3 8:p1Alt2 |
+| 74 | IF_CRMVIEW_OP | 22 | carry-over | 0:p2Alt3 |
 | 75 | CLOSE_MODAL | 0 | carry-over | - |
 | 76 | OP_76 | 7 | dead | - |
 | 77 | RESUME_PAUSEBUTTON | 6 | carry-over | - |
 | 78 | OPWORLDENTITY1 | 3 | carry-over | 0:p2Alt2 2:p1 |
 | 79 | OP_79 | 16 | dead | - |
 | 80 | SOUND_JINGLEEND | 4 | carry-over | 0:p4 |
-| 81 | OPOBJ4_V2 | 8 | carry-over | 0:p2 2:p2Alt1 4:p1 5:p1Alt2 6:p1 |
+| 81 | OPOBJ4_V2 | 8 | carry-over | 0:p2 2:p2Alt1 4:p1 5:p1Alt2 6:p2Alt1 |
 | 82 | OPWORLDENTITY5 | 3 | carry-over | 0:p1 1:p2 |
 | 83 | IF_SCRIPT_TRIGGER | -2 | carry-over | - |
 | 84 | OP_84 | 11 | dead | - |
 | 85 | OP_85 | 1 | dead | - |
 | 86 | IF_BUTTOND | 16 | carry-over | - |
 | 87 | SET_CHATFILTERSETTINGS | 3 | carry-over | - |
-| 88 | OPLOC2_V2 | 8 | carry-over | 0:p2 2:p2Alt2 4:p1Alt1 |
-| 89 | OPNPC4_V2 | 4 | carry-over | 0:p1 1:p2 |
+| 88 | OPLOC2_V2 | 8 | carry-over | 0:p2 2:p2Alt2 4:p1Alt1 5:p2Alt3 7:p1Alt2 |
+| 89 | OPNPC4_V2 | 4 | carry-over | 0:p1 1:p2 3:p1Alt2 |
 | 90 | IGNORELIST_ADD | -1 | carry-over | 0:p1 1:p1 2:p1 |
-| 91 | OPLOC5_V2 | 8 | carry-over | - |
+| 91 | OPLOC5_V2 | 8 | carry-over | 0:p2Alt1 2:p1Alt2 3:p2Alt1 5:p2Alt2 7:p1Alt2 |
 | 92 | OP_92 | 11 | dead | - |
 | 93 | CLICKWORLDMAP | 4 | carry-over | - |
 | 94 | RESUME_P_OBJDIALOG | 2 | carry-over | - |
@@ -269,7 +269,7 @@
 | 104 | FRIENDCHAT_SETRANK | -1 | carry-over | 0:p1 2:p1 3:p1 |
 | 105 | OPNPC5_V2 | 4 | carry-over | 0:p1 1:p1Alt3 2:p2 |
 | 106 | IF_BUTTONX | 9 | carry-over | - |
-| 107 | OPLOC5_V3 | 9 | carry-over | 0:p1 1:p1 2:p1 3:p1 4:p1 5:p2Alt1 7:p1Alt2 |
+| 107 | OPLOC5_V3 | 9 | carry-over | 0:p3Alt1 3:p2Alt1 5:p2Alt1 7:p1Alt2 8:p1Alt1 |
 | 108 | BUG_REPORT | -2 | carry-over | - |
-| 109 | OPLOC3_V3 | 9 | carry-over | 0:p2 2:p1Alt1 3:p2Alt2 5:p1 6:p1 |
+| 109 | OPLOC3_V3 | 9 | carry-over | 0:p2 2:p1 3:p2Alt2 5:p1 6:p3Alt3 |
 
