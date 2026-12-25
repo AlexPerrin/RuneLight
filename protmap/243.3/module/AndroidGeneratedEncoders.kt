@@ -9,15 +9,20 @@ import net.rsprot.protocol.game.outgoing.camera.CamMode
 import net.rsprot.protocol.game.outgoing.camera.CamMoveToArcV3
 import net.rsprot.protocol.game.outgoing.camera.CamMoveToCyclesV3
 import net.rsprot.protocol.game.outgoing.camera.CamMoveToV3
+import net.rsprot.protocol.game.outgoing.camera.CamReset
 import net.rsprot.protocol.game.outgoing.camera.CamRotateBy
 import net.rsprot.protocol.game.outgoing.camera.CamRotateTo
 import net.rsprot.protocol.game.outgoing.camera.CamRotateToCoordinateV3
 import net.rsprot.protocol.game.outgoing.camera.CamShake
 import net.rsprot.protocol.game.outgoing.camera.CamSkybox
 import net.rsprot.protocol.game.outgoing.camera.CamSmoothReset
+import net.rsprot.protocol.game.outgoing.camera.CamTargetV3
 import net.rsprot.protocol.game.outgoing.camera.CamUnlock
 import net.rsprot.protocol.game.outgoing.camera.OculusSync
+import net.rsprot.protocol.game.outgoing.clan.VarClanDisable
+import net.rsprot.protocol.game.outgoing.clan.VarClanEnable
 import net.rsprot.protocol.game.outgoing.info.npcinfo.SetNpcUpdateOrigin
+import net.rsprot.protocol.game.outgoing.info.worldentityinfo.WorldEntityInfo
 import net.rsprot.protocol.game.outgoing.interfaces.IfClearInv
 import net.rsprot.protocol.game.outgoing.interfaces.IfCloseSub
 import net.rsprot.protocol.game.outgoing.interfaces.IfMoveSub
@@ -36,16 +41,25 @@ import net.rsprot.protocol.game.outgoing.interfaces.IfSetPlayerModelSelf
 import net.rsprot.protocol.game.outgoing.interfaces.IfSetPosition
 import net.rsprot.protocol.game.outgoing.interfaces.IfSetRotateSpeed
 import net.rsprot.protocol.game.outgoing.inv.UpdateInvStopTransmit
+import net.rsprot.protocol.game.outgoing.logout.Logout
 import net.rsprot.protocol.game.outgoing.logout.LogoutWithReason
+import net.rsprot.protocol.game.outgoing.misc.client.HideLocOps
+import net.rsprot.protocol.game.outgoing.misc.client.HideNpcOps
+import net.rsprot.protocol.game.outgoing.misc.client.HideObjOps
 import net.rsprot.protocol.game.outgoing.misc.client.MinimapToggle
+import net.rsprot.protocol.game.outgoing.misc.client.ResetAnims
 import net.rsprot.protocol.game.outgoing.misc.client.ResetInteractionMode
 import net.rsprot.protocol.game.outgoing.misc.client.SendPing
+import net.rsprot.protocol.game.outgoing.misc.client.ServerTickEnd
 import net.rsprot.protocol.game.outgoing.misc.player.ChatFilterSettings
 import net.rsprot.protocol.game.outgoing.misc.player.ChatFilterSettingsPrivateChat
+import net.rsprot.protocol.game.outgoing.misc.player.ObjUnlockReset
 import net.rsprot.protocol.game.outgoing.misc.player.SetMapFlagV2
+import net.rsprot.protocol.game.outgoing.misc.player.TriggerOnDialogAbort
 import net.rsprot.protocol.game.outgoing.misc.player.UpdateRunEnergyV2
 import net.rsprot.protocol.game.outgoing.misc.player.UpdateRunWeight
 import net.rsprot.protocol.game.outgoing.misc.player.UpdateStatV2
+import net.rsprot.protocol.game.outgoing.social.FriendListLoaded
 import net.rsprot.protocol.game.outgoing.sound.AmbientSoundStart
 import net.rsprot.protocol.game.outgoing.sound.AmbientSoundStop
 import net.rsprot.protocol.game.outgoing.sound.MidiSongStop
@@ -64,10 +78,14 @@ import net.rsprot.protocol.game.outgoing.specific.ObjEnabledOpsSpecific
 import net.rsprot.protocol.game.outgoing.specific.ObjUncustomiseSpecific
 import net.rsprot.protocol.game.outgoing.specific.ProjAnimSpecificV5
 import net.rsprot.protocol.game.outgoing.varp.VarpLarge
+import net.rsprot.protocol.game.outgoing.varp.VarpReset
 import net.rsprot.protocol.game.outgoing.varp.VarpSmall
+import net.rsprot.protocol.game.outgoing.varp.VarpSync
+import net.rsprot.protocol.game.outgoing.worldentity.SetActiveWorldV2
 import net.rsprot.protocol.game.outgoing.zone.header.UpdateZoneFullFollowsV2
 import net.rsprot.protocol.game.outgoing.zone.header.UpdateZonePartialFollowsV2
 import net.rsprot.protocol.message.codec.MessageEncoder
+import net.rsprot.protocol.message.codec.NoOpMessageEncoder
 import net.rsprot.protocol.metadata.Consistent
 import net.rsprot.protocol.util.pCombinedId
 import net.rsprot.protocol.util.pCombinedIdAlt1
@@ -87,6 +105,14 @@ public class AndroidChatFilterSettingsEncoder : MessageEncoder<ChatFilterSetting
         buffer.p1Alt3(message.tradeChatFilter)
         buffer.p1Alt2(message.publicChatFilter)
     }
+}
+
+public class AndroidLogoutEncoder : NoOpMessageEncoder<Logout> {
+    override val prot: ServerProt = AndroidGameServerProt.LOGOUT
+}
+
+public class AndroidTriggerOnDialogAbortEncoder : NoOpMessageEncoder<TriggerOnDialogAbort> {
+    override val prot: ServerProt = AndroidGameServerProt.TRIGGER_ONDIALOGABORT
 }
 
 public class AndroidNpcAnimSpecificEncoder : MessageEncoder<NpcAnimSpecific> {
@@ -185,6 +211,28 @@ public class AndroidIfOpenSubEncoder : MessageEncoder<IfOpenSub> {
     }
 }
 
+public class AndroidSetActiveWorldV2Encoder : MessageEncoder<SetActiveWorldV2> {
+    override val prot: ServerProt = AndroidGameServerProt.SET_ACTIVE_WORLD_V2
+
+    override fun encode(
+        streamCipher: StreamCipher,
+        buffer: JagByteBuf,
+        message: SetActiveWorldV2,
+    ) {
+        when (val type = message.worldType) {
+            is SetActiveWorldV2.RootWorldType -> {
+                // The slot is ignored for root world updates
+                buffer.p2(WorldEntityInfo.ROOT_WORLD)
+                buffer.p1(type.activeLevel)
+            }
+            is SetActiveWorldV2.DynamicWorldType -> {
+                buffer.p2(type.index)
+                buffer.p1(type.activeLevel)
+            }
+        }
+    }
+}
+
 public class AndroidSendPingEncoder : MessageEncoder<SendPing> {
     override val prot: ServerProt = AndroidGameServerProt.SEND_PING
 
@@ -210,6 +258,10 @@ public class AndroidObjEnabledOpsSpecificEncoder : MessageEncoder<ObjEnabledOpsS
         buffer.p2Alt2(message.id)
         buffer.p4Alt2(message.coordGrid.packed)
     }
+}
+
+public class AndroidFriendListLoadedEncoder : NoOpMessageEncoder<FriendListLoaded> {
+    override val prot: ServerProt = AndroidGameServerProt.FRIENDLIST_LOADED
 }
 
 public class AndroidMidiSongV2Encoder : MessageEncoder<MidiSongV2> {
@@ -248,6 +300,10 @@ public class AndroidProjAnimSpecificV5Encoder : MessageEncoder<ProjAnimSpecificV
         buffer.p2Alt2(message.startHeight)
         buffer.p2Alt2(message.progress)
     }
+}
+
+public class AndroidVarClanEnableEncoder : NoOpMessageEncoder<VarClanEnable> {
+    override val prot: ServerProt = AndroidGameServerProt.VARCLAN_ENABLE
 }
 
 public class AndroidAnimSpecificEncoder : MessageEncoder<AnimSpecific> {
@@ -295,6 +351,10 @@ public class AndroidIfMoveSubEncoder : MessageEncoder<IfMoveSub> {
     }
 }
 
+public class AndroidCamResetEncoder : NoOpMessageEncoder<CamReset> {
+    override val prot: ServerProt = AndroidGameServerProt.CAM_RESET
+}
+
 public class AndroidIfOpenTopEncoder : MessageEncoder<IfOpenTop> {
     override val prot: ServerProt = AndroidGameServerProt.IF_OPENTOP
 
@@ -332,6 +392,47 @@ public class AndroidIfSetRotateSpeedEncoder : MessageEncoder<IfSetRotateSpeed> {
         buffer.pCombinedIdAlt2(message.combinedId)
         buffer.p2Alt1(message.ySpeed)
         buffer.p2(message.xSpeed)
+    }
+}
+
+public class AndroidHideNpcOpsEncoder : MessageEncoder<HideNpcOps> {
+    override val prot: ServerProt = AndroidGameServerProt.HIDENPCOPS
+
+    override fun encode(
+        streamCipher: StreamCipher,
+        buffer: JagByteBuf,
+        message: HideNpcOps,
+    ) {
+        buffer.pboolean(message.hidden)
+    }
+}
+
+public class AndroidCamTargetV3Encoder : MessageEncoder<CamTargetV3> {
+    override val prot: ServerProt = AndroidGameServerProt.CAM_TARGET_V3
+
+    override fun encode(
+        streamCipher: StreamCipher,
+        buffer: JagByteBuf,
+        message: CamTargetV3,
+    ) {
+        when (val type = message.type) {
+            is CamTargetV3.PlayerCamTarget -> {
+                buffer.p1Alt1(0)
+                buffer.p4Alt3(type.index)
+            }
+            is CamTargetV3.NpcCamTarget -> {
+                buffer.p1Alt1(1)
+                buffer.p4Alt3(type.index)
+            }
+            is CamTargetV3.WorldEntityTarget -> {
+                buffer.p1Alt1(2)
+                buffer.p4Alt3(type.index)
+            }
+            is CamTargetV3.CoordGridTarget -> {
+                buffer.p1Alt1(3)
+                buffer.p4Alt3(type.coordGrid.packed)
+            }
+        }
     }
 }
 
@@ -433,6 +534,10 @@ public class AndroidUpdateStatV2Encoder : MessageEncoder<UpdateStatV2> {
     }
 }
 
+public class AndroidVarpResetEncoder : NoOpMessageEncoder<VarpReset> {
+    override val prot: ServerProt = AndroidGameServerProt.VARP_RESET
+}
+
 public class AndroidMinimapToggleEncoder : MessageEncoder<MinimapToggle> {
     override val prot: ServerProt = AndroidGameServerProt.MINIMAP_TOGGLE
 
@@ -494,6 +599,18 @@ public class AndroidVarpSmallEncoder : MessageEncoder<VarpSmall> {
     ) {
         buffer.p2(message.id)
         buffer.p1(message.value)
+    }
+}
+
+public class AndroidHideLocOpsEncoder : MessageEncoder<HideLocOps> {
+    override val prot: ServerProt = AndroidGameServerProt.HIDELOCOPS
+
+    override fun encode(
+        streamCipher: StreamCipher,
+        buffer: JagByteBuf,
+        message: HideLocOps,
+    ) {
+        buffer.pboolean(message.hidden)
     }
 }
 
@@ -569,6 +686,10 @@ public class AndroidObjCountSpecificEncoder : MessageEncoder<ObjCountSpecific> {
     }
 }
 
+public class AndroidResetAnimsEncoder : NoOpMessageEncoder<ResetAnims> {
+    override val prot: ServerProt = AndroidGameServerProt.RESET_ANIMS
+}
+
 public class AndroidUpdateRunWeightEncoder : MessageEncoder<UpdateRunWeight> {
     override val prot: ServerProt = AndroidGameServerProt.UPDATE_RUNWEIGHT
 
@@ -579,6 +700,14 @@ public class AndroidUpdateRunWeightEncoder : MessageEncoder<UpdateRunWeight> {
     ) {
         buffer.p2(message.runweight)
     }
+}
+
+public class AndroidServerTickEndEncoder : NoOpMessageEncoder<ServerTickEnd> {
+    override val prot: ServerProt = AndroidGameServerProt.SERVER_TICK_END
+}
+
+public class AndroidVarClanDisableEncoder : NoOpMessageEncoder<VarClanDisable> {
+    override val prot: ServerProt = AndroidGameServerProt.VARCLAN_DISABLE
 }
 
 public class AndroidIfSetPlayerModelBaseColourEncoder : MessageEncoder<IfSetPlayerModelBaseColour> {
@@ -605,6 +734,10 @@ public class AndroidCamModeEncoder : MessageEncoder<CamMode> {
     ) {
         buffer.p1(message.mode)
     }
+}
+
+public class AndroidVarpSyncEncoder : NoOpMessageEncoder<VarpSync> {
+    override val prot: ServerProt = AndroidGameServerProt.VARP_SYNC
 }
 
 public class AndroidIfSetPlayerModelBodyTypeEncoder : MessageEncoder<IfSetPlayerModelBodyType> {
@@ -711,6 +844,18 @@ public class AndroidChatFilterSettingsPrivateChatEncoder : MessageEncoder<ChatFi
         message: ChatFilterSettingsPrivateChat,
     ) {
         buffer.p1(message.privateChatFilter)
+    }
+}
+
+public class AndroidHideObjOpsEncoder : MessageEncoder<HideObjOps> {
+    override val prot: ServerProt = AndroidGameServerProt.HIDEOBJOPS
+
+    override fun encode(
+        streamCipher: StreamCipher,
+        buffer: JagByteBuf,
+        message: HideObjOps,
+    ) {
+        buffer.pboolean(message.hidden)
     }
 }
 
@@ -821,6 +966,18 @@ public class AndroidIfSetModelV2Encoder : MessageEncoder<IfSetModelV2> {
     ) {
         buffer.p4(message.model)
         buffer.pCombinedId(message.combinedId)
+    }
+}
+
+public class AndroidObjUnlockResetEncoder : MessageEncoder<ObjUnlockReset> {
+    override val prot: ServerProt = AndroidGameServerProt.OBJUNLOCK_RESET
+
+    override fun encode(
+        streamCipher: StreamCipher,
+        buffer: JagByteBuf,
+        message: ObjUnlockReset,
+    ) {
+
     }
 }
 

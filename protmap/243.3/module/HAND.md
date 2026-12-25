@@ -1,6 +1,6 @@
 Zone index table (16 of 16 indices): LOC_ADD_CHANGE_V3 0 (dispatcher case), SCRIPTEDPROJ_ADD 1 (size), OBJ_UNCUSTOMISE 2 (by hand: zone function 0057707c case 2 calls FUN_00560140, which finds the tile obj of that id and quantity, clears its customisation (+0x48, +0x50) and releases it, the obj kept: an uncustomise; the twin of index 4 (both 7 bytes, widths 4 2 1)), LOC_ADD_CHANGE_V4 3 (dispatcher case), OBJ_DEL_V3 4 (by hand: zone function 0057707c case 4 calls FUN_0055f87c, which finds the tile obj of that id and quantity, unlinks it from the tile list and decrements the count: a delete; twin of index 2), LOC_MERGE 5 (dispatcher case), MAP_PROJANIM_V5 6 (size), OBJ_CUSTOMISE 7 (size and widths), OBJ_COUNT_V2 8 (size and widths), SOUND_AREA_V2 9 (dispatcher case), LOC_ANIM 10 (dispatcher case), OBJ_ENABLED_OPS 11 (size and widths), SCRIPTEDPROJ_CHANGE 12 (size), MAP_ANIM 13 (dispatcher case), OBJ_ADD_V3 14 (size and widths), LOC_DEL 15 (dispatcher case)
 
-# Not generated (133): each hand-written, with its reason
+# Not generated (109): each hand-written, with its reason
 
 Extended-info block bodies (extinfo.tsv; check-module checks a writer against it) and the prots below.
 
@@ -10,7 +10,6 @@ Extended-info block bodies (extinfo.tsv; check-module checks a writer against it
 - c2s 9 RESUME_P_LONGDIALOG: the client layout is not fully read ()
 - c2s 10 WINDOW_STATUS: the client layout is not fully read (0:p1 1:p1 3:p1)
 - c2s 15 IF_BUTTONT: the client layout is not fully read (0:p2Alt2 2:p1 4:p4 8:p1 10:p2Alt2 12:p4Alt3)
-- c2s 17 CLANSETTINGS_FULL_REQUEST: the desktop decoder is not straight-line (reads after other code)
 - c2s 19 IGNORELIST_DEL: var-size
 - c2s 23 RESUME_P_COUNTDIALOG: the client layout is not fully read ()
 - c2s 26 SEND_PING_REPLY: the client layout is not fully read ()
@@ -22,23 +21,17 @@ Extended-info block bodies (extinfo.tsv; check-module checks a writer against it
 - c2s 36 AFFINEDCLANSETTINGS_SETMUTED_FROMCHANNEL: var-size
 - c2s 37 HISCORE_REQUEST: var-size
 - c2s 38 EVENT_MOUSE_MOVE: var-size
-- c2s 44 MAP_BUILD_COMPLETE: the desktop decoder has no decode body the generator reads
 - c2s 46 MOVE_MINIMAPCLICK: var-size
-- c2s 52 EVENT_MOUSE_SCROLL: the desktop decoder is not straight-line (reads after other code)
 - c2s 53 CLIENT_CHEAT: var-size
-- c2s 56 EXIT_FREECAM: the desktop decoder has no decode body the generator reads
 - c2s 57 CONNECTION_TELEMETRY: var-size
 - c2s 58 CLANCHANNEL_KICKUSER: var-size
 - c2s 61 OPLOC4_V2: the client layout is not fully read (0:p1 2:p2 4:p1Alt1 5:p1 6:p1 7:p1)
 - c2s 62 AFFINEDCLANSETTINGS_ADDBANNED_FROMCHANNEL: var-size
 - c2s 63 EVENT_NATIVE_MOUSE_CLICK_V2: tie: fields of one width (2 bytes: x, y, packed) and no verified role in roles.tsv
 - c2s 65 FRIENDLIST_ADD: var-size
-- c2s 68 NO_TIMEOUT: the desktop decoder has no decode body the generator reads
 - c2s 69 EVENT_KEYBOARD: var-size
-- c2s 70 CLANCHANNEL_FULL_REQUEST: the desktop decoder is not straight-line (reads after other code)
 - c2s 71 MEMBERSHIP_PROMOTION_ELIGIBILITY: the client layout is not fully read ()
 - c2s 74 IF_CRMVIEW_OP: the client layout is not fully read (0:p2Alt3)
-- c2s 75 CLOSE_MODAL: the desktop decoder has no decode body the generator reads
 - c2s 83 IF_SCRIPT_TRIGGER: var-size
 - c2s 90 IGNORELIST_ADD: var-size
 - c2s 93 CLICKWORLDMAP: the desktop reads g4Alt3, the client writes 0:p1 1:p1 2:p1 3:p1
@@ -48,15 +41,12 @@ Extended-info block bodies (extinfo.tsv; check-module checks a writer against it
 - c2s 98 RESUME_P_STRINGDIALOG: var-size
 - c2s 99 FRIENDCHAT_KICK: var-size
 - c2s 100 RESUME_P_NAMEDIALOG: var-size
-- c2s 101 IDLE: the desktop decoder has no decode body the generator reads
 - c2s 102 SEND_SNAPSHOT: var-size
 - c2s 104 FRIENDCHAT_SETRANK: var-size
 - c2s 108 BUG_REPORT: var-size
-- s2c 1 LOGOUT: the desktop encoder has no encode body the generator reads
 - s2c 2 UPDATE_REBOOT_TIMER_V2: var-size
 - s2c 3 MIDI_JINGLE: the client layout is not fully read (0:p2)
 - s2c 4 PACKET_GROUP_START: the client layout is not fully read ()
-- s2c 5 TRIGGER_ONDIALOGABORT: the desktop encoder has no encode body the generator reads
 - s2c 8 HISCORE_REPLY: var-size
 - s2c 10 SET_PLAYER_OP: var-size
 - s2c 13 LOGOUT_TRANSFER: var-size
@@ -66,27 +56,21 @@ Extended-info block bodies (extinfo.tsv; check-module checks a writer against it
 - s2c 20 HINT_ARROW: the client layout is not fully read ()
 - s2c 21 IF_SETSCROLLPOS: the client layout is not fully read (0:p2Alt2)
 - s2c 22 VARP_LONG: the client layout is not fully read (0:p2)
-- s2c 24 SET_ACTIVE_WORLD_V2: the desktop encoder is not straight-line (when (val type = message.worldType) {)
 - s2c 26 MESSAGE_GAME: var-size
 - s2c 28 MESSAGE_CLANCHANNEL: var-size
 - s2c 29 IF_SETNPCHEAD: the client layout is not fully read (0:p2Alt1)
 - s2c 30 CLANSETTINGS_FULL: var-size
 - s2c 31 IF_SETANGLE: the client layout is not fully read (0:p2Alt2 2:p2Alt3 8:p2Alt3)
 - s2c 32 CLANCHANNEL_FULL: var-size
-- s2c 33 FRIENDLIST_LOADED: the desktop encoder has no encode body the generator reads
 - s2c 34 UPDATE_ZONE_PARTIAL_ENCLOSED_V2: var-size
 - s2c 35 REBUILD_WORLDENTITY_V2: var-size
-- s2c 38 VARCLAN_ENABLE: the desktop encoder has no encode body the generator reads
 - s2c 40 CLANCHANNEL_DELTA: var-size
 - s2c 41 REBUILD_REGION_V2: var-size
 - s2c 45 MESSAGE_PRIVATE_ECHO: var-size
 - s2c 46 CAM_TARGET_V2: the client layout is not fully read (0:p1 3:p2)
-- s2c 47 CAM_RESET: the desktop encoder has no encode body the generator reads
 - s2c 48 PLAYER_INFO_V2: var-size
 - s2c 51 IF_RESYNC_V2: var-size
 - s2c 54 UPDATE_FRIENDCHAT_CHANNEL_FULL_V2: var-size
-- s2c 55 HIDENPCOPS: the desktop encoder is not straight-line (buffer.pboolean(message.hidden))
-- s2c 56 CAM_TARGET_V3: the desktop encoder is not straight-line (when (val type = message.type) {)
 - s2c 58 ACCOUNT_FLAGS: the client layout is not fully read (0:w8?)
 - s2c 60 CLANSETTINGS_DELTA: var-size
 - s2c 61 IF_SETPLAYERHEAD: the client layout is not fully read (0:p2 2:p2 3:p1)
@@ -95,28 +79,21 @@ Extended-info block bodies (extinfo.tsv; check-module checks a writer against it
 - s2c 65 UPDATE_UID192: the client layout is not fully read ()
 - s2c 68 REBUILD_NORMAL_V3: var-size
 - s2c 70 MAP_ANIM_SPECIFIC: the desktop writes p3Alt3 p1 p2 p2Alt3, the client reads 0:p2Alt2 2:p2Alt2 4:p1Alt1 5:p1 6:p1 7:p1
-- s2c 72 VARP_RESET: the desktop encoder has no encode body the generator reads
 - s2c 75 RUNCLIENTSCRIPT: var-size
 - s2c 77 MESSAGE_PRIVATE: var-size
 - s2c 79 IF_SETCOLOUR: the client layout is not fully read (0:w2? 2:p4)
 - s2c 80 UPDATE_INV_FULL: var-size
 - s2c 81 UPDATE_TRADINGPOST: var-size
 - s2c 83 MESSAGE_CLANCHANNEL_SYSTEM: var-size
-- s2c 84 HIDELOCOPS: the desktop encoder is not straight-line (buffer.pboolean(message.hidden))
 - s2c 85 PLAYER_SPOTANIM_SPECIFIC_V2: the client layout is not fully read (0:p2Alt3 2:p1Alt2 3:w2? 5:p2Alt1 7:p2Alt1)
 - s2c 91 UPDATE_INV_PARTIAL: var-size
-- s2c 92 RESET_ANIMS: the desktop encoder has no encode body the generator reads
 - s2c 93 LOC_ANIM_SPECIFIC: the desktop writes p2 p3Alt2 p1Alt1, the client reads 0:p1 1:p1 2:p1 3:p1 4:p2
 - s2c 94 SITE_SETTINGS: var-size
-- s2c 96 SERVER_TICK_END: the desktop encoder has no encode body the generator reads
-- s2c 97 VARCLAN_DISABLE: the desktop encoder has no encode body the generator reads
 - s2c 101 UPDATE_FRIENDCHAT_CHANNEL_SINGLEUSER: var-size
-- s2c 102 VARP_SYNC: the desktop encoder has no encode body the generator reads
 - s2c 103 UNKNOWN_STRING: var-size
 - s2c 105 UPDATE_FRIENDLIST: var-size
 - s2c 106 MESSAGE_FRIENDCHANNEL: var-size
 - s2c 114 UPDATE_STOCKMARKET_SLOT: the client layout is not fully read (0:p1 1:p1)
-- s2c 116 HIDEOBJOPS: the desktop encoder is not straight-line (buffer.pboolean(message.hidden))
 - s2c 118 SET_INTERACTION_MODE: the client layout is not fully read (0:p2)
 - s2c 124 UPDATE_IGNORELIST: var-size
 - s2c 127 OBJ_CUSTOMISE_SPECIFIC: the desktop writes p4Alt2 p2Alt2 p2 p2 p4Alt3 p2Alt1 p2 p2Alt3, the client reads 0:p2Alt3 2:p4Alt1 6:p2 8:p2 10:p2Alt3 12:p1 13:p1Alt1 14:p4Alt1 18:p2Alt2
@@ -124,7 +101,6 @@ Extended-info block bodies (extinfo.tsv; check-module checks a writer against it
 - s2c 129 OBJUNLOCK_UPDATE: var-size
 - s2c 131 NPC_INFO_LARGE_V6: var-size
 - s2c 134 SET_WEBSITE_TOKEN: var-size
-- s2c 136 OBJUNLOCK_RESET: the desktop encoder has no encode body the generator reads
 - s2c 138 OBJ_CUSTOMISE_SPECIFIC_V2: var-size
 - s2c 139 GROUP_VAR: var-size
 - s2c 146 GROUP_VAR_INT: the client layout is not fully read ()

@@ -2,9 +2,9 @@
 
 Each compared codec's fields are split: decided from the client's own code (a field whose width is unique in the client's layout: order, width and transform read from the .so) or taken from the reference (one of several fields of a width: its property is roles.tsv's, from the verified module, so equal by construction). Equality is reported over the first only.
 
-Codecs: all fields from the reference 35, same over the fields decided from the client 81
+Codecs: all fields from the reference 35, same over the fields decided from the client 86
 
-Fields: decided from the client, equal 117, taken from the reference (roles.tsv) 256
+Fields: decided from the client, equal 132, taken from the reference (roles.tsv) 256
 
 
 

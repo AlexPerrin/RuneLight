@@ -319,7 +319,7 @@ def zone_of(work, x):
 
 def run(rec, work, rs, prev, revision=None):
     x = json.load(open(os.path.join(work, 'extracted.json')))
-    hand = {(r[0], int(r[1])): (r[2], r[3] if len(r) > 3 else '') for r in read_tsv(os.path.join(rec, 'hand.tsv'))}
+    hand = {(r[0], int(r[1], 0)): (r[2], r[3] if len(r) > 3 else '') for r in read_tsv(os.path.join(rec, 'hand.tsv'))}
     pmap, px = {}, None
     if prev:
         pmap = {(r[0], int(r[1])): r for r in read_tsv(os.path.join(rec, '..', prev, 'mapping.tsv'))}
