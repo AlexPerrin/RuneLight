@@ -1,25 +1,24 @@
 # native offsets decided by hand for this build, applied by rematch.py over its own reading (native.tsv is generated only)
+# <file>:<line> is a line of the 242.3 sources (native/src and tools/agent.py at a6db36f): regenerate from those
 # file	name	value	reason
 game.cpp:1012	0x2f30	0x2f40	Ghidra: ambient ctx +0x20 (play-now 0x4bb3e4 ldrb w1,[x22,#32]; ctx = Client+0x2f20 passed at 0x41a7f8), the fields vote 0x2f30:2 refuted
 game.cpp:1030	0x2f18	0x2f28	Ghidra: ambient ctx +8 mixer (0x4bad18 ldr x20,[x19,#8]; ctx = Client+0x2f20 passed at 0x41a7f8)
 game.cpp	kAmbientPending	0xb90	objdump: the ambient remove 0x4be6a4 (242.3 0x4bb16c) still passes WorldView +0xb90 (add x0, x19, #0xb90 at 0x4be714), live +0xb78 beside it
-game.cpp:4815	0x4cb3d4	0x4d1d14	objdump: the push_back 0x4be6a4 calls at 0x4be71c (bl 0x4d1d14) where 242.3 0x4bb16c calls 0x4cb3d4 (0x4bb1f8); the code vote 0x9f3fc8:1 refuted
+game.cpp:4814	0x4cb3d4	0x4d1d14	objdump: the push_back 0x4be6a4 calls at 0x4be71c (bl 0x4d1d14) where 242.3 0x4bb16c calls 0x4cb3d4 (0x4bb1f8); the code vote 0x9f3fc8:1 refuted
 game.cpp	kMgrMenu	0x170	objdump: menu_build_at 0x55cd00 passes MenuManager +0x170 as the model where 242.3 0x553d54 passes +0x140 (add x0, x19, #0x170); the fields vote 0x140 counted the model's own +0x140
-game.cpp:4244	0x540	0x580	objdump: 0x55bca4 compares shown (+0x800) with MenuManager +0x580 where 242.3 0x552cf8 compares +0x7c0 with +0x540
-game.cpp:4252	0x540	0x580	objdump: 0x55bca4 compares shown (+0x800) with MenuManager +0x580 where 242.3 0x552cf8 compares +0x7c0 with +0x540
-game.cpp:4253	0x7c8	0x808	MenuManager +0x40 from the display (+0x580) up: shown +0x800 (menu_build_at ldr x8, [x0, #2048]), handler +0x8b8, build state +0xa60
-game.cpp:4325	0xa20	0xa60	objdump: menu_build_at 0x55cd00 strb [x19, #2656] where 242.3 strb [x19, #2592]
-game.cpp:4338	0xa20	0xa60	objdump: menu_build_at 0x55cd00 strb [x19, #2656] where 242.3 strb [x19, #2592]
-game.cpp:4344	0x2a8	0x2d8	the menu model moved +0x30 (MenuManager +0x170) with its body unchanged (menu_clear_model 0x559758 equals 242.3 0x550810): model +0x168
-game.cpp:4354	0x2a8	0x2d8	the menu model moved +0x30 (MenuManager +0x170) with its body unchanged (menu_clear_model 0x559758 equals 242.3 0x550810): model +0x168
-game.cpp:4345	0x2ac	0x2dc	the menu model moved +0x30 (MenuManager +0x170) with its body unchanged: model +0x16c
-game.cpp:4355	0x2ac	0x2dc	the menu model moved +0x30 (MenuManager +0x170) with its body unchanged: model +0x16c
+game.cpp:4243	0x540	0x580	objdump: 0x55bca4 compares shown (+0x800) with MenuManager +0x580 where 242.3 0x552cf8 compares +0x7c0 with +0x540
+game.cpp:4251	0x540	0x580	objdump: 0x55bca4 compares shown (+0x800) with MenuManager +0x580 where 242.3 0x552cf8 compares +0x7c0 with +0x540
+game.cpp:4252	0x7c8	0x808	MenuManager +0x40 from the display (+0x580) up: shown +0x800 (menu_build_at ldr x8, [x0, #2048]), handler +0x8b8, build state +0xa60
+game.cpp:4324	0xa20	0xa60	objdump: menu_build_at 0x55cd00 strb [x19, #2656] where 242.3 strb [x19, #2592]
+game.cpp:4337	0xa20	0xa60	objdump: menu_build_at 0x55cd00 strb [x19, #2656] where 242.3 strb [x19, #2592]
+game.cpp:4343	0x2a8	0x2d8	the menu model moved +0x30 (MenuManager +0x170) with its body unchanged (menu_clear_model 0x559758 equals 242.3 0x550810): model +0x168
+game.cpp:4353	0x2a8	0x2d8	the menu model moved +0x30 (MenuManager +0x170) with its body unchanged (menu_clear_model 0x559758 equals 242.3 0x550810): model +0x168
+game.cpp:4344	0x2ac	0x2dc	the menu model moved +0x30 (MenuManager +0x170) with its body unchanged: model +0x16c
+game.cpp:4354	0x2ac	0x2dc	the menu model moved +0x30 (MenuManager +0x170) with its body unchanged: model +0x16c
 game.cpp:586	0x1289b60	0x1298aa0	the .bss block around it moved +0xef40: ObjType's cache 0x1288668 -> 0x12975a8 (clear 0x65ccb4: adrp/add) and the GOT's 0x1292ac8 -> 0x12a1a08 (clear 0x65ceb4)
 game.cpp:586	0x128abf8	0x1299b38	the .bss block around it moved +0xef40: ObjType's cache 0x1288668 -> 0x12975a8 (clear 0x65ccb4: adrp/add) and the GOT's 0x1292ac8 -> 0x12a1a08 (clear 0x65ceb4)
 game.cpp:1143	0xb98	0xb98	Widget fields are unchanged in 243.3 (every w_ row and the table's other fields, 0xb99 beside it, keep their offsets); the one vote 0x30 is another struct's
 game.cpp:1304	0xb98	0xb98	Widget fields are unchanged in 243.3 (every w_ row and the table's other fields, 0xb99 beside it, keep their offsets); the one vote 0x30 is another struct's
-game.cpp:3254	0x2548	0x2540	objdump: 243.3 keeps the crosses' {count, records} inline at Client +0x2548/+0x2550 (release 0x4350b4: ldr x23, [x19, #9544]; ldr x20, [x19, #9552]), so the reader takes Client + 0x2540 as the holder (+8 count, +0x10 records) instead of a pointer read there
-game.cpp:3254	0x24f0	0x24f0	objdump: the mapscenes' {count, records} likewise inline at Client +0x24f8 (0x41e2ac ldr x9, [x19, #9464]); the reader takes Client + 0x24f0 as the holder
 game.cpp:2132	0x894e8	0x894f8	the camera drag block moved +0x10 as one (yaw target 0x894e0 14 votes, pitch target/step, camera mode 0x894fc, speed 0x89504, relaxer 0x8955c all +0x10); this field has no immediate access of its own
 game.cpp:2134	0x894e8	0x894f8	the camera drag block moved +0x10 as one (yaw target 0x894e0 14 votes, pitch target/step, camera mode 0x894fc, speed 0x89504, relaxer 0x8955c all +0x10); this field has no immediate access of its own
 game.cpp:2135	0x894ec	0x894fc	the camera drag block moved +0x10 as one (yaw target 0x894e0 14 votes, pitch target/step, camera mode 0x894fc, speed 0x89504, relaxer 0x8955c all +0x10); this field has no immediate access of its own
@@ -34,3 +33,17 @@ game.cpp:276	0xadd650	0xb0b820	objdump: the world list container is 0xb0b810 in 
 game.cpp:282	0xadd650	0xb0b820	objdump: the world list container is 0xb0b810 in 243.3 (242.3 0xadd640): 0x480df8, the port of 0x47e82c (instruction for instruction), reads adrp 0xb0b000 + 0x810, ldr [#8] count; the data-near votes took a neighbour
 game.cpp:483	0xadd650	0xb0b820	objdump: the world list container is 0xb0b810 in 243.3 (242.3 0xadd640): 0x480df8, the port of 0x47e82c (instruction for instruction), reads adrp 0xb0b000 + 0x810, ldr [#8] count; the data-near votes took a neighbour
 game.cpp:1909	0xadd650	0xb0b820	objdump: the world list container is 0xb0b810 in 243.3 (242.3 0xadd640): 0x480df8, the port of 0x47e82c (instruction for instruction), reads adrp 0xb0b000 + 0x810, ldr [#8] count; the data-near votes took a neighbour
+game.cpp:3253	0x2548	0x2560	objdump: the sprite loader of the startup (242.3 0x41b6f4: tests [c, #0x2548], its slot 0x2540 filled through make_shared from the group id at c + 9360) is 243.3 0x41e190: tests [c, #0x2560], slot 0x2558, group id at c + 9384 (every id moved +24): the pointer to {+8 count, +0x10 records} stays; +0x2548 is a neighbour, an inline array of another group (0x41e154)
+game.cpp:3253	0x24f0	0x2508	objdump: the same loader, 242.3 0x41abf0 [c, #0x24f0] filled at c + 0x24e8 from the group id at c + 9340 is 243.3 0x41d6a4 [c, #0x2508], filled at 0x41e0bc (c + 0x2500) from c + 9364; +0x24f0 is another slot
+game.cpp:2333	0x2b8	0x2e8	objdump: the menu view moved with the model, MenuManager +0x298 -> +0x2c8 (menu build 242.3 0x552fc0 add x0, x19, #0x298; 243.3 0x55bf6c #0x2c8); the scroll is view +0x20; the fields vote 0x2b8:2 kept 242.3's
+game.cpp:2339	0x2b8	0x2e8	objdump: the menu view moved with the model, MenuManager +0x298 -> +0x2c8 (menu build 242.3 0x552fc0 add x0, x19, #0x298; 243.3 0x55bf6c #0x2c8); the scroll is view +0x20; the fields vote 0x2b8:2 kept 242.3's
+game.cpp:2349	2000	0x810	objdump: the target state getter 242.3 0x467464 returns MenuManager + 0x7d0, 243.3 0x469438 MenuManager + 0x810; its fields +0x9e/+0x9f keep their place (the same 14 callers' reads)
+game.cpp:2539	2000	0x810	objdump: the target state getter 242.3 0x467464 returns MenuManager + 0x7d0, 243.3 0x469438 MenuManager + 0x810; its fields +0x9e/+0x9f keep their place (the same 14 callers' reads)
+game.cpp:2550	2000	0x810	objdump: the target state getter 242.3 0x467464 returns MenuManager + 0x7d0, 243.3 0x469438 MenuManager + 0x810; its fields +0x9e/+0x9f keep their place (the same 14 callers' reads)
+game.cpp:2563	2000	0x810	objdump: the target state getter 242.3 0x467464 returns MenuManager + 0x7d0, 243.3 0x469438 MenuManager + 0x810; its fields +0x9e/+0x9f keep their place (the same 14 callers' reads)
+game.cpp	kTouchState	0x40e9d8	a Client offset that the 242.3 sources declare uintptr_t, so the tool ported it as an address; the Client block 0x40e000..0x4186ff moved +0x10 as one (0x40e9b0 -> 0x40e9c0, 0x4132f0 -> 0x413300, 0x413ad8 -> 0x413ae8, 0x413d1c -> 0x413d2c, 0x418600 -> 0x418610)
+game.cpp	kDragged	0x413b28	a Client offset that the 242.3 sources declare uintptr_t, so the tool ported it as an address; the Client block 0x40e000..0x4186ff moved +0x10 as one (0x40e9b0 -> 0x40e9c0, 0x4132f0 -> 0x413300, 0x413ad8 -> 0x413ae8, 0x413d1c -> 0x413d2c, 0x418600 -> 0x418610)
+game.cpp	kDraggedOn	0x413b50	a Client offset that the 242.3 sources declare uintptr_t, so the tool ported it as an address; the Client block 0x40e000..0x4186ff moved +0x10 as one (0x40e9b0 -> 0x40e9c0, 0x4132f0 -> 0x413300, 0x413ad8 -> 0x413ae8, 0x413d1c -> 0x413d2c, 0x418600 -> 0x418610)
+game.cpp	kDragging	0x413b70	a Client offset that the 242.3 sources declare uintptr_t, so the tool ported it as an address; the Client block 0x40e000..0x4186ff moved +0x10 as one (0x40e9b0 -> 0x40e9c0, 0x4132f0 -> 0x413300, 0x413ad8 -> 0x413ae8, 0x413d1c -> 0x413d2c, 0x418600 -> 0x418610)
+game.cpp	kDragCycles	0x413b74	a Client offset that the 242.3 sources declare uintptr_t, so the tool ported it as an address; the Client block 0x40e000..0x4186ff moved +0x10 as one (0x40e9b0 -> 0x40e9c0, 0x4132f0 -> 0x413300, 0x413ad8 -> 0x413ae8, 0x413d1c -> 0x413d2c, 0x418600 -> 0x418610)
+game.cpp	kClientWorldMap	0x4186b0	a Client offset that the 242.3 sources declare uintptr_t, so the tool ported it as an address; the Client block 0x40e000..0x4186ff moved +0x10 as one (0x40e9b0 -> 0x40e9c0, 0x4132f0 -> 0x413300, 0x413ad8 -> 0x413ae8, 0x413d1c -> 0x413d2c, 0x418600 -> 0x418610)
