@@ -105,6 +105,7 @@
     .endm
 
     FULLHOOK osrsrl_drag_check
+    FULLHOOK osrsrl_menu_built
 
 // Post-call stub for leaf functions with up to 4 register arguments and no stack arguments: keeps
 // x0-x3 and the return address, runs the original through `<name>_orig`, then saves every register

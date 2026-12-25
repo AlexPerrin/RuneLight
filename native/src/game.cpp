@@ -4586,21 +4586,19 @@ bool scene_terrain(int what, int plane, int x, int y, std::vector<int32_t>& out)
 // itself for each layer and open interface, in drawing order) runs the minimap's click handler 0x556974 as it reaches
 // the minimap (content type 1338), before the widgets drawn over it, and the handler sends the walk at once when the touch
 // state is 1, 0xb or 0xe (a finger lifted without a drag). A widget over it with no-click-through (+0xb98; the world
-// map 595 covers the minimap of 601) clears the menu and the clicks queued below it (the call of 0x3f99dc), but
-// not a walk already sent. So a tap's minimap handler waits for the end of the pass and runs only when no such
-// widget was under the finger.
+// map 595 covers the minimap of 601) clears the clicks queued below it, but not a walk already sent. So a tap's minimap
+// handler waits for the end of the pass and runs only when no such widget was under the finger: the pass asks 0x55be7c
+// (is a menu built) with return address 0x4544a8 for every one that is, whatever the touch did before.
 namespace {
 constexpr uintptr_t kInterfacePass = 0x453518, kInterfacePassRet = 0x4280a0, kMinimapClick = 0x556974,
-                    kTouchMenuClear = 0x3f99dc, kNoClickThroughRet = 0x454508;
+                    kMenuBuilt = 0x55be7c, kNoClickThroughRet = 0x4544a8;
 constexpr uint32_t kInterfacePassCode[4] = {0xfc180fea, 0x6d0123e9, 0xa9027bfd, 0xa9036ffc};
 constexpr uint32_t kMinimapClickCode[4] = {0xd10443ff, 0xfd0053e8, 0xa90b7bfd, 0xa90c6ffc};
-constexpr uint32_t kTouchMenuClearCode[4] = {0x5288d208, 0x7806301f, 0x3901941f, 0x3828681f};
+constexpr uint32_t kMenuBuiltCode[4] = {0xf9415c08, 0xf9415809, 0xeb09011f, 0x1a9f07e0};
 using InterfacePassFn = void (*)(uintptr_t, uintptr_t, int64_t, int64_t, int, int, int, int, int, int, int, int);
 using MinimapClickFn = void (*)(uintptr_t, uintptr_t*, int, int, uint32_t);
-using TouchMenuClearFn = void (*)(uintptr_t);
 InterfacePassFn g_interface_pass = nullptr;
 MinimapClickFn g_minimap_click = nullptr;
-TouchMenuClearFn g_touch_menu_clear = nullptr;
 struct MinimapTap { uintptr_t minimap; uintptr_t widget[2]; int x, y; uint32_t over; };  // widget: the pass's shared_ptr {ctrl, Widget*}
 bool g_in_pass = false, g_tap_waits = false;  // game thread only
 MinimapTap g_tap;
@@ -4623,18 +4621,25 @@ void hook_minimap_click(uintptr_t minimap, uintptr_t* widget, int x, int y, uint
     }
     g_minimap_click(minimap, widget, x, y, over);
 }
-void hook_touch_menu_clear(uintptr_t touch) {
-    if (g_tap_waits && reinterpret_cast<uintptr_t>(__builtin_return_address(0)) == g_base + kNoClickThroughRet) {
-        LOGI("game: the tap in state %d is a covering widget's, not the minimap's", touch_state());
-        g_tap_waits = false;
-    }
-    g_touch_menu_clear(touch);
-}
 }  // namespace
+}  // namespace game
+
+// The menu-built check is a leaf as the menu-open check (osrsrl_drag_check_stub): the stub saves the registers.
+extern "C" {
+__attribute__((visibility("hidden"))) void* osrsrl_menu_built_orig = nullptr;
+void osrsrl_menu_built_stub();
+void osrsrl_menu_built_cb(uintptr_t lr) {
+    if (!game::g_tap_waits || lr != game::g_base + game::kNoClickThroughRet) return;
+    LOGI("game: the tap in state %d is a covering widget's, not the minimap's", game::touch_state());
+    game::g_tap_waits = false;
+}
+}
+
+namespace game {
 void install_minimap_click_hook() {
-    // The clear and the pass first: a waiting tap needs both.
-    g_touch_menu_clear = reinterpret_cast<TouchMenuClearFn>(inline_hook(g_base + kTouchMenuClear, kTouchMenuClearCode, reinterpret_cast<void*>(hook_touch_menu_clear)));
-    if (g_touch_menu_clear) g_interface_pass = reinterpret_cast<InterfacePassFn>(inline_hook(g_base + kInterfacePass, kInterfacePassCode, reinterpret_cast<void*>(hook_interface_pass)));
+    // The check and the pass first: a waiting tap needs both.
+    osrsrl_menu_built_orig = inline_hook(g_base + kMenuBuilt, kMenuBuiltCode, reinterpret_cast<void*>(osrsrl_menu_built_stub));
+    if (osrsrl_menu_built_orig) g_interface_pass = reinterpret_cast<InterfacePassFn>(inline_hook(g_base + kInterfacePass, kInterfacePassCode, reinterpret_cast<void*>(hook_interface_pass)));
     if (g_interface_pass) g_minimap_click = reinterpret_cast<MinimapClickFn>(inline_hook(g_base + kMinimapClick, kMinimapClickCode, reinterpret_cast<void*>(hook_minimap_click)));
     LOGI("game: minimap click hook %s", g_minimap_click ? "installed" : "FAILED");
 }
