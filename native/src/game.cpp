@@ -4630,7 +4630,7 @@ __attribute__((visibility("hidden"))) void* osrsrl_menu_built_orig = nullptr;
 void osrsrl_menu_built_stub();
 void osrsrl_menu_built_cb(uintptr_t lr) {
     if (!game::g_tap_waits || lr != game::g_base + game::kNoClickThroughRet) return;
-    LOGI("game: the tap in state %d is a covering widget's, not the minimap's", game::touch_state());
+    if (game::touch_state() != 1) LOGI("game: the tap is a covering widget's, not the minimap's");  // 1: held, every cycle
     game::g_tap_waits = false;
 }
 }
