@@ -16,6 +16,7 @@ import re
 import cparse
 import extract
 import match
+import rsprot
 import validate
 
 
@@ -104,7 +105,9 @@ def run(build, side, op, rec, work, rs, reference=None):
                 sn['func'], sn['func'].lstrip('0'), sn['idx'], '' if sn.get('guard') is None else ', menu op %d' % sn['guard'],
                 f.replace(os.path.expanduser('~'), '~')))
             trace = []
-            cparse.senders(text, 'FUN_%08x' % x['constructor'], Traced, trace)
+            cdec = os.path.join(work, 'callees', 're', 'decomp')
+            cparse.senders(text, 'FUN_%08x' % x['constructor'], Traced, trace,
+                           writer=lambda fn, i: extract.callee_writes(cdec, fn, i))
             calls = [t for t in trace if any(o == op for o, _ in t[0])]
             if not calls:
                 out.append('    the constructor call for this opcode was not found')
@@ -116,6 +119,13 @@ def run(build, side, op, rec, work, rs, reference=None):
                 len(dsts), ' | '.join(d[:70] for d in dsts[-3:])))
             out.append('    code after the call used (%d statements): %s' % (len(asts), ' | '.join(a[:70] for a in asts[:6])))
             fl = cparse.write_fields(s)
+            helpers = [h for h in (re.findall(r'\b(FUN_[0-9a-f]+)\([^;]*&?\b\w+_%s\b' % s.hobj, after) if s.hobj else [])
+                       if not str(extract.callee_writes(cdec, h, 0)).endswith('writes no byte of the buffer')]
+            if helpers:
+                out.append('    write helpers given the buffer: %s' % ', '.join(
+                    '%s (%s)' % (h, os.path.join(cdec, h[4:] + '.c').replace(os.path.expanduser('~'), '~')) for h in helpers))
+            if s.calls:
+                out.append('    the sequence is cut at: %s' % ', '.join(f for _, f in s.calls))
             out.append('    fields (offset, transform, the statements it came from):')
             show_fields(fl, s, text, out)
     out.append('  client layout used by match: %s' % (extract.fmt(sorted(client)) or '(none)'))
@@ -130,7 +140,19 @@ def run(build, side, op, rec, work, rs, reference=None):
         out.append('  round-trip: %s%s; codec%s %s%s' % (
             res if res in ('pass', 'fail') else 'not run', '' if res == 'pass' else ' (%s)' % why,
             ' (%s)' % fb[key] if key in fb else '', ' '.join(t or '?' for t in codec.get(key) or []) or '(none)',
-            '; tokens %s, client segments %s calls %s' % (' '.join(map(str, toks.get(key) or [])),
-                                                         [extract.fmt(sg) for sg in segs], e.get('calls'))
+            '; tokens %s, client segments %s calls %s' % (show_tokens(toks.get(key)), [extract.fmt(sg) for sg in segs],
+                                                         e.get('calls'))
             if segs is not None else ', client %s' % ' '.join(t or '?' for _, _, t in sorted(client))))
+        for i, (vs, vc) in enumerate(e.get('variants') or []):
+            out.append('    %s %d: segments %s calls %s' % ('sender sequence' if side == 'c2s' else 'handler path', i + 1,
+                                                          [extract.fmt(sg) for sg in vs], vc))
     return out
+
+
+def show_tokens(t):
+    """A codec's tokens as text: the sequence, or a branching codec's reason and each of its paths."""
+    if isinstance(t, rsprot.Branches):
+        return '%s; paths: %s' % (t, ' | '.join(' '.join(p) for p in t.paths) or '(none read)')
+    if isinstance(t, str):
+        return t
+    return ' '.join(map(str, t or [])) or '(none)'

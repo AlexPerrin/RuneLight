@@ -24,7 +24,8 @@ def enc(t, v):
         return [{'': b[0], 'Alt1': (b[0] + 128) & 0xff, 'Alt2': (-b[0]) & 0xff, 'Alt3': (128 - b[0]) & 0xff}[alt]]
     order = {2: {'': [1, 0], 'Alt1': [0, 1], 'Alt2': [1, 0], 'Alt3': [0, 1]},
              3: {'': [2, 1, 0], 'Alt1': [0, 1, 2], 'Alt2': [2, 0, 1], 'Alt3': [1, 2, 0]},
-             4: {'': [3, 2, 1, 0], 'Alt1': [0, 1, 2, 3], 'Alt2': [1, 0, 3, 2], 'Alt3': [2, 3, 0, 1]}}[w][alt]
+             4: {'': [3, 2, 1, 0], 'Alt1': [0, 1, 2, 3], 'Alt2': [1, 0, 3, 2], 'Alt3': [2, 3, 0, 1]},
+             8: {'': [7, 6, 5, 4, 3, 2, 1, 0]}}[w][alt]
     out = [b[i] for i in order]
     if w == 2 and alt in ('Alt2', 'Alt3'):  # the low byte goes +128
         j = order.index(0)
@@ -41,7 +42,8 @@ def dec(t, data):
         return {'': x, 'Alt1': (x - 128) & 0xff, 'Alt2': (-x) & 0xff, 'Alt3': (128 - x) & 0xff}[alt]
     order = {2: {'': [1, 0], 'Alt1': [0, 1], 'Alt2': [1, 0], 'Alt3': [0, 1]},
              3: {'': [2, 1, 0], 'Alt1': [0, 1, 2], 'Alt2': [2, 0, 1], 'Alt3': [1, 2, 0]},
-             4: {'': [3, 2, 1, 0], 'Alt1': [0, 1, 2, 3], 'Alt2': [1, 0, 3, 2], 'Alt3': [2, 3, 0, 1]}}[w][alt]
+             4: {'': [3, 2, 1, 0], 'Alt1': [0, 1, 2, 3], 'Alt2': [1, 0, 3, 2], 'Alt3': [2, 3, 0, 1]},
+             8: {'': [7, 6, 5, 4, 3, 2, 1, 0]}}[w][alt]
     data = list(data)
     if w == 2 and alt in ('Alt2', 'Alt3'):
         j = order.index(0)
@@ -65,6 +67,26 @@ def round_trip(codec, client, rnd):
 READERS = ('str', 'smart', 'huffman')
 
 
+def entry(call):
+    """The fields of a client loop's entry ('loop:0:3:p3Alt2 3:1:p1Alt2'), or None for another call."""
+    if not call.startswith('loop:'):
+        return None
+    return [(int(k), int(w), None if t == 'None' else t) for k, w, t in (f.split(':') for f in call[5:].split())]
+
+
+def repeats(kind, call, last, rnd):
+    """None when the codec's loop or rest token takes the client's loop: each entry round-trips against the loop's
+    body ('loop(..)'), or the loop is the packet's last part ('rest': the codec takes the rest whole); else why not."""
+    fl = entry(call)
+    if kind == 'rest':
+        return None if last else 'the codec takes the rest of the packet where the client writes more after its loop'
+    body = kind[5:-1].split()
+    if any(t is None for _, _, t in fl):
+        return 'a loop entry field whose transform the extractor does not read'
+    err = round_trip(body, fl, rnd)
+    return None if err is None else 'loop entry: %s' % err[1]
+
+
 def sequence(codec, segs, calls, rnd):
     """A codec's token sequence against the client's segments and reader calls: None when every fixed run round-trips
     and each reader is the codec's token there, ('fail', why), or ('skip', the reason it is not compared)."""
@@ -85,10 +107,20 @@ def sequence(codec, segs, calls, rnd):
                      ([calls[i]] if i < len(calls) else [])), ' | '.join(' '.join(p) for p in codec.paths[:4]))
     if codec is None or isinstance(codec, str):
         return 'skip', codec or 'the codec branches or loops'
-    if any(not c.startswith('call ') and c not in READERS for c in calls):
-        return 'skip', next(c for c in calls if not c.startswith('call ') and c not in READERS)
+    if any(not c.startswith(('call ', 'loop:')) and c not in READERS for c in calls):
+        return 'skip', next(c for c in calls if not c.startswith(('call ', 'loop:')) and c not in READERS)
     if any(c.startswith('call ') for c in calls):
         return 'skip', 'a call given the buffer the extractor does not follow (%s)' % '; '.join(c[5:] for c in calls if c.startswith('call '))
+    if codec and codec[-1] == 'rest' and not (calls and calls[-1].startswith('loop:')):
+        # the codec takes what follows its last fixed run whole: the client's last segment is compared up to there
+        n, last = 0, len(codec) - 2
+        while last >= 0 and re.match(r'p\d', codec[last]):
+            n += rsprot.width(codec[last][1:])
+            last -= 1
+        seg = sorted(segs[-1])
+        if not any(k == n for k, _, _ in seg) and n != sum(w for _, w, _ in seg):
+            return 'skip', 'the codec takes the rest of the packet from byte %d, where the client writes no field boundary' % n
+        segs, codec = segs[:-1] + [[f for f in seg if f[0] < n]], codec[:-1]
     runs, kinds = [[]], []
     for t in codec:
         if t in READERS or not re.match(r'p\d', t):
@@ -96,6 +128,17 @@ def sequence(codec, segs, calls, rnd):
             runs.append([])
         else:
             runs[-1].append(t)
+    reps = [i for i, k in enumerate(kinds) if k == 'rest' or k.startswith('loop(')]
+    if reps != [i for i, c in enumerate(calls) if c.startswith('loop:')]:
+        if not reps:
+            return 'skip', 'the client loops (%s) where the codec reads no loop (%s)' % (
+                ', '.join(c for c in calls if c.startswith('loop:')), ' '.join(codec))
+        return 'skip', 'the codec repeats (%s) where the client\'s reads are not cut by a loop' % ', '.join(kinds[i] for i in reps)
+    for i in reps:
+        why = repeats(kinds[i], calls[i], i == len(calls) - 1 and not segs[i + 1], rnd)
+        if why:
+            return ('fail', why) if why.startswith('loop entry:') else ('skip', why)
+        kinds[i] = calls[i]
     for seg in segs:
         if seg and (sorted(seg)[0][0] != 0 or any(a[0] + a[1] != b[0] for a, b in zip(sorted(seg), sorted(seg)[1:]))):
             return 'skip', 'a segment between reader calls not fully read'
@@ -104,8 +147,6 @@ def sequence(codec, segs, calls, rnd):
     blind = [(k, w) for seg in segs for k, w, n in seg if n is None]
     if blind:
         return 'skip', 'a field whose transform the extractor does not read (%d bytes)' % blind[0][1]
-    if any(rsprot.width(t[1:]) == 8 for run in runs for t in run):
-        return 'skip', 'a p8 field (the round-trip compares widths 1 to 4)'
     if kinds != calls or len(runs) != len(segs):
         return 'fail', 'codec %s, client %s' % (' '.join(codec), ' '.join(
             x for i, seg in enumerate(segs) for x in [n for _, _, n in sorted(seg)] + ([calls[i]] if i < len(calls) else [])))
@@ -133,6 +174,14 @@ def row_check(side, op, prot, size, e, c, tok, ctx, rnd):
     why = 'var-size' if size < 0 else 'no codec on either side (Android module or desktop)' if c is None else \
         'codec not straight-line' if None in c else 'client layout not fully read' if not match.complete(cf, size) \
         else None
+    if why and c is not None and e.get('variants'):  # senders or handler paths of different sequences: each a path of the codec
+        res = [sequence(tok, segs, calls, rnd) for segs, calls in e['variants']]
+        who = 'senders\' sequences' if side == 'c2s' else 'handler\'s paths'
+        bad = [r for r in res if r is not None]
+        if not bad:
+            return 'pass', None
+        fail = next((r for r in bad if r[0] == 'fail'), None)
+        return ('fail', '(%s) ' % who + fail[1]) if fail else ('skip', 'the %s differ: ' % who + bad[0][1])
     if why and c is not None and e.get('segments') is not None:  # a reader call cuts the layout
         segs, calls = e['segments'], list(e['calls'])
         zs, zl = ctx['zstubs'], ctx['zlay']
