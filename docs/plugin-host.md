@@ -448,7 +448,9 @@ in the host so agents can drive device tests. Off by default and never in the de
     injection needs INJECT_EVENTS on Android 14+ and is refused). Button 1 = tap, button 3 =
     long-press, keys = Android key events, typed characters through the virtual keyboard's key
     character map. Refused unless the game is
-    LOGGED_IN, so it never touches login or account screens.
+    LOGGED_IN, so it never touches login or account screens; a release is always sent when its press
+    was, also during a map load. The game's tap handler (MenuManager +0x8b8, finger count +0x24) takes
+    every tap after a missing release for a second finger and ignores it: no tap menu, no Wield.
   - Mouse moves set a virtual mouse: `getMouseCanvasPosition()` and the menu under it.
   - `client.menuAction` asks the game to ray-pick a point on the next frame (`0x72b758`, as a touch
     down does), then builds the long-press menu there without showing it (`0x58fa84`) and runs the
