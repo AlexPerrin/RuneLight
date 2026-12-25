@@ -28,7 +28,7 @@ build is derived from its predecessor in the archive, two commands:
    build at the same flag and layout, the reference module's writer constant, or the one RSProt desktop encoder of
    that layout (widths, strings, a flag then a field per bit); a block none names stays '?' with the reason read
    from the client: bytes it skips, or a layout no desktop block writes), `check.md` (static checks, round-trip with its
-   not-run rows by reason, bench), `enums.kt.txt` and `mapping.md` (generated; `generate <build>` alone when check exits nonzero). Within a
+   not-run rows by reason, bench), `enums.kt.txt` and `mapping.md` (generated, also when check fails: `all` exits nonzero after them). Within a
    revision a row carries at its opcode when its size and the client's layout agree (one server, one protocol);
    across revisions the previous build is read in this revision's RSProt names (`protmap/renames.tsv`, applied in one
    pass by tools/protmap/rename.py, which `protmap.py rename` also runs on RSProt sources; a span mapping two names to
@@ -36,14 +36,15 @@ build is derived from its predecessor in the archive, two commands:
    twin; then similarity and menu op).
 
 3. `tools/protmap/protmap.py module <build>`: `protmap/<build>/module/`, the RSProt Android module generated from the
-   tables (prot enums; encoders and decoders from the desktop codecs in the client's field order and transforms:
-   straight-line ones, signed reads and booleans, codecs with no payload (NoOpMessageEncoder, an empty body, a
-   decoder's expression body) and branching encoders whose every `when` branch writes the client's whole layout, each
-   branch reordered alike; the zone index table, every index from a dispatcher case, a size, size and widths, or a hand row of
-   hand.tsv (`zone <index> <prot> <reason>`), and the zone payloads). Fields of one width are never taken in an order:
+   tables (prot enums; encoders and decoders: the desktop class with its calls in the client's order and transforms,
+   whatever the packet's size: fixed fields, strings, smarts, huffman texts, a counted loop's entry, the rest of the
+   packet taken whole, codecs with no payload, a branch per message type that writes one part or the whole layout, and
+   a codec whose branches differ when each is a path of the client's; the zone index table, every index from a dispatcher case, a size, size and widths, or a hand row of
+   hand.tsv (`zone <index> <prot> <reason>`), and the zone payloads). Fields of one width (or two strings) are never taken in an order:
    their identity is `roles.tsv` (the verified module's codec at the same wire position: its own writes, spec rows
    and delegating codecs; carried from the previous build only where the prot's wire shape is unchanged), else the
-   codec is a hand row naming the tied fields. `HAND.md` names each prot left to a person and why; `compare.md`
+   codec is a hand row naming the tied fields. `HAND.md` names each prot left to a person and why (what of
+   the client's sequence is not read, the tied fields, or the desktop codec's shape the generator does not write); `compare.md`
    compares with the hand-written module, splitting each codec's fields into those decided from the client's own
    code (a width unique in its layout: order, width and transform from the .so) and those taken from roles.tsv (equal
    by construction, each naming its roles.tsv row), and reports equality over the first only; it lists where the
@@ -75,7 +76,7 @@ hands the buffer on to): a string, a smart, a huffman text (a smart length then 
 spliced into the handler's sequence; else the reason it stops (it loops over entries or the rest of the packet, it
 reads no byte, it hands the buffer to several functions). A codec that branches or loops is compared path by path
 (rsprot.Branches: an if taken and not, each else and when arm, a loop's body once): the row passes when the client's
-reads are one path; a fixed layout must equal every path. A C->S sender's call given the packet's buffer object (8
+reads are one path, and fails when they are a path's parts in another order; a fixed layout must equal every path. A C->S sender's call given the packet's buffer object (8
 below the constructor's argument on the stack) is a write helper (extract.callee_writes): its fixed writes (a p2, p4
 or p8 helper) are spliced in at the position, a string copy, a smart or a huffman text cuts the sequence like a reader
 call, a call given the packet object itself is the send. A handler reads a smart inline as one (a byte, two when its
@@ -85,7 +86,9 @@ over fixed entries (rsprot 'loop(..)') entry against body, or taken by a codec t
 tests a value read from the packet, or a sender's if / else writes, each path is its own sequence (cparse.branches;
 extracted.json `variants`) and every one must be a path of the codec; a test of the client's own state (a lookup by a
 read value) is no packet path. A byte set to one of a few constants takes the transform under which they are small
-values (0x80 0x7f 0x7e: Alt3). A row not run names its reason in check.md's 'Not run' list.
+values (0x80 0x7f 0x7e: Alt3). Between read
+parts a segment the client leaves empty is empty: a codec that writes there fails (a field on the wrong side of a
+string). A row not run names its reason in check.md's 'Not run' list.
 
 241.4, 242.3 and 242r (242.3 in RSProt 243's names) are records of the revision-keyed process; 243 is 243.2's record made
 by it from 242r (fork-revision-243), kept as the reference the derived 243.2 was checked against (now equal: the clan
@@ -115,22 +118,27 @@ A call not followed names what stops it (it loops over entries or the rest of th
 buffer to several functions); other is shapes differ, a segment not read, p8, a transform unread, a loop entry, no
 codec, a var-size zone payload; each row's own reason is in check.md.
 
+A loop block's fields in extinfo.tsv are its count and one entry, read along one path (cparse.walk): a smart by name
+(smart1or2, smart2or4, null when the value read is one less), `?` after a field read under a condition, no offset once
+the length before it varies; check-module compares them with the encoder's writes, smarts included.
+
 243.3's extended-info blocks: 18 player, 22 NPC (extinfo.tsv), 32 named (by the reference module's writer constants,
 the previous build, the one desktop encoder of the layout, or a hand row with its evidence), 8 '?' each with its
 reason from the client: 5 blocks the client skips (player 0x8, 0x100000: 1 byte; NPC 0x10000, 0x4: 3 bytes, 0x800000:
 1 byte), player 0x40 (4 bytes skipped, a counted copy discarded), player 0x200 (three strings, no RSProt block), NPC
-0x1000000 (the body customisation reader without the recolour-all short, no RSProt block). Its generated module: 159
-codecs (80 encoders, 69 decoders, 10 zone payloads), 100 prots hand-written (HAND.md, each with its reason), 1 tie
-(EVENT_NATIVE_MOUSE_CLICK_V2: the verified module unpacks one field into two properties), 74 same-width codecs by
-roles.tsv; 75 ties with roles.tsv withheld (a build with no verified module); compile ok. Against the hand-written
-module: 94 codecs equal over the 140 fields decided from the client's code, 39 codecs whose fields all come from
-roles.tsv (280 fields, equal by construction). check-module 243.3 on RSProt 7dafe0ab: green (191 pass, 0 fail, 59 not
+0x1000000 (the body customisation reader without the recolour-all short, no RSProt block). Its generated module: 193
+codecs (92 encoders, 91 decoders, 10 zone payloads), 66 prots hand-written (HAND.md, each with its reason), 3 of them
+ties (EVENT_NATIVE_MOUSE_CLICK_V2: the verified module unpacks one field into two properties; MOVE_MINIMAPCLICK and
+CONNECTION_TELEMETRY: it discards fields without naming them), 84 codecs with parts of one width or kind by
+roles.tsv; 87 ties with roles.tsv withheld (a build with no verified module); compile ok. Against the hand-written
+module: 125 codecs equal over the 197 fields decided from the client's code, 41 codecs whose fields all come from
+roles.tsv (305 fields from it in all, equal by construction), 1 it has no codec for (SET_WEBSITE_TOKEN). check-module 243.3 on RSProt 7dafe0ab: green (191 pass, 0 fail, 59 not
 run, every extended-info block the client names written); on a28df3b5 the 10 blocks it drops (player freeze,
 transparency; NPC transparency, head, head icon and body customisation, base animation set, freeze, level change,
-name change: 7dafe0ab writes them); on 135e5490 the seven dropped blocks; on the generated module alone, 7 fallbacks
-to desktop codecs of another layout (MOVE_GAMECLICK, MOVE_MINIMAPCLICK, EVENT_NATIVE_MOUSE_CLICK_V2, IF_SCRIPT_TRIGGER,
-UPDATE_REBOOT_TIMER_V2, SET_PLAYER_OP, IF_SETTEXT: var-size or tied prots it leaves to the hand-written module, now
-compared since their sequences are read). Zone index 16 of 16.
+name change: 7dafe0ab writes them); on 135e5490 the 17 blocks it drops (those 10, the player's
+tinting, spotanim, say and exact move and the NPC's exact move, spotanim and tinting); on the generated module alone, 2
+fallbacks to desktop codecs of another layout (MOVE_MINIMAPCLICK, EVENT_NATIVE_MOUSE_CLICK_V2: ties it leaves to the
+hand-written module). Zone index 16 of 16.
 
 The check failures of 241.4 (c2s 31 MOVE_GAMECLICK, 38 OPLOC6, s2c 108 CAM_TARGET_V4: the 241 module's branching
 encoder writes the selector p1Alt2, the client reads p1Alt3) and 242.3 / 242.4 (c2s 76 OPPLAYERT field 3: the sender
@@ -148,8 +156,8 @@ subtraction (`h - b`) as no transform, `(b >> 2) ^ 0x20` as Alt1, a test against
 computes with the byte, and RSProt's `bound(P.X) { b -> .. }` rows read as the module's codecs.
 
 index.tsv's 243.3 row: revision 243, .so sha256 d4dea196fcfab6c77dea42dbdbc9c22b7de35678d1efeeec57cac3a5f2c55f94,
-predecessor 243.2, archive 243.3/, re/243.3, protmap/243.3, no docs/protocol page yet, module ~/src/rsprot-243
-osrs-243-android.
+predecessor 243.2, archive 243.3/, re/243.3, protmap/243.3, docs/protocol/243.3.md, modules protmap/243.3/module and
+~/src/rsprot-243 osrs-243-android.
 
 Cost: `re-build.sh --all 243.2 243.3` from nothing (a scratch RE) took 19 min 49 s wall (25 min user): with 11.9 GB
 free and 6G per project the second project waits for the first (243.2 passes 451 s + 174 s, 243.3 414 s + 144 s),

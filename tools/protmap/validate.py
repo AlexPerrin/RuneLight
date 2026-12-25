@@ -172,7 +172,8 @@ def sequence(codec, segs, calls, rnd):
     for run, seg in zip(runs, segs):  # an empty segment is known empty: every call around it is a reader the extractor read
         err = round_trip(run, seg, rnd)
         if err:
-            return 'fail', err[1]
+            return 'fail', err[1] if err[0] == 'fail' else 'codec %s, client %s' % (
+                ' '.join(codec), ' '.join(flat(segs, calls)))
     return None
 
 
