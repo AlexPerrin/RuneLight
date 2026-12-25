@@ -26,8 +26,8 @@ the account) is 94.1% (1178/1252); report in evidence/client-port-243/api-probe.
 rows that need one (`Nameable.getName`, `getPrevName`, `ChatPlayer.getWorld`) are unreached: 93.8% (1175/1252). The probe
 never calls what changes the session: `Client.setGameState`, `openWorldHopper`, `hopToWorld` and `stopNow` are skipped,
 each row saying what the call would do, so it stays logged in on its world and writes its report on mobile and desktop.
-Run it on a session that has not reconnected: the server's Android module does not send the first packets of a
-reconnect (fork-android-rsprot-243-packet-group), so the NPC list is stale after one and the game can crash.
+A reconnect needs a server on RSProt 1.0.0-ALPHA-20261211.96 or later: older Android modules do not send the first
+packets of a reconnect, so the NPC list is stale after one and the game can crash.
 The port's 243.3 layout changes the probe found: the crosses/mapscenes sprite array pointers at Client +0x2560/+0x2508
 (8 and 272 sprites, as in 242.3), the menu scroll and target mode state in the MenuManager (+0x2e8, +0x810), the
 ambient sound vectors of 8-byte owning pointers, the world list's 16-byte entries (World* at +8) in the container
