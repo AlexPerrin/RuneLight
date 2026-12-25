@@ -6,11 +6,11 @@ player	3	0x2	face	1	0:p1Alt2			the reference module's writer constant
 player	4	0x1000	tinting	8	0:p2Alt1 2:p2Alt2 4:p1Alt2 5:p1 6:p1Alt3 7:p1Alt1			the reference module's writer constant
 player	5	0x400	chat	var	0:p2Alt2 2:p1Alt1 3:p1Alt1 4:p1Alt2 5:p1Alt3 6:p1Alt3 7:p1Alt3 8:p1Alt3 9:p1Alt3 10:p1Alt3 11:p1Alt3 12:p1Alt3	copy		the reference module's writer constant
 player	6	0x8000	move_speed	1	0:p1Alt3			the reference module's writer constant
-player	7	0x40000	freeze	5	0:p2 2:p2Alt3 4:p1Alt1			the desktop freeze encoder writes the same widths (2 2 1), the only one of the player blocks not named
+player	7	0x40000	freeze	5	0:p2 2:p2Alt3 4:p1Alt1			the reference module's writer constant
 player	8	0x10000	headbars	var	0:p1Alt1 1:p1 3:p1 6:p1 7:p1 8:p1Alt2 9:p1Alt2	loop		the reference module's writer constant
 player	9	0x80	sequence	3	0:p2Alt2 2:p1Alt1			the reference module's writer constant
 player	10	0x20000	hitmarks	var	0:p1Alt2 1:p1 3:p1 5:p1 6:p1 7:p1 8:p1	loop		the reference module's writer constant
-player	11	0x80000	transparency	7	0:p2Alt2 2:p2Alt3 4:p1 5:p1 6:p1			the desktop transparency encoder writes the same widths (2 2 1 1 1), the only one of the player blocks not named
+player	11	0x80000	transparency	7	0:p2Alt2 2:p2Alt3 4:p1 5:p1 6:p1			the reference module's writer constant
 player	12	0x10	spotanim	var	0:p1Alt1 1:p1Alt2 2:p2Alt3 4:p4Alt1 8:p1Alt2	loop		the reference module's writer constant
 player	13	0x40	?	var	4:p1Alt2	copy		by hand: skips 4 bytes, reads a length byte (p1Alt2) and copies that many bytes into a scratch buffer it then empties: read and discarded, nothing stored
 player	14	0x8	?	1				the client advances the position 1 byte(s) and stores nothing: read and discarded
@@ -19,7 +19,7 @@ player	16	0x100000	?	1				the client advances the position 1 byte(s) and stores 
 player	17	0x4000	exact_move	10	0:p1Alt2 1:p1Alt2 2:p1 3:p1Alt3 4:p2Alt1 6:p2Alt2 8:p2Alt1			the reference module's writer constant
 npc	0	0x10000	?	3				the client advances the position 3 byte(s) and stores nothing: read and discarded
 npc	1	0x800000	?	1				the client advances the position 1 byte(s) and stores nothing: read and discarded
-npc	2	0x2000	transparency	7	0:p2Alt3 2:p2Alt1 4:p1Alt3 5:p1Alt3 6:p1			the desktop transparency encoder writes the same widths (2 2 1 1 1), the only one of the npc blocks not named
+npc	2	0x2000	transparency	7	0:p2Alt3 2:p2Alt1 4:p1Alt3 5:p1Alt3 6:p1			the reference module's writer constant
 npc	3	0x1000000	?	var	0:p1Alt2 1:p1Alt1	loop unrolled		by hand: the same body customisation reader as 0x8000 (same flags, same apply and reset calls) without the recolour-all flag and short (the apply call gets 0 and 0xffff): an older body customisation layout no RSProt desktop block writes (243.3: FUN_0057a5e0)
 npc	4	0x1000	ops	1	0:p1Alt3			the reference module's writer constant
 npc	5	0x40	face	1	0:p1Alt2			the reference module's writer constant
@@ -30,12 +30,12 @@ npc	9	0x40000	headicon_customisation	var	0:p1 1:p1 3:p1 5:p1	loop		by hand: a fl
 npc	10	0x4000	exact_move	10	0:p1Alt2 1:p1 2:p1Alt2 3:p1 4:p2Alt2 6:p2Alt3 8:p2			the reference module's writer constant
 npc	11	0x8000	body_customisation	var	0:p1Alt3 1:p1Alt3	loop unrolled		by hand: a flag byte: bit 0 resets the NPC's body, bit 1 models, bit 2 recolours led by a recolour-all flag byte and short, bit 3 retextures, bits 4 and 5 mirror flags, applied to the body: the desktop body customisation encoder (its FLAG_RECOLOUR writes the recolour-all flag and short) (243.3: FUN_0057a5e0, reset FUN_0057a4fc)
 npc	12	0x100000	hitmarks	var	0:p1Alt3 1:p1 3:p1 5:p1 6:p1 7:p1 9:p1	loop		the reference module's writer constant
-npc	13	0x20000	base_animation_set	var	0:p4Alt1	cond		the desktop base_animation_set encoder writes a 4-byte flag, then a field per set bit (the client: the fields under bits of its first value), the only one of the npc blocks not named
+npc	13	0x20000	bas_change	var	0:p4Alt1	cond		the reference module's writer constant
 npc	14	0x4	?	3				the client advances the position 3 byte(s) and stores nothing: read and discarded
 npc	15	0x2	spotanim	var	0:p1Alt2 1:p1 2:p2Alt3 4:p4Alt1 8:p1	loop		the reference module's writer constant
-npc	16	0x20	freeze	5	0:p2Alt2 2:p2 4:p1			the desktop freeze encoder writes the same widths (2 2 1), the only one of the npc blocks not named
-npc	17	0x200	combat_level_change	4	0:p4			the desktop combat_level_change encoder writes the same widths (4), the only one of the npc blocks not named
+npc	16	0x20	freeze	5	0:p2Alt2 2:p2 4:p1			the reference module's writer constant
+npc	17	0x200	level_change	4	0:p4			the reference module's writer constant
 npc	18	0x8	say	var		call	FUN_00594fd8	the reference module's writer constant
 npc	19	0x10	sequence	3	0:p2Alt2 2:p1Alt2			the reference module's writer constant
 npc	20	0x100	tinting	8	0:p2Alt1 2:p2Alt1 4:p1Alt3 5:p1Alt3 6:p1Alt1 7:p1Alt3			the reference module's writer constant
-npc	21	0x400	name_change	var		call	FUN_00594fd8	the desktop name_change encoder writes 1 string(s) and nothing else, the only one of the npc blocks not named
+npc	21	0x400	name_change	var		call	FUN_00594fd8	the reference module's writer constant

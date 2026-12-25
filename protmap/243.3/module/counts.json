@@ -2,10 +2,10 @@
  "compare": {
   "codecs": {
    "all fields from the reference": 35,
-   "same over the fields decided from the client": 86
+   "same over the fields decided from the client": 89
   },
   "fields": {
-   "decided from the client, equal": 132,
+   "decided from the client, equal": 135,
    "taken from the reference (roles.tsv)": 256
   }
  },

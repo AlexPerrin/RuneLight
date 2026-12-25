@@ -117,6 +117,86 @@ def fingerprint(text):
     return re.sub(r'v = (v|[^;]*CONCAT44\([^;]*\));\s?', '', t)
 
 
+def arg_index(body, fn, off):
+    """Which argument of the call to fn is the buffer object (the stack variable at offset off)."""
+    m = re.search(r'\b%s\(([^;]*)\);' % fn, body)
+    if not m or not off:
+        return 0
+    for i, a in enumerate(cparse._top_split(m.group(1))):
+        if re.fullmatch(r'&?\w+_%s' % off, a.strip()):
+            return i
+    return 0
+
+
+SMART = r"if \(\w+ < '\\0'\) \{\s*\*\(long \*\)\(%s \+ 0x18\) = \w+ \+ 2;"
+
+
+def callee_reads(cdec, fn, argi, depth=0):
+    """What fn, given the buffer object as argument argi, reads: 'str' (bytes scanned to the terminator), 'smart'
+    (a byte, or two when its top bit is set), 'huffman' (a smart length, then bytes decoded in a loop), a list of
+    fields (a fixed read, spliced into the handler's sequence), or 'call FUN_x: why' (what stops the extractor). A
+    function that reads nothing itself and hands the buffer to one other function is that function."""
+    f = os.path.join(cdec, fn[4:] + '.c')
+    if not os.path.exists(f):
+        return 'call %s: not decompiled' % fn
+    t = re.sub(r'/\*.*?\*/', '', open(f).read(), flags=re.S)
+    body = t[t.find('{'):]
+    prm = 'param_%d' % (argi + 1)
+    pos = '*(long *)(%s + 0x18)' % prm
+    if re.search(r"\(%s \+ 0x10\)" % prm, body) and re.search(r"[!=]= '\\0'", body) and body.count('\n') < 150 \
+            and 'switch' not in body:  # a small function scanning the bytes for the terminator
+        return 'str'
+    if pos not in body and '*(ulong *)(%s + 0x18)' % prm not in body:
+        passed = []
+        for m in re.finditer(r'\b(FUN_[0-9a-f]+)\(([^;]*)\)', body):
+            k = [i for i, a in enumerate(cparse._top_split(m.group(2))) if re.fullmatch(r'(?:\(\w+ \*?\))?%s' % prm, a.strip())]
+            if k:
+                passed.append((m.group(1), k[0]))
+        if len(passed) == 1 and depth < 3:
+            r = callee_reads(cdec, passed[0][0], passed[0][1], depth + 1)
+            return r if not isinstance(r, str) or not r.startswith('call ') else 'call %s: through %s' % (fn, r[5:])
+        return 'call %s: %s' % (fn, 'hands the buffer to %d functions (%s)' % (len(passed), ', '.join(p for p, _ in passed))
+                                if passed else 'reads no byte of the buffer')
+    loop = re.search(r'\bdo \{|\bwhile \(|\bfor \(', body)
+    if re.search(SMART % re.escape(prm), body):
+        return 'huffman' if loop else 'smart'
+    if loop:
+        return 'call %s: reads the buffer in a loop (entries or the rest of the packet)' % fn
+    b = body.replace('*(long *)(%s + 0x10)' % prm, 'BUFB').replace(pos, 'BUFP')
+    seq = cparse.Seq({'BUFB': 'B', 'BUFP': 'P'})
+    for st in cparse.statements(b):
+        seq.step(st)
+    fl = cparse.fields(seq)
+    end = seq.sym.get('BUFP', 'P')
+    size = int(end[1:] or 0) if re.fullmatch(r'P\d*', end) else None
+    if fl and size and match_complete(fl, size):
+        return [list(x) for x in sorted(fl)]
+    return 'call %s: a fixed read the extractor does not read whole (%s, position %s)' % (fn, fmt(fl) or 'no fields', end)
+
+
+def match_complete(fields, size):
+    fields = sorted(fields)
+    return all(n for _, _, n in fields) and sum(w for _, w, _ in fields) == size and fields[0][0] == 0 and \
+        all(a[0] + a[1] == b[0] for a, b in zip(fields, fields[1:]))
+
+
+def splice(segs, got):
+    """The handler's segments and calls with each fixed read a callee makes (a list of fields) joined into the
+    segments around it (offsets continued); the other calls kept."""
+    out, calls = [list(map(list, segs[0]))], []
+    for g, seg in zip(got, segs[1:]):
+        if isinstance(g, list):
+            cur = out[-1]
+            n = max((k + w for k, w, _ in cur), default=0)
+            cur += [[k + n, w, t] for k, w, t in g]
+            n = max((k + w for k, w, _ in cur), default=0)
+            cur += [[k + n, w, t] for k, w, t in seg]
+        else:
+            calls.append(g)
+            out.append(list(map(list, seg)))
+    return out, calls
+
+
 def extract(rev_dir, so, project, program, dispatcher, desktop_s2c, desktop_c2s, decomp=None):
     sites = call_sites(dis(so))
     ctor = constructor(sites, len(desktop_c2s) + 32)
@@ -143,16 +223,23 @@ def extract(rev_dir, so, project, program, dispatcher, desktop_s2c, desktop_c2s,
     def callee_fp(a):  # a stub case (`FUN_x(buf, len)`) differs from its twin only in what it calls
         f = os.path.join(cdec, a + '.c')
         return ' '.join(fingerprint(open(f).read()).split()[:300]) if os.path.exists(f) else ''
-    def reader(a):  # a reader given the buffer object: a string when it scans its bytes for the terminator
-        f = os.path.join(cdec, a[4:] + '.c')
-        t = open(f).read() if os.path.exists(f) else ''
-        return 'str' if re.search(r"\(param_1 \+ 0x10\)", t) and re.search(r"[!=]= '\\0'", t) else 'call ' + a
+    cut = {}
     for op, body in own.items():  # the tail after a joined_r label is code shared with other cases
         s2c[op] = {'size': s_sizes[op], 'fields': cparse.read_layout(body, sym),
                    'fp': ' | '.join([fingerprint(body)] + [callee_fp(a) for a in callees[op]])}
         segs, calls = cparse.read_tokens(body, sym, b)
         if calls:
-            s2c[op]['segments'], s2c[op]['calls'] = segs, [reader(a) for a in calls]
+            cut[op] = (body, segs, calls)
+    obj = cparse.buffer_object(b)
+    for _ in range(4):  # the functions the buffer is handed on to, decompiled as they are found
+        got = {op: [callee_reads(cdec, a, arg_index(body, a, obj)) for a in calls] for op, (body, _, calls) in cut.items()}
+        need = sorted({m for g in got.values() for r in g if isinstance(r, str)
+                       for m in re.findall(r'(FUN_[0-9a-f]+): not decompiled', r)})
+        if not need:
+            break
+        decompile(os.path.join(rev_dir, 'callees'), project, program, so, [int(a[4:], 16) for a in need])
+    for op, (body, segs, calls) in cut.items():
+        s2c[op]['segments'], s2c[op]['calls'] = splice(segs, got[op])
     for op in range(s_n):
         s2c.setdefault(op, {'size': s_sizes[op], 'fields': [], 'fp': '', 'nocase': True})
     ctor_name = 'FUN_%08x' % (ctor + GBASE)

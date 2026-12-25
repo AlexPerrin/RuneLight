@@ -20,7 +20,11 @@ build is derived from its predecessor in the archive, two commands:
    `tables.json` (size tables and constructor the tool located), `extracted.tsv` (the client's own read / write
    sequence per opcode), `hand.tsv` (a person's rows, each with its reason; an open row says what is unverified),
    `mapping.tsv` (opcode, prot, size, how it was identified, client layout), `extinfo.tsv` (each extended-info block
-   of the player and NPC readers: flag, order, size, fields, shapes), `check.md` (static checks, round-trip with its
+   of the player and NPC readers: flag, order, size, fields, shapes (loop, call, copy, cond: fields under bits of a
+   value the block read first), and what named it: a hand.tsv row `player|npc <flag> <name> <reason>`, the previous
+   build at the same flag and layout, the reference module's writer constant, or the one RSProt desktop encoder of
+   that layout (widths, strings, a flag then a field per bit); a block none names stays '?' with the reason read
+   from the client: bytes it skips, or a layout no desktop block writes), `check.md` (static checks, round-trip with its
    not-run rows by reason, bench), `enums.kt.txt` and `mapping.md` (generated; `generate <build>` alone when check exits nonzero). Within a
    revision a row carries at its opcode when its size and the client's layout agree (one server, one protocol);
    across revisions the previous build is read in this revision's RSProt names (`protmap/renames.tsv`, applied in one
@@ -29,8 +33,10 @@ build is derived from its predecessor in the archive, two commands:
    twin; then similarity and menu op).
 
 3. `tools/protmap/protmap.py module <build>`: `protmap/<build>/module/`, the RSProt Android module generated from the
-   tables (prot enums; encoders and decoders from the straight-line desktop codecs in the client's field order and
-   transforms; the zone index table, every index from a dispatcher case, a size, size and widths, or a hand row of
+   tables (prot enums; encoders and decoders from the desktop codecs in the client's field order and transforms:
+   straight-line ones, signed reads and booleans, codecs with no payload (NoOpMessageEncoder, an empty body, a
+   decoder's expression body) and branching encoders whose every `when` branch writes the client's whole layout, each
+   branch reordered alike; the zone index table, every index from a dispatcher case, a size, size and widths, or a hand row of
    hand.tsv (`zone <index> <prot> <reason>`), and the zone payloads). Fields of one width are never taken in an order:
    their identity is `roles.tsv` (the verified module's codec at the same wire position: its own writes, spec rows
    and delegating codecs; carried from the previous build only where the prot's wire shape is unchanged), else the
@@ -60,9 +66,14 @@ s2c 50 / 99 is settled by the zone function's cases 0 and 3 (0057707c in 243.3: 
 p3 id at 99). The round-trip compares token sequences where a reader call cuts the handler's reads (a string reader
 on the buffer object, the zone function's case for a zone stub) and where a C->S sender writes a string inline (a byte
 stored in a loop, then a 0) after its size header (the first 1 or 2 bytes, the payload's length): each fixed run
-round-trips and each reader or string is the codec's token there (pjstr / gjstr: str, pSmart*: smart). A row not run
-names its reason in check.md's 'Not run' list (the bytes not read, the codec's branch or loop line, the unclassified
-reader, why a sender's writes are not one sequence).
+round-trips and each reader or string is the codec's token there (pjstr / gjstr: str, pSmart*: smart, a huffman
+codec call: huffman). A function the handler gives the buffer is followed (extract.callee_reads, decompiling what it
+hands the buffer on to): a string, a smart, a huffman text (a smart length then a decoding loop), or a fixed read
+spliced into the handler's sequence; else the reason it stops (it loops over entries or the rest of the packet, it
+reads no byte, it hands the buffer to several functions). A codec that branches or loops is compared path by path
+(rsprot.Branches: an if taken and not, each else and when arm, a loop's body once): the row passes when the client's
+reads are one path; a fixed layout must equal every path. A row not run names its reason in check.md's 'Not run'
+list.
 
 241.4, 242.3 and 242r (242.3 in RSProt 243's names) are records of the revision-keyed process; 243 is 243.2's record made
 by it from 242r (fork-revision-243), kept as the reference the derived 243.2 was checked against (now equal: the clan
@@ -81,25 +92,36 @@ request pair, twins whose same opcode is no evidence across revisions, is settle
 
 | Build | Round-trip pass / fail / not run | Not run by kind (check.md lists each row's reason) |
 |---|---|---|
-| 241.4 | 145 / 3 / 92 | layout not fully read (bytes named per row) 26, codec branches 17, reader calls not classified 16, other (shapes differ, a segment not read, p8, a transform unread) 14, codec loops 7, C->S writes not cut (header, senders differ, no store) 6, S->C reads past the fixed part 5, no codec on either side 1 |
-| 242.3 | 161 / 1 / 88 | layout not fully read (bytes named per row) 19, codec branches 17, reader calls not classified 16, other (shapes differ, a segment not read, p8, a transform unread) 15, codec loops 8, C->S writes not cut (header, senders differ, no store) 6, S->C reads past the fixed part 6, no codec on either side 1 |
-| 242.4 | 161 / 1 / 88 | layout not fully read (bytes named per row) 19, codec branches 17, reader calls not classified 16, other (shapes differ, a segment not read, p8, a transform unread) 15, codec loops 8, C->S writes not cut (header, senders differ, no store) 6, S->C reads past the fixed part 6, no codec on either side 1 |
-| 243.1 | 156 / 0 / 94 | layout not fully read (bytes named per row) 26, codec branches 17, reader calls not classified 14, other (shapes differ, a segment not read, p8, a transform unread) 12, codec loops 8, C->S writes not cut (header, senders differ, no store) 6, S->C reads past the fixed part 6, extended-info readers (check-module) 3, no codec on either side 2 |
-| 243.2 | 158 / 0 / 92 | layout not fully read (bytes named per row) 24, codec branches 17, reader calls not classified 14, other (shapes differ, a segment not read, p8, a transform unread) 12, codec loops 8, C->S writes not cut (header, senders differ, no store) 6, S->C reads past the fixed part 6, extended-info readers (check-module) 3, no codec on either side 2 |
-| 243.3 | 158 / 0 / 92 | layout not fully read (bytes named per row) 24, codec branches 17, reader calls not classified 14, other (shapes differ, a segment not read, p8, a transform unread) 12, codec loops 8, C->S writes not cut (header, senders differ, no store) 6, S->C reads past the fixed part 6, extended-info readers (check-module) 3, no codec on either side 2 |
+| 241.4 | 155 / 4 / 81 | layout not fully read 32, a call given the buffer not followed 19, other 16, var-size (the fixed part only) 11, the client branches where the codec does 3 |
+| 242.3 | 172 / 1 / 77 | layout not fully read 26, a call given the buffer not followed 20, other 16, var-size (the fixed part only) 12, the client branches where the codec does 3 |
+| 242.4 | 172 / 1 / 77 | layout not fully read 26, a call given the buffer not followed 20, other 16, var-size (the fixed part only) 12, the client branches where the codec does 3 |
+| 243.1 | 167 / 0 / 83 | layout not fully read 32, a call given the buffer not followed 17, other 16, var-size (the fixed part only) 12, the client branches where the codec does 3, extended-info readers 3 |
+| 243.2 | 169 / 0 / 81 | layout not fully read 30, a call given the buffer not followed 17, other 16, var-size (the fixed part only) 12, the client branches where the codec does 3, extended-info readers 3 |
+| 243.3 | 169 / 0 / 81 | layout not fully read 30, a call given the buffer not followed 17, other 16, var-size (the fixed part only) 12, the client branches where the codec does 3, extended-info readers 3 |
 
-243.3's extended-info blocks: 18 player, 22 NPC (extinfo.tsv). Its generated module: 126 codecs (64 encoders, 52
-decoders, 10 zone payloads), 133 prots hand-written (HAND.md, each with its reason), 1 tie (EVENT_NATIVE_MOUSE_CLICK_V2:
-the verified module unpacks one field into two properties), 68 same-width codecs by roles.tsv; 69 ties with roles.tsv
-withheld (a build with no verified module); compile ok. Against the hand-written module: 81 codecs equal over the 117
-fields decided from the client's code, 35 codecs whose fields all come from roles.tsv (256 fields, equal by
-construction). check-module 243.3 on RSProt a28df3b5: green (158 pass, 0 fail, 92 not run; s2c 50 / 99 by the
-module's codecs; c2s 34, 41 and 80 delegate to desktop decoders of the client's layout, 13, 24, 40 and 45 are the
-module's own); on 135e5490 the seven dropped blocks; on the generated module alone, 4 fallbacks to desktop codecs of
-another layout (MOVE_GAMECLICK, EVENT_NATIVE_MOUSE_CLICK_V2, SET_PLAYER_OP, IF_SETTEXT: var-size or tied prots it
-leaves to the hand-written module). Zone index 16 of 16.
+A call not followed names what stops it (it loops over entries or the rest of the packet, reads no byte, hands the
+buffer to several functions); other is shapes differ, a segment not read, p8, a transform unread, a loop entry, no
+codec, a var-size zone payload; each row's own reason is in check.md.
 
-The check failures of 241.4 (c2s 8 IF_SCRIPT_TRIGGER, 31 MOVE_GAMECLICK, 38 OPLOC6) and 242.3 / 242.4 (c2s 76 OPPLAYERT
+243.3's extended-info blocks: 18 player, 22 NPC (extinfo.tsv), 32 named (by the reference module's writer constants,
+the previous build, the one desktop encoder of the layout, or a hand row with its evidence), 8 '?' each with its
+reason from the client: 5 blocks the client skips (player 0x8, 0x100000: 1 byte; NPC 0x10000, 0x4: 3 bytes, 0x800000:
+1 byte), player 0x40 (4 bytes skipped, a counted copy discarded), player 0x200 (three strings, no RSProt block), NPC
+0x1000000 (the body customisation reader without the recolour-all short, no RSProt block). Its generated module: 150
+codecs (80 encoders, 60 decoders, 10 zone payloads), 109 prots hand-written (HAND.md, each with its reason: var-size
+67, the client layout not fully read 31, the rest named: none for a codec the generator cannot read), 1 tie
+(EVENT_NATIVE_MOUSE_CLICK_V2: the verified module unpacks one field into two properties), 68 same-width codecs by
+roles.tsv; 69 ties with roles.tsv withheld (a build with no verified module); compile ok. Against the hand-written
+module: 89 codecs equal over the 135 fields decided from the client's code, 35 codecs whose fields all come from
+roles.tsv (256 fields, equal by construction). check-module 243.3 on RSProt 7dafe0ab: green (169 pass, 0 fail, 81 not
+run, every extended-info block the client names written); on a28df3b5 the 10 blocks it drops (player freeze,
+transparency; NPC transparency, head, head icon and body customisation, base animation set, freeze, level change,
+name change: 7dafe0ab writes them); on 135e5490 the seven dropped blocks; on the generated module alone, 5 fallbacks
+to desktop codecs of another layout (MOVE_GAMECLICK, EVENT_NATIVE_MOUSE_CLICK_V2, UPDATE_REBOOT_TIMER_V2,
+SET_PLAYER_OP, IF_SETTEXT: var-size or tied prots it leaves to the hand-written module). Zone index 16 of 16.
+
+The check failures of 241.4 (c2s 8 IF_SCRIPT_TRIGGER, 31 MOVE_GAMECLICK, 38 OPLOC6, s2c 108 CAM_TARGET_V4: the 241
+module's branching encoder writes the selector p1Alt2, the client reads p1Alt3) and 242.3 / 242.4 (c2s 76 OPPLAYERT
 field 3: the sender stores the high byte then the low byte ^ 0x80, p2Alt2, the 242 module reads p2Alt3) are those
 revisions' reference modules against the client's code; no server runs 241 or 242.
 
@@ -112,7 +134,14 @@ senders that read as empty), `(long)p + n` as n bytes, a packed value stored byt
 subtraction (`h - b`) as no transform, `(b >> 2) ^ 0x20` as Alt1, a test against a constant weaker than a use that
 computes with the byte, and RSProt's `bound(P.X) { b -> .. }` rows read as the module's codecs.
 
-Cost: each build from the archive is two commands, about 13 minutes of Ghidra (project pass 1 380-436 s, pass 2
+index.tsv's 243.3 row: revision 243, .so sha256 d4dea196fcfab6c77dea42dbdbc9c22b7de35678d1efeeec57cac3a5f2c55f94,
+predecessor 243.2, archive 243.3/, re/243.3, protmap/243.3, no docs/protocol page yet, module ~/src/rsprot-243
+osrs-243-android.
+
+Cost: `re-build.sh --all 243.2 243.3` from nothing (a scratch RE) took 19 min 49 s wall (25 min user): with 11.9 GB
+free and 6G per project the second project waits for the first (243.2 passes 451 s + 174 s, 243.3 414 s + 144 s),
+so on this host --all runs one project at a time; with 18 GB free two run together. Each build from the archive is
+two commands, about 13 minutes of Ghidra (project pass 1 380-436 s, pass 2
 138-159 s, the two decompile passes 80-115 s together) and no by-hand row but at the first build of a revision (243.1:
 4). 242's mapping took 55 runs and 6.1 M context tokens (`hd kpi`, mapping 242); the chain 242.4 -> 243.3 is one run
 (client-reverse-archive-243, counted under mapping 243).

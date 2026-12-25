@@ -464,5 +464,79 @@ class Coverage(unittest.TestCase):
         self.assertEqual(rsprot.codecs(d, 'P'), {'SET_HEADING': (['p1'], False), 'EXAMINE_LOC': (['p2Alt1'], False)})
 
 
+class GeneratorShapes(unittest.TestCase):
+    """Codecs with no payload, signed reads, booleans and branching encoders are generated, never hand rows."""
+
+    def test_noop_encoder(self):
+        cls = ('public class LogoutEncoder : NoOpMessageEncoder<Logout> {\n'
+               '    override val prot: ServerProt = GameServerProt.LOGOUT\n}\n')
+        k, why = module.gen_encoder('LOGOUT', '', cls, [])
+        self.assertIn('NoOpMessageEncoder<Logout>', k)
+        self.assertIn('AndroidGameServerProt.LOGOUT', k)
+        self.assertIsNone(module.gen_encoder('LOGOUT', '', cls, [(0, 1, 'p1')])[0])
+
+    def test_noop_decoder_and_signed(self):
+        cls = ('public class IdleDecoder : MessageDecoder<Idle> {\n    override val prot: ClientProt = GameClientProt.IDLE\n\n'
+               '    override fun decode(buffer: JagByteBuf): Idle = Idle\n}\n')
+        self.assertIn('): Idle = Idle', module.gen_decoder('IDLE', '', cls, [])[0])
+        cls = ('public class ClanDecoder : MessageDecoder<Clan> {\n    override val prot: ClientProt = GameClientProt.C\n\n'
+               '    override fun decode(buffer: JagByteBuf): Clan {\n        val clanId = buffer.g1s()\n'
+               '        return Clan(clanId)\n    }\n}\n')
+        self.assertIn('buffer.g1sAlt2()', module.gen_decoder('C', '', cls, [(0, 1, 'p1Alt2')])[0])
+
+    def test_boolean_and_branches(self):
+        enc = ('public class HideEncoder : MessageEncoder<Hide> {\n    override val prot: ServerProt = GameServerProt.H\n\n'
+               '    override fun encode(\n        streamCipher: StreamCipher,\n        buffer: JagByteBuf,\n'
+               '        message: Hide,\n    ) {\n        buffer.pboolean(message.hidden)\n    }\n}\n')
+        self.assertIn('buffer.p1Alt1(if (message.hidden) 1 else 0)', module.gen_encoder('H', '', enc, [(0, 1, 'p1Alt1')])[0])
+        enc = ('public class CamEncoder : MessageEncoder<Cam> {\n    override val prot: ServerProt = GameServerProt.C\n\n'
+               '    override fun encode(\n        streamCipher: StreamCipher,\n        buffer: JagByteBuf,\n'
+               '        message: Cam,\n    ) {\n        when (val type = message.type) {\n            is Cam.A -> {\n'
+               '                buffer.p1Alt2(0)\n                buffer.p4Alt1(type.index)\n            }\n'
+               '            is Cam.B -> {\n                buffer.p1Alt2(1)\n                buffer.p4Alt1(type.packed)\n'
+               '            }\n        }\n    }\n}\n')
+        k, _ = module.gen_encoder('C', '', enc, [(0, 4, 'p4Alt3'), (4, 1, 'p1Alt1')])
+        self.assertEqual(k.count('buffer.p4Alt3('), 2)
+        self.assertLess(k.index('p4Alt3(type.index)'), k.index('p1Alt1(0)'))
+
+
+class ExtInfoNames(unittest.TestCase):
+    def test_alias_skip_and_cond(self):
+        pos, base = '*(long *)(param_6 + 0x18)', '*(long *)(param_6 + 0x10)'
+        size, fl, shapes, _ = extinfo.read_block('\n  *plVar67 = *plVar67 + 3;\n', base, pos, 'param_6', alias='plVar67')
+        self.assertEqual((size, fl, shapes), (3, [], []))
+        row = ['npc', '0', '0x10000', '?', '3', '', '', '', '']
+        self.assertIn('advances the position 3 byte', extinfo.unnamed_reason(row, 0, []))
+
+    def test_by_desktop(self):
+        desk = {'freeze': ([2, 2, 1], 0, False, None), 'transparency': ([2, 2, 1, 1, 1], 0, False, None),
+                'say': ([], 1, False, None), 'name_change': ([], 1, False, None)}
+        row = ['npc', '0', '0x20', '?', '5', '0:p2Alt2 2:p2 4:p1', '', '', '']
+        self.assertEqual(extinfo.by_desktop(row, 0, desk, ['say'])[0], 'freeze')
+        row = ['npc', '0', '0x400', '?', 'var', '', 'call', 'FUN_1', '']
+        self.assertEqual(extinfo.by_desktop(row, 1, desk, ['say'])[0], 'name_change')
+        self.assertIsNone(extinfo.by_desktop(row, 1, desk, []))  # say and name_change: two candidates, no name
+
+
+class BranchPaths(unittest.TestCase):
+    def test_paths_and_sequence(self):
+        u = ('    override fun encode(a) {\n        buffer.pSmart1or2(message.type)\n        if (name != null) {\n'
+             '            buffer.p1(1)\n            buffer.pjstr(name)\n        } else {\n            buffer.p1(0)\n'
+             '        }\n        huffmanCodec.encode(buffer, message.text)\n    }')
+        t = rsprot.tokens(u)
+        self.assertIsInstance(t, rsprot.Branches)
+        self.assertEqual(t.paths, [['smart', 'p1', 'str', 'huffman'], ['smart', 'p1', 'huffman']])
+        rnd = __import__('random').Random(1)
+        self.assertIsNone(validate.sequence(t, [[], [(0, 1, 'p1')], []], ['smart', 'str', 'huffman'][:1] + ['huffman'], rnd))
+        self.assertEqual(validate.sequence(t, [[], [(0, 1, 'p1Alt1')], [], []], ['smart', 'str', 'huffman'], rnd)[0], 'fail')
+
+    def test_splice(self):
+        import extract
+        segs, calls = extract.splice([[[0, 1, 'p1']], [[0, 2, 'p2']]], [[[0, 4, 'p4Alt1']]])
+        self.assertEqual((segs, calls), ([[[0, 1, 'p1'], [1, 4, 'p4Alt1'], [5, 2, 'p2']]], []))
+        segs, calls = extract.splice([[[0, 1, 'p1']], []], ['str'])
+        self.assertEqual(calls, ['str'])
+
+
 if __name__ == '__main__':
     unittest.main()

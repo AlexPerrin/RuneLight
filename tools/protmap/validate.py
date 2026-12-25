@@ -62,20 +62,36 @@ def round_trip(codec, client, rnd):
     return None
 
 
+READERS = ('str', 'smart', 'huffman')
+
+
 def sequence(codec, segs, calls, rnd):
     """A codec's token sequence against the client's segments and reader calls: None when every fixed run round-trips
     and each reader is the codec's token there, ('fail', why), or ('skip', the reason it is not compared)."""
     if codec == 'none':
         return 'skip', 'no Android codec'
+    if isinstance(codec, rsprot.Branches) and codec.paths:  # the client's reads against each path of the codec
+        res = [sequence(p, segs, calls, rnd) for p in codec.paths]
+        if any(r is None for r in res):
+            return None
+        near = [r for r in res if r[0] == 'fail' and not r[1].startswith('codec ')]  # a path of the client's shape
+        if near:
+            return 'fail', '%s (the path of the codec\'s %d of the client\'s shape)' % (near[0][1], len(res))
+        skips = [r for r in res if r[0] == 'skip']
+        if skips and len(skips) == len(res):
+            return skips[0]
+        return 'skip', 'the client\'s reads (%s) are no path of the branching codec (%s): the client branches too' % (
+            ' '.join(x for i, seg in enumerate(segs) for x in [n or '?' for _, _, n in sorted(seg)] +
+                     ([calls[i]] if i < len(calls) else [])), ' | '.join(' '.join(p) for p in codec.paths[:4]))
     if codec is None or isinstance(codec, str):
         return 'skip', codec or 'the codec branches or loops'
-    if any(not c.startswith('call ') and c not in ('str', 'smart') for c in calls):
-        return 'skip', next(c for c in calls if not c.startswith('call ') and c not in ('str', 'smart'))
+    if any(not c.startswith('call ') and c not in READERS for c in calls):
+        return 'skip', next(c for c in calls if not c.startswith('call ') and c not in READERS)
     if any(c.startswith('call ') for c in calls):
-        return 'skip', 'a reader call the extractor does not classify (%s)' % ', '.join(c[5:] for c in calls if c.startswith('call '))
+        return 'skip', 'a call given the buffer the extractor does not follow (%s)' % '; '.join(c[5:] for c in calls if c.startswith('call '))
     runs, kinds = [[]], []
     for t in codec:
-        if t in ('str', 'smart') or not re.match(r'p\d', t):
+        if t in READERS or not re.match(r'p\d', t):
             kinds.append(t)
             runs.append([])
         else:
@@ -120,13 +136,14 @@ def row_check(side, op, prot, size, e, c, tok, ctx, rnd):
     if why and c is not None and e.get('segments') is not None:  # a reader call cuts the layout
         segs, calls = e['segments'], list(e['calls'])
         zs, zl = ctx['zstubs'], ctx['zlay']
+        calls = [ctx['named'].get(k.split(':')[0], k.split(':')[0] if k.split(':')[0] == 'call ' + ctx['zfn'] else k)
+                 for k in calls]  # a known reader: the zone function, an extended-info reader
         if side == 's2c' and op in zs and calls == ['call ' + ctx['zfn']] and not any(segs):  # a zone stub
             segs, calls = [zl.get(zs[op], (0, []))[1]], []
             if zl.get(zs[op], ('var',))[0] == 'var':
                 segs, calls = [[]], ['the zone payload is var-size']
             elif prot not in ctx['zone_writers']:
                 segs, calls = [[]], ['the module writes it with no zone payload writer to compare']
-        calls = [ctx['named'].get(k, k) for k in calls]
         err = sequence(tok, segs, calls, rnd)
         if err is None:
             return 'pass', None
@@ -150,6 +167,9 @@ def row_check(side, op, prot, size, e, c, tok, ctx, rnd):
             's' if len(gone) > 1 else '', ', '.join(map(str, gone)), size)
     if why:
         return 'skip', why
+    if isinstance(tok, rsprot.Branches) and tok.paths:  # a fixed layout against each path of a branching codec
+        err = sequence(tok, [cf], [], rnd)
+        return ('pass', None) if err is None else ('fail', '(paths) ' + err[1]) if err[0] == 'fail' else ('skip', err[1])
     err = round_trip(c, cf, rnd)
     if err:
         return err

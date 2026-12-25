@@ -26,7 +26,7 @@ FLAGTEST = re.compile(r'^(\s*)if \(\((\w+)(?: >> (0x[0-9a-f]+|\d+))? & 1\) (!=|=
 def block_end(text, i):
     """Index after the {...} opened at text[i - 1]."""
     depth = 1
-    while depth:
+    while depth and i < len(text):
         depth += {'{': 1, '}': -1}.get(text[i], 0)
         i += 1
     return i
@@ -90,8 +90,9 @@ def read_block(body, base, pos, obj, fixed=False, alias=None):
         shapes.append('call')
     if 'memcpy(' in body:
         shapes.append('copy')
-    first = next((m for m in re.finditer(r'\bif \(.*\) \{', b) if 'BUFP' in b[m.end():block_end(b, m.end())]), None)
-    if first and not fixed and not shapes:  # the position advanced inside a condition
+    first = None if fixed or shapes else next(
+        (m for m in re.finditer(r'\bif \(.*\) \{', b) if 'BUFP' in b[m.end():block_end(b, m.end())]), None)
+    if first:  # the position advanced inside a condition
         shapes.append('cond')
     fl = cparse.fields(s)
     if 'cond' in shapes:  # the fixed part: the fields before the first conditional read
@@ -140,8 +141,10 @@ def module_names(module, kind):
     for root, _, files in os.walk(module):
         for f in files:
             if f.endswith('.kt') and f.lower().startswith(kind) and 'Writer' in f:
-                for n, v in re.findall(r'const val (\w+)(?::\s*Int)? = (0x[0-9a-fA-F]+|\d+)', open(os.path.join(root, f)).read()):
-                    if not n.startswith('EXTENDED'):
+                text = open(os.path.join(root, f)).read()
+                flags = set(re.findall(r'clientFlag and (\w+)', text))  # the block flags, not a block's own subflags
+                for n, v in re.findall(r'const val (\w+)(?::\s*Int)? = (0x[0-9a-fA-F]+|\d+)', text):
+                    if not n.startswith('EXTENDED') and (n in flags or not flags):
                         out.setdefault(int(v, 0), re.sub(r'^android_', '', n.lower()))
     return out
 

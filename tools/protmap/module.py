@@ -5,14 +5,15 @@
 Writes protmap/<build>/module/ (package net.rsprot.protocol.android.generated):
   AndroidGameServerProt.kt, AndroidGameClientProt.kt   every opcode of mapping.tsv (a dead one as OP_<n>)
   AndroidGeneratedEncoders.kt                         an encoder per server prot whose client layout is complete and
-                                                      whose desktop encoder is straight-line: the desktop's writes in
+                                                      whose desktop encoder the generator reads (straight-line, no
+                                                      payload, or each when branch writing the whole layout): the desktop's writes in
                                                       the client's field order with the client's transforms
   AndroidGeneratedDecoders.kt                         the same for client prots, from the desktop decoders' reads
   AndroidZoneProts.kt                                 the zone index table (the literal each zone prot's dispatcher
                                                       case passes the zone function) and each zone payload's writer
   HAND.md                                             every prot not generated, with its reason
-Fields of one width are taken in the desktop codec's order (the client keeps it in every packet the hand-written
-modules checked); such a choice is counted as a tie. With a hand-written module, compare.md: each codec both have,
+Fields of one width take their identity from roles.tsv, never from an order; without one the codec is a tie hand row.
+With a hand-written module, compare.md: each codec both have,
 the same or each difference with its kind. Extended-info bodies and var-size payloads are hand-written (extinfo.tsv
 is their reference, check-module their check).
 """
