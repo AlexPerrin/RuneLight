@@ -16,6 +16,10 @@ evidence, are in `native-hand.tsv`.
   display to `+0x580`, shown to `+0x800`, the target state to `+0x810` (getter `0x469438`).
 - **Layouts changed**: the ambient sound vectors hold 8-byte owning pointers, the world list (`0xb0b810`) 16-byte entries
   with the World* at `+8`; the menu model's `select` is vtable slot 3.
+- **NPC_INFO reader** `0x471864`: an added NPC reads 16-bit index, jump, type (2-bit size {12,14,17,24}), dx, direction,
+  dz, spawn clock flag (2-bit size {18,19,20,32}), extended info; `host/tools/npc_info_decode.py` decodes the
+  `debug.osrsrl.npcprobe` lines in this order. A count above the client's list length reads updates for NPCs it does not
+  hold: a server that skips the count-0 packet of a reconnect leaves the lists out of step, and the game crashes later.
 
 ## Build 242.3 (GNU build id `fd48d175738b53127a4859bf54cd6498929c6205`), the previous build
 
