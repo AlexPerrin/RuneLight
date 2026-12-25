@@ -23,7 +23,7 @@ s2c	20	2
 s2c	21	0	
 s2c	22	10	0:p2Alt3
 s2c	23	9	0:p2Alt3 2:p2Alt3 4:p4 8:p1Alt2
-s2c	24	-2	0:p4 4:p2 6:p1 7:p2 9:p1
+s2c	24	-2	0:p4 4:p2 6:p1 7:p2 9:p1 10:p4
 s2c	25	8	0:p4Alt2 4:p4Alt2
 s2c	26	-1	0:p1 3:p1
 s2c	27	-2	

@@ -1,6 +1,7 @@
 package net.rsprot.protocol.android.generated
 
 import net.rsprot.buffer.JagByteBuf
+import net.rsprot.compression.provider.HuffmanCodecProvider
 import net.rsprot.crypto.cipher.StreamCipher
 import net.rsprot.protocol.ServerProt
 import net.rsprot.protocol.game.outgoing.camera.CamLookAtCycles
@@ -19,6 +20,8 @@ import net.rsprot.protocol.game.outgoing.camera.CamSmoothReset
 import net.rsprot.protocol.game.outgoing.camera.CamTargetV3
 import net.rsprot.protocol.game.outgoing.camera.CamUnlock
 import net.rsprot.protocol.game.outgoing.camera.OculusSync
+import net.rsprot.protocol.game.outgoing.clan.MessageClanChannel
+import net.rsprot.protocol.game.outgoing.clan.MessageClanChannelSystem
 import net.rsprot.protocol.game.outgoing.clan.VarClanDisable
 import net.rsprot.protocol.game.outgoing.clan.VarClanEnable
 import net.rsprot.protocol.game.outgoing.info.npcinfo.SetNpcUpdateOrigin
@@ -40,8 +43,10 @@ import net.rsprot.protocol.game.outgoing.interfaces.IfSetPlayerModelObj
 import net.rsprot.protocol.game.outgoing.interfaces.IfSetPlayerModelSelf
 import net.rsprot.protocol.game.outgoing.interfaces.IfSetPosition
 import net.rsprot.protocol.game.outgoing.interfaces.IfSetRotateSpeed
+import net.rsprot.protocol.game.outgoing.interfaces.IfSetText
 import net.rsprot.protocol.game.outgoing.inv.UpdateInvStopTransmit
 import net.rsprot.protocol.game.outgoing.logout.Logout
+import net.rsprot.protocol.game.outgoing.logout.LogoutTransfer
 import net.rsprot.protocol.game.outgoing.logout.LogoutWithReason
 import net.rsprot.protocol.game.outgoing.misc.client.HideLocOps
 import net.rsprot.protocol.game.outgoing.misc.client.HideNpcOps
@@ -51,15 +56,23 @@ import net.rsprot.protocol.game.outgoing.misc.client.ResetAnims
 import net.rsprot.protocol.game.outgoing.misc.client.ResetInteractionMode
 import net.rsprot.protocol.game.outgoing.misc.client.SendPing
 import net.rsprot.protocol.game.outgoing.misc.client.ServerTickEnd
+import net.rsprot.protocol.game.outgoing.misc.client.SetWebsiteToken
+import net.rsprot.protocol.game.outgoing.misc.client.SiteSettings
+import net.rsprot.protocol.game.outgoing.misc.client.UpdateRebootTimerV2
+import net.rsprot.protocol.game.outgoing.misc.client.UrlOpen
 import net.rsprot.protocol.game.outgoing.misc.player.ChatFilterSettings
 import net.rsprot.protocol.game.outgoing.misc.player.ChatFilterSettingsPrivateChat
+import net.rsprot.protocol.game.outgoing.misc.player.MessageGame
 import net.rsprot.protocol.game.outgoing.misc.player.ObjUnlockReset
 import net.rsprot.protocol.game.outgoing.misc.player.SetMapFlagV2
+import net.rsprot.protocol.game.outgoing.misc.player.SetPlayerOp
 import net.rsprot.protocol.game.outgoing.misc.player.TriggerOnDialogAbort
 import net.rsprot.protocol.game.outgoing.misc.player.UpdateRunEnergyV2
 import net.rsprot.protocol.game.outgoing.misc.player.UpdateRunWeight
 import net.rsprot.protocol.game.outgoing.misc.player.UpdateStatV2
 import net.rsprot.protocol.game.outgoing.social.FriendListLoaded
+import net.rsprot.protocol.game.outgoing.social.MessagePrivate
+import net.rsprot.protocol.game.outgoing.social.MessagePrivateEcho
 import net.rsprot.protocol.game.outgoing.sound.AmbientSoundStart
 import net.rsprot.protocol.game.outgoing.sound.AmbientSoundStop
 import net.rsprot.protocol.game.outgoing.sound.MidiSongStop
@@ -111,6 +124,33 @@ public class AndroidLogoutEncoder : NoOpMessageEncoder<Logout> {
     override val prot: ServerProt = AndroidGameServerProt.LOGOUT
 }
 
+public class AndroidUpdateRebootTimerV2Encoder : MessageEncoder<UpdateRebootTimerV2> {
+    override val prot: ServerProt = AndroidGameServerProt.UPDATE_REBOOT_TIMER_V2
+
+    override fun encode(
+        streamCipher: StreamCipher,
+        buffer: JagByteBuf,
+        message: UpdateRebootTimerV2,
+    ) {
+        when (val mes = message.messageType) {
+            UpdateRebootTimerV2.ClearUpdateMessage -> {
+                buffer.pjstr(CANCEL)
+            }
+            UpdateRebootTimerV2.IgnoreUpdateMessage -> {
+                buffer.pjstr("")
+            }
+            is UpdateRebootTimerV2.SetUpdateMessage -> {
+                buffer.pjstr(mes.message)
+            }
+        }
+        buffer.p2Alt2(message.gameCycles)
+    }
+
+    private companion object {
+        private const val CANCEL: String = "\u0018"
+    }
+}
+
 public class AndroidTriggerOnDialogAbortEncoder : NoOpMessageEncoder<TriggerOnDialogAbort> {
     override val prot: ServerProt = AndroidGameServerProt.TRIGGER_ONDIALOGABORT
 }
@@ -143,6 +183,20 @@ public class AndroidUpdateZonePartialFollowsV2Encoder : MessageEncoder<UpdateZon
     }
 }
 
+public class AndroidSetPlayerOpEncoder : MessageEncoder<SetPlayerOp> {
+    override val prot: ServerProt = AndroidGameServerProt.SET_PLAYER_OP
+
+    override fun encode(
+        streamCipher: StreamCipher,
+        buffer: JagByteBuf,
+        message: SetPlayerOp,
+    ) {
+        buffer.p1Alt1(if (message.priority) 1 else 0)
+        buffer.pjstr(message.op ?: "null")
+        buffer.p1(message.id)
+    }
+}
+
 public class AndroidIfCloseSubEncoder : MessageEncoder<IfCloseSub> {
     override val prot: ServerProt = AndroidGameServerProt.IF_CLOSESUB
 
@@ -169,6 +223,20 @@ public class AndroidSynthSoundEncoder : MessageEncoder<SynthSound> {
     }
 }
 
+public class AndroidLogoutTransferEncoder : MessageEncoder<LogoutTransfer> {
+    override val prot: ServerProt = AndroidGameServerProt.LOGOUT_TRANSFER
+
+    override fun encode(
+        streamCipher: StreamCipher,
+        buffer: JagByteBuf,
+        message: LogoutTransfer,
+    ) {
+        buffer.pjstr(message.host)
+        buffer.p2(message.id)
+        buffer.p4(message.properties)
+    }
+}
+
 public class AndroidIfSetPlayerModelObjEncoder : MessageEncoder<IfSetPlayerModelObj> {
     override val prot: ServerProt = AndroidGameServerProt.IF_SETPLAYERMODEL_OBJ
 
@@ -179,6 +247,19 @@ public class AndroidIfSetPlayerModelObjEncoder : MessageEncoder<IfSetPlayerModel
     ) {
         buffer.p4(message.obj)
         buffer.pCombinedIdAlt1(message.combinedId)
+    }
+}
+
+public class AndroidIfSetTextEncoder : MessageEncoder<IfSetText> {
+    override val prot: ServerProt = AndroidGameServerProt.IF_SETTEXT
+
+    override fun encode(
+        streamCipher: StreamCipher,
+        buffer: JagByteBuf,
+        message: IfSetText,
+    ) {
+        buffer.pCombinedIdAlt2(message.combinedId)
+        buffer.pjstr(message.text)
     }
 }
 
@@ -246,6 +327,26 @@ public class AndroidSendPingEncoder : MessageEncoder<SendPing> {
     }
 }
 
+public class AndroidMessageGameEncoder : MessageEncoder<MessageGame> {
+    override val prot: ServerProt = AndroidGameServerProt.MESSAGE_GAME
+
+    override fun encode(
+        streamCipher: StreamCipher,
+        buffer: JagByteBuf,
+        message: MessageGame,
+    ) {
+        buffer.pSmart1or2(message.type)
+        val name = message.name
+        if (name != null) {
+            buffer.p1(1)
+            buffer.pjstr(name)
+        } else {
+            buffer.p1(0)
+        }
+        buffer.pjstr(message.message)
+    }
+}
+
 public class AndroidObjEnabledOpsSpecificEncoder : MessageEncoder<ObjEnabledOpsSpecific> {
     override val prot: ServerProt = AndroidGameServerProt.OBJ_ENABLED_OPS_SPECIFIC
 
@@ -257,6 +358,26 @@ public class AndroidObjEnabledOpsSpecificEncoder : MessageEncoder<ObjEnabledOpsS
         buffer.p1(message.opFlags.toInt())
         buffer.p2Alt2(message.id)
         buffer.p4Alt2(message.coordGrid.packed)
+    }
+}
+
+public class AndroidMessageClanChannelEncoder(
+    private val huffmanCodecProvider: HuffmanCodecProvider,
+) : MessageEncoder<MessageClanChannel> {
+    override val prot: ServerProt = AndroidGameServerProt.MESSAGE_CLANCHANNEL
+
+    override fun encode(
+        streamCipher: StreamCipher,
+        buffer: JagByteBuf,
+        message: MessageClanChannel,
+    ) {
+        val huffman = huffmanCodecProvider.provide()
+        buffer.p1(message.clanType)
+        buffer.pjstr(message.name)
+        buffer.p2(message.worldId)
+        buffer.p3(message.worldMessageCounter)
+        buffer.p1(message.chatCrownType)
+        huffman.encode(buffer, message.message)
     }
 }
 
@@ -348,6 +469,22 @@ public class AndroidIfMoveSubEncoder : MessageEncoder<IfMoveSub> {
     ) {
         buffer.pCombinedIdAlt1(message.sourceCombinedId)
         buffer.pCombinedId(message.destinationCombinedId)
+    }
+}
+
+public class AndroidMessagePrivateEchoEncoder(
+    private val huffmanCodecProvider: HuffmanCodecProvider,
+) : MessageEncoder<MessagePrivateEcho> {
+    override val prot: ServerProt = AndroidGameServerProt.MESSAGE_PRIVATE_ECHO
+
+    override fun encode(
+        streamCipher: StreamCipher,
+        buffer: JagByteBuf,
+        message: MessagePrivateEcho,
+    ) {
+        val huffman = huffmanCodecProvider.provide()
+        buffer.pjstr(message.recipient)
+        huffman.encode(buffer, message.message)
     }
 }
 
@@ -464,6 +601,21 @@ public class AndroidCamRotateToEncoder : MessageEncoder<CamRotateTo> {
     }
 }
 
+public class AndroidUrlOpenEncoder : MessageEncoder<UrlOpen> {
+    override val prot: ServerProt = AndroidGameServerProt.URL_OPEN
+
+    override val encryptedPayload: Boolean
+        get() = true
+
+    override fun encode(
+        streamCipher: StreamCipher,
+        buffer: JagByteBuf,
+        message: UrlOpen,
+    ) {
+        buffer.pjstr(message.url)
+    }
+}
+
 public class AndroidIfSetAnimEncoder : MessageEncoder<IfSetAnim> {
     override val prot: ServerProt = AndroidGameServerProt.IF_SETANIM
 
@@ -575,6 +727,25 @@ public class AndroidVarpLargeEncoder : MessageEncoder<VarpLarge> {
     }
 }
 
+public class AndroidMessagePrivateEncoder(
+    private val huffmanCodecProvider: HuffmanCodecProvider,
+) : MessageEncoder<MessagePrivate> {
+    override val prot: ServerProt = AndroidGameServerProt.MESSAGE_PRIVATE
+
+    override fun encode(
+        streamCipher: StreamCipher,
+        buffer: JagByteBuf,
+        message: MessagePrivate,
+    ) {
+        val huffmanCodec = huffmanCodecProvider.provide()
+        buffer.pjstr(message.sender)
+        buffer.p2(message.worldId)
+        buffer.p3(message.worldMessageCounter)
+        buffer.p1(message.chatCrownType)
+        huffmanCodec.encode(buffer, message.message)
+    }
+}
+
 public class AndroidIfSetObjectEncoder : MessageEncoder<IfSetObject> {
     override val prot: ServerProt = AndroidGameServerProt.IF_SETOBJECT
 
@@ -599,6 +770,24 @@ public class AndroidVarpSmallEncoder : MessageEncoder<VarpSmall> {
     ) {
         buffer.p2(message.id)
         buffer.p1(message.value)
+    }
+}
+
+public class AndroidMessageClanChannelSystemEncoder(
+    private val huffmanCodecProvider: HuffmanCodecProvider,
+) : MessageEncoder<MessageClanChannelSystem> {
+    override val prot: ServerProt = AndroidGameServerProt.MESSAGE_CLANCHANNEL_SYSTEM
+
+    override fun encode(
+        streamCipher: StreamCipher,
+        buffer: JagByteBuf,
+        message: MessageClanChannelSystem,
+    ) {
+        val huffman = huffmanCodecProvider.provide()
+        buffer.p1(message.clanType)
+        buffer.p2(message.worldId)
+        buffer.p3(message.worldMessageCounter)
+        huffman.encode(buffer, message.message)
     }
 }
 
@@ -688,6 +877,18 @@ public class AndroidObjCountSpecificEncoder : MessageEncoder<ObjCountSpecific> {
 
 public class AndroidResetAnimsEncoder : NoOpMessageEncoder<ResetAnims> {
     override val prot: ServerProt = AndroidGameServerProt.RESET_ANIMS
+}
+
+public class AndroidSiteSettingsEncoder : MessageEncoder<SiteSettings> {
+    override val prot: ServerProt = AndroidGameServerProt.SITE_SETTINGS
+
+    override fun encode(
+        streamCipher: StreamCipher,
+        buffer: JagByteBuf,
+        message: SiteSettings,
+    ) {
+        buffer.pjstr(message.settings)
+    }
 }
 
 public class AndroidUpdateRunWeightEncoder : MessageEncoder<UpdateRunWeight> {
@@ -823,7 +1024,8 @@ public class AndroidIfClearInvEncoder : MessageEncoder<IfClearInv> {
 }
 
 public class AndroidSetNpcUpdateOriginEncoder : MessageEncoder<SetNpcUpdateOrigin> {
-    override val prot: ServerProt = AndroidGameServerProt.SET_NPC_UPDATE_ORIGIN
+    override val prot: ServerProt
+        get() = AndroidGameServerProt.SET_NPC_UPDATE_ORIGIN
 
     override fun encode(
         streamCipher: StreamCipher,
@@ -969,6 +1171,18 @@ public class AndroidIfSetModelV2Encoder : MessageEncoder<IfSetModelV2> {
     }
 }
 
+public class AndroidSetWebsiteTokenEncoder : MessageEncoder<SetWebsiteToken> {
+    override val prot: ServerProt = AndroidGameServerProt.SET_WEBSITE_TOKEN
+
+    override fun encode(
+        streamCipher: StreamCipher,
+        buffer: JagByteBuf,
+        message: SetWebsiteToken,
+    ) {
+        buffer.pjstr(message.token)
+    }
+}
+
 public class AndroidObjUnlockResetEncoder : MessageEncoder<ObjUnlockReset> {
     override val prot: ServerProt = AndroidGameServerProt.OBJUNLOCK_RESET
 
@@ -977,7 +1191,6 @@ public class AndroidObjUnlockResetEncoder : MessageEncoder<ObjUnlockReset> {
         buffer: JagByteBuf,
         message: ObjUnlockReset,
     ) {
-
     }
 }
 

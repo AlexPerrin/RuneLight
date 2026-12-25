@@ -57,6 +57,7 @@ def statements(body):
     text = re.sub(r'\bfor\s*\(', '', text)  # a for's init, test and step as statements
     text = re.sub(r'\b(?:if|while|switch)\s*\(', '(', text)
     text = re.sub(r'(?m)^\s*\w+:(?!:)', '', text)  # labels
+    text = re.sub(r'\b(0x[0-9a-f]+|\d+)U\b', r'\1', text)  # an unsigned constant (0x80U - b)
     for s in re.split(r'[;{}]', text):
         s = ' '.join(s.split())
         if s.startswith('('):  # a condition's embedded assignments (`(x = (uint)b, x != 0x80) && ..`) come first
@@ -85,6 +86,186 @@ def dominating(prefix):
         else:
             cur += ch
     return ''.join(''.join(b) for b in stack) + cur
+
+
+class Program(tuple):
+    """program()'s (steps, labels) and .loops: [(first step, step past)] of each loop."""
+    loops = ()
+
+
+def program(text):
+    """The C text as steps for walk(): ('do', statement), ('if', condition, step when false, step past the whole if),
+    ('go', step or label) and {label: step}; or None for a switch. A loop's body runs once; a break or continue
+    ends it."""
+    out, labels, loops = [], {}, []
+    text = re.sub(r'/\*.*?\*/', '', text, flags=re.S)
+
+    def cond(i):
+        i, depth = text.index('(', i), 0
+        for j in range(i, len(text)):
+            depth += {'(': 1, ')': -1}.get(text[j], 0)
+            if depth == 0:
+                return text[i + 1:j], j + 1
+        raise ValueError('unbalanced')
+
+    def one(i, end, leave):
+        """Compile the statement at i; the index after it."""
+        m = re.compile(r'\s*').match(text, i)
+        i = m.end()
+        if i >= end:
+            return end
+        if text[i] in ';}':
+            return i + 1
+        if text[i] == '{':
+            j = _block_end(text, i)
+            block(i + 1, j - 1, leave)
+            return j
+        m = re.compile(r'(\w+):(?!:)').match(text, i)
+        if m and m.group(1) not in ('default',):
+            labels[m.group(1)] = len(out)
+            return m.end()
+        w = re.compile(r'(if|do|while|for|switch|goto|break|continue|return)\b').match(text, i)
+        if not w:
+            j = text.index(';', i)
+            out.append(('do', ' '.join(text[i:j].split())))
+            return j + 1
+        w = w.group(1)
+        if w == 'switch':
+            raise ValueError('switch')
+        if w == 'if':
+            c, j = cond(i)
+            at = len(out)
+            out.append(None)
+            j = one(j, end, leave)
+            e = re.compile(r'\s*else\b').match(text, j)
+            if e:
+                skip = len(out)
+                out.append(None)
+                no = len(out)
+                j = one(e.end(), end, leave)
+                out[skip] = ('go', len(out))
+            else:
+                no = len(out)
+            out[at] = ('if', ' '.join(c.split()), no, len(out))
+            return j
+        if w in ('do', 'while', 'for'):
+            mine, at = [], len(out)
+            if w == 'do':
+                j = one(i + 2, end, mine)
+                _, j = cond(j)
+                j = text.index(';', j) + 1
+            else:
+                c, j = cond(i)
+                if w == 'for':
+                    out.append(('do', c.split(';')[0].strip()))
+                j = one(j, end, mine)
+            for k in mine:
+                out[k] = ('go', len(out))
+            loops.append((at, len(out)))
+            return j
+        j = text.index(';', i) + 1
+        if w == 'goto':
+            out.append(('go', text[i + 4:j - 1].strip()))
+        elif w == 'return':
+            out.append(('go', 'return'))
+        else:
+            leave.append(len(out))
+            out.append(None)
+        return j
+
+    def block(i, end, leave):
+        while i < end:
+            i = one(i, end, leave)
+    try:
+        top = []
+        block(0, len(text), top)
+    except ValueError:
+        return None
+    for k in top:
+        out[k] = ('go', len(out))
+    prog = Program((out, labels))
+    prog.loops = loops
+    return prog
+
+
+SIGN = re.compile(r'^[\s()]*(?:-1\s*<\s*[\s()]*(R\d+)w\d+|(R\d+)w\d+[\s()]*<\s*(?:0|0x0))[\s()]*$')
+
+
+def walk(text, sym, long=None, final=False):
+    """[(offset, width, transform, conditional)] of a block that loops over entries, read along one path: each loop
+    once, each smart at its short form (a byte tested for its sign: named smart1or2 / smart2or4, with null when the
+    value read is one less), a test of anything else taken on the side that reads. conditional: read under such a
+    test (a flag's bit, a value read; not the count the loop runs by), or not read when a smart holds 0x7fff. long:
+    the offset of the smart taken at its long form with that value. None when the two sides of one test both read, or
+    the code is not followed."""
+    prog = program(text)
+    if prog is None:
+        return None
+    steps, labels = prog
+    reads = re.compile(r'\bBUF[BP]\b')
+
+    def touches(a, b):  # the steps a..b read the packet, or jump to code outside them (which does)
+        return any(st[0] == 'do' and reads.search(st[1]) or st[0] == 'if' and reads.search(st[1]) or
+                   st[0] == 'go' and isinstance(st[1], str) and st[1] != 'return' for st in steps[a:b])
+    s, i, seen, smart, cond, until = Seq(sym), 0, set(), set(), set(), []
+    n = 0
+    while i < len(steps):
+        n += 1
+        if n > 5000:
+            return None
+        st = steps[i]
+        while until and i >= until[-1][0]:
+            cond |= set(s.loads) - until.pop()[1]
+        if st[0] == 'do':
+            for x in statements(st[1] + ';'):
+                s.step(x)
+            i += 1
+        elif st[0] == 'go':
+            to = labels.get(st[1]) if isinstance(st[1], str) else st[1]
+            to = next((b for a, b in prog.loops if a == to and to <= i < b), to)  # the next entry: a loop runs once
+            if to is None or to in seen and to <= i:
+                break
+            if to <= i:
+                seen.add(to)
+            i = to
+        else:
+            for x in statements('(%s);' % st[1]):  # a condition's embedded assignments, its loads
+                s.step(x)
+            v = CAST.sub('', chr_ints(s.subst(st[1])))
+            m = SIGN.match(v)
+            if m:
+                k = int((m.group(1) or m.group(2))[1:])
+                smart.add(k)
+                i = i + 1 if bool(m.group(1)) != (k == long) else st[2]
+                continue
+            if long is not None and re.search(r'== 0x7fff\W*$', st[1]) and long in smart:
+                i, long = i + 1, None
+                continue
+            else_end = st[3]
+            yes, no = touches(i + 1, st[2] if st[2] == else_end else st[2] - 1), touches(st[2], else_end)
+            if yes and no:
+                return None
+            count = re.search(r'^[^&]*[!=]=[^&]*$', st[1]) and any(a > i and b <= else_end for a, b in prog.loops)
+            if (yes or no) and not count:
+                until.append((else_end, set(s.loads)))
+            i = i + 1 if yes else st[2]
+    for _, had in until:
+        cond |= set(s.loads) - had
+    out = []
+    for k, w, t in fields(s):
+        if k in smart:
+            w = max([w] + [int(x) for u in s.uses for x in re.findall(r'\bR%dw(\d+)\b' % k, u)])
+            less = any(re.search(r'\bR%dw\d+\b[\s()]*-\s*(?:1|0x1)\b' % k, u) for u in s.uses)
+            t = {1: 'smart1or2', 2: 'smart2or4'}.get(w, '?') + ('null' if less or w == 2 and re.search(
+                r'== 0x7fff\)\s*\{\s*\w+ = 0xffffffff;', text) else '')
+        out.append((k, w, t, k in cond))
+    if long is None and smart and '== 0x7fff' in text and not final:
+        for k in sorted(smart):  # the value 0x7fff of a smart that ends the entry: what follows is conditional
+            short = walk(text, sym, long=k, final=True)
+            if short and len(short) < len(out):
+                out = out[:len(short)] + [f[:3] + (True,) for f in out[len(short):]]
+                break
+    return out
 
 
 def _block_end(text, i):

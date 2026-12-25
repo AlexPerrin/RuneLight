@@ -1,20 +1,22 @@
 {
  "compare": {
   "codecs": {
-   "all fields from the reference": 39,
-   "same over the fields decided from the client": 94
+   "all fields from the reference": 41,
+   "generated only": 1,
+   "same over the fields decided from the client": 125
   },
   "fields": {
-   "decided from the client, equal": 140,
-   "taken from the reference (roles.tsv)": 280
+   "decided from the client, equal": 197,
+   "decided from the client, no hand-written codec": 1,
+   "taken from the reference (roles.tsv)": 305
   }
  },
  "compile": "ok",
- "decoders": 69,
- "encoders": 80,
- "hand": 100,
- "same-width codecs settled by roles.tsv": 74,
- "ties (hand rows)": 1,
- "ties with roles.tsv withheld": 75,
+ "decoders": 91,
+ "encoders": 92,
+ "hand": 66,
+ "same-width codecs settled by roles.tsv": 84,
+ "ties (hand rows)": 3,
+ "ties with roles.tsv withheld": 87,
  "zone": 10
 }

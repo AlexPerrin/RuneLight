@@ -242,13 +242,13 @@ class Constants(unittest.TestCase):
 
 class Module(unittest.TestCase):
     def test_assign(self):
-        desk = [('p1', 'message.a'), ('p2', 'message.b'), ('p1', 'message.c')]
-        client = [(0, 1, 'p1Alt1'), (1, 1, 'p1'), (2, 2, 'p2Alt2')]
+        desk = [('1', 'a'), ('2', 'b'), ('1', 'c')]
+        client = ['1', '1', '2']
         order, why = module.assign(desk, client)  # a and c share a width: never taken in the desktop's order
         self.assertIsNone(order)
-        self.assertIn('1 bytes: a, c', why)
+        self.assertIn('1 bytes (a, c)', why)
         self.assertEqual(module.assign(desk, client, ['c', 'a', 'b']), ([2, 0, 1], None))  # roles.tsv decides
-        self.assertEqual(module.assign([('p1', 'message.a'), ('p2', 'message.b')], [(0, 2, 'p2'), (2, 1, 'p1Alt3')]),
+        self.assertEqual(module.assign([('1', 'a'), ('2', 'b')], ['2', '1']),
                          ([1, 0], None))  # one field per width: no tie
 
     def test_spec_props(self):  # a spec row's names as the desktop decoder's vals, argument by argument
@@ -470,34 +470,258 @@ class GeneratorShapes(unittest.TestCase):
     def test_noop_encoder(self):
         cls = ('public class LogoutEncoder : NoOpMessageEncoder<Logout> {\n'
                '    override val prot: ServerProt = GameServerProt.LOGOUT\n}\n')
-        k, why = module.gen_encoder('LOGOUT', '', cls, [])
+        k, why = module.generated('LOGOUT', cls, [[]], None, 's2c')
         self.assertIn('NoOpMessageEncoder<Logout>', k)
         self.assertIn('AndroidGameServerProt.LOGOUT', k)
-        self.assertIsNone(module.gen_encoder('LOGOUT', '', cls, [(0, 1, 'p1')])[0])
+        self.assertIsNone(module.generated('LOGOUT', cls, [['p1']], None, 's2c')[0])
 
     def test_noop_decoder_and_signed(self):
         cls = ('public class IdleDecoder : MessageDecoder<Idle> {\n    override val prot: ClientProt = GameClientProt.IDLE\n\n'
                '    override fun decode(buffer: JagByteBuf): Idle = Idle\n}\n')
-        self.assertIn('): Idle = Idle', module.gen_decoder('IDLE', '', cls, [])[0])
+        self.assertIn('): Idle = Idle', module.generated('IDLE', cls, [[]], None, 'c2s')[0])
         cls = ('public class ClanDecoder : MessageDecoder<Clan> {\n    override val prot: ClientProt = GameClientProt.C\n\n'
                '    override fun decode(buffer: JagByteBuf): Clan {\n        val clanId = buffer.g1s()\n'
                '        return Clan(clanId)\n    }\n}\n')
-        self.assertIn('buffer.g1sAlt2()', module.gen_decoder('C', '', cls, [(0, 1, 'p1Alt2')])[0])
+        self.assertIn('buffer.g1sAlt2()', module.generated('C', cls, [['p1Alt2']], None, 'c2s')[0])
 
     def test_boolean_and_branches(self):
         enc = ('public class HideEncoder : MessageEncoder<Hide> {\n    override val prot: ServerProt = GameServerProt.H\n\n'
                '    override fun encode(\n        streamCipher: StreamCipher,\n        buffer: JagByteBuf,\n'
                '        message: Hide,\n    ) {\n        buffer.pboolean(message.hidden)\n    }\n}\n')
-        self.assertIn('buffer.p1Alt1(if (message.hidden) 1 else 0)', module.gen_encoder('H', '', enc, [(0, 1, 'p1Alt1')])[0])
+        self.assertIn('buffer.p1Alt1(if (message.hidden) 1 else 0)', module.generated('H', enc, [['p1Alt1']], None, 's2c')[0])
         enc = ('public class CamEncoder : MessageEncoder<Cam> {\n    override val prot: ServerProt = GameServerProt.C\n\n'
                '    override fun encode(\n        streamCipher: StreamCipher,\n        buffer: JagByteBuf,\n'
                '        message: Cam,\n    ) {\n        when (val type = message.type) {\n            is Cam.A -> {\n'
                '                buffer.p1Alt2(0)\n                buffer.p4Alt1(type.index)\n            }\n'
                '            is Cam.B -> {\n                buffer.p1Alt2(1)\n                buffer.p4Alt1(type.packed)\n'
                '            }\n        }\n    }\n}\n')
-        k, _ = module.gen_encoder('C', '', enc, [(0, 4, 'p4Alt3'), (4, 1, 'p1Alt1')])
+        k, _ = module.generated('C', enc, [['p4Alt3', 'p1Alt1']], None, 's2c')
         self.assertEqual(k.count('buffer.p4Alt3('), 2)
         self.assertLess(k.index('p4Alt3(type.index)'), k.index('p1Alt1(0)'))
+
+    @staticmethod
+    def codec(side, body):
+        fun = 'encode(\n        buffer: JagByteBuf,\n        message: M,\n    )' if side == 's2c' else \
+            'decode(buffer: JagByteBuf): M'
+        return 'public class MCodec : X<M> {\n    override fun %s {\n%s\n    }\n}\n' % (
+            fun, '\n'.join('        ' + ln for ln in body.split('\n')))
+
+    def test_string_reordered(self):  # 243.3 FRIENDCHAT_SETRANK: desktop str p1Alt1, the client p1Alt3 str
+        cls = self.codec('c2s', 'val name = buffer.gjstr()\nval rank = buffer.g1Alt1()\nreturn M(name, rank)')
+        k, _ = module.generated('M', cls, [['p1Alt3', 'str']], None, 'c2s')
+        self.assertLess(k.index('val rank = buffer.g1Alt3()'), k.index('val name = buffer.gjstr()'))
+
+    def test_huffman_provider_before_its_read(self):
+        cls = self.codec('c2s', 'val name = buffer.gjstr()\nval huffman = p.provide()\nval text = huffman.decode(buffer)\n'
+                                'return M(name, text)')
+        k, _ = module.generated('M', cls, [['huffman', 'str']], None, 'c2s')
+        self.assertLess(k.index('p.provide()'), k.index('huffman.decode'))
+        self.assertLess(k.index('huffman.decode'), k.index('gjstr'))
+
+    def test_strings_tie(self):  # 243.3 BUG_REPORT: two strings are told apart by roles.tsv only
+        cls = self.codec('c2s', 'val a = buffer.gjstr()\nval b = buffer.gjstr()\nreturn M(a, b)')
+        k, why = module.generated('M', cls, [['str', 'str']], None, 'c2s')
+        self.assertIsNone(k)
+        self.assertIn('kind, str (a, b)', why)
+        k, _ = module.generated('M', cls, [['str', 'str']], ['b', 'a'], 'c2s')
+        self.assertLess(k.index('val b'), k.index('val a'))
+
+    def test_branch_writes_one_part(self):  # 243.3 UPDATE_REBOOT_TIMER_V2: a string per branch, then p2
+        cls = self.codec('s2c', 'when (message.t) {\n    A -> {\n        buffer.pjstr("")\n    }\n    else -> {\n'
+                                '        buffer.pjstr(message.s)\n    }\n}\nbuffer.p2Alt1(message.cycles)')
+        k, _ = module.generated('M', cls, [['p2Alt2', 'str']], None, 's2c')
+        self.assertLess(k.index('buffer.p2Alt2(message.cycles)'), k.index('when ('))
+
+    def test_paths_in_place(self):  # 243.3 MESSAGE_GAME: a string only when the flag before it is set
+        cls = self.codec('s2c', 'if (message.n != null) {\n    buffer.p1(1)\n    buffer.pjstr(message.n)\n} else {\n'
+                                '    buffer.p1(0)\n}\nbuffer.p2(message.v)')
+        k, _ = module.generated('M', cls, [['p1Alt1', 'str', 'p2Alt3'], ['p1Alt1', 'p2Alt3']], None, 's2c')
+        self.assertIn('buffer.p1Alt1(1)', k)
+        self.assertIn('buffer.p1Alt1(0)', k)
+        self.assertIn('buffer.p2Alt3(message.v)', k)
+        self.assertIsNone(module.generated('M', cls, [['p1Alt1', 'p2Alt3']], None, 's2c')[0])  # a path not the client's
+
+
+class SegmentOrder(unittest.TestCase):
+    """A segment the client leaves empty between read parts is empty: a codec that writes there fails."""
+    rnd = __import__('random').Random(1)
+
+    def test_order_around_a_string(self):  # 243.3 IF_SETTEXT: the client reads p4Alt2 str
+        client = [[(0, 4, 'p4Alt2')], []], ['str']
+        self.assertIsNone(validate.sequence(['p4Alt2', 'str'], *client, self.rnd))
+        self.assertEqual(validate.sequence(['str', 'p4Alt2'], *client, self.rnd)[0], 'fail')
+
+    def test_order_in_a_branching_codec(self):
+        b = rsprot.Branches('the codec branches')
+        b.paths = [['str', 'p2Alt2'], ['p1']]
+        self.assertEqual(validate.sequence(b, [[(0, 2, 'p2Alt2')], []], ['str'], self.rnd)[0], 'fail')
+
+    def test_unread_zone_payload_is_not_run(self):
+        ctx = {'zfn': 'FUN_1', 'zstubs': {5: 2}, 'zlay': {2: (14, [])}, 'named': {}, 'zone_writers': {'Z'}}
+        e = {'fields': [], 'segments': [[], []], 'calls': ['call FUN_1']}
+        got = validate.row_check('s2c', 5, 'Z', 14, e, ['p8', 'p4', 'p2'], ['p8', 'p4', 'p2'], ctx, self.rnd)
+        self.assertEqual(got, ('skip', 'the zone payload\'s 14 bytes not read'))
+
+
+class PartRead(unittest.TestCase):
+    """A row the client's code is read only in part: a codec that contradicts the read part fails, the rest is not run."""
+    rnd = __import__('random').Random(1)
+    ctx = {'zfn': 'none', 'zstubs': {}, 'zlay': {}, 'named': {}, 'zone_writers': set()}
+
+    def check(self, size, codec, **e):
+        fixed = codec if not isinstance(codec, rsprot.Branches) else [None]
+        return validate.row_check('s2c', 1, 'X', size, dict({'fields': []}, **e), fixed, codec, self.ctx, self.rnd)[0]
+
+    def test_field_read_in_pieces(self):  # 243.3 MAP_ANIM_SPECIFIC: the coordinate read byte by byte
+        f = [(0, 2, 'p2Alt2'), (2, 2, 'p2Alt2'), (4, 1, 'p1Alt1'), (5, 1, 'p1'), (6, 1, 'p1'), (7, 1, 'p1')]
+        for codec, want in (('p2Alt2 p2Alt2 p1Alt1 p3Alt3', 'shape'), ('p2Alt1 p2Alt2 p1Alt1 p3Alt3', 'fail'),
+                            ('p3Alt3 p2Alt2 p2Alt2 p1Alt1', 'fail'), ('p2Alt2 p2Alt2 p1 p3Alt3', 'fail'),
+                            ('p3Alt3 p1 p2 p2Alt3', 'fail')):  # the last: the desktop codec it falls back to
+            self.assertEqual(self.check(8, codec.split(), fields=f), want, codec)
+
+    def test_bytes_not_read(self):  # 243.3 IF_SETSCROLLPOS, IF_SETANGLE: the component id goes through a call
+        f = [(0, 2, 'p2Alt2')]
+        self.assertEqual(self.check(6, ['p2Alt2', 'p4Alt1'], fields=f), 'skip')
+        self.assertEqual(self.check(6, ['p4Alt1', 'p2Alt2'], fields=f), 'fail')
+        self.assertEqual(self.check(6, ['p2Alt2', 'p2'], fields=f), 'fail')  # 4 bytes of 6
+        f = [(0, 2, 'p2Alt2'), (2, 2, 'p2Alt3'), (8, 2, 'p2Alt3')]
+        self.assertEqual(self.check(10, ['p2Alt2', 'p2Alt3', 'p4Alt1', 'p2Alt3'], fields=f), 'skip')
+        self.assertEqual(self.check(10, ['p2', 'p2Alt3', 'p4Alt1', 'p2Alt3'], fields=f), 'fail')
+
+    def test_part_of_a_wider_field(self):  # 243.3 IF_SETPLAYERHEAD: a p4Alt2 read as two shorts
+        f = [(0, 2, 'p2'), (2, 2, 'p2'), (3, 1, 'p1')]
+        self.assertEqual(self.check(4, ['p4Alt2'], fields=f), 'skip')
+        self.assertEqual(self.check(4, ['p4Alt1'], fields=f), 'fail')
+
+    def test_lone_byte_in_pieces(self):  # 243.3 LOC_ANIM_SPECIFIC +3: read p1, the codec p1Alt1
+        f = [(0, 1, 'p1'), (1, 1, 'p1'), (2, 1, 'p1'), (3, 1, 'p1'), (4, 2, 'p2')]
+        self.assertEqual(self.check(6, ['p3Alt2', 'p1Alt1', 'p2'], fields=f), 'shape')
+        self.assertEqual(self.check(6, ['p3Alt2', 'p1Alt1', 'p2Alt1'], fields=f), 'fail')
+
+    def test_past_a_fixed_call_and_a_reader(self):  # 243.3 VARP_LONG: 8 bytes in a call, then p2
+        e = {'segments': [[], [(0, 2, 'p2')]], 'calls': ['call FUN_1: a fixed read the extractor does not read whole '
+                                                         '(0:p1 1:p1, position P8)']}
+        self.assertEqual(self.check(10, ['p4Alt3', 'p4Alt3', 'p2'], **e), 'skip')
+        self.assertEqual(self.check(10, ['p8Alt2', 'p2Alt1'], **e), 'fail')
+        e = {'segments': [[], [(0, 8, None), (8, 2, 'p2')]], 'calls': ['str']}  # MESSAGE_FRIENDCHANNEL
+        self.assertEqual(self.check(-1, ['str', 'p8', 'p2'], **e), 'skip')
+        self.assertEqual(self.check(-1, ['str', 'p8', 'p2Alt1'], **e), 'fail')
+        self.assertEqual(self.check(-1, ['p8', 'str', 'p2'], **e), 'fail')
+
+    def test_every_path_contradicted(self):
+        b = rsprot.Branches('the codec branches')
+        e = {'segments': [[(0, 2, 'p2')], []], 'calls': ['call FUN_1: reads the buffer in a loop']}
+        b.paths = [['p2', 'p4'], ['p2Alt1', 'str']]
+        self.assertEqual(self.check(-2, b, **e), 'skip')
+        b.paths = [['p2Alt1', 'p4'], ['p2Alt1', 'str']]
+        self.assertEqual(self.check(-2, b, **e), 'fail')
+
+    def test_values_tell_transforms_apart(self):  # 0x40 reads the same through p1 and p1Alt3
+        class Fixed:
+            def randrange(self, n):
+                return 0x40
+        self.assertEqual(validate.round_trip(['p1Alt3'], [(0, 1, 'p1')], Fixed())[0], 'fail')
+
+
+class LoopEntry(unittest.TestCase):
+    """extinfo.loop_text: a loop's entry along one path, its smarts named."""
+    BASE, POS = '*(long *)(o + 0x10)', '*(long *)(o + 0x18)'
+
+    def test_headicon(self):  # 243.3 NPC 0x40000: a flag 0x80 - b, then a 2or4 and a 1or2 smart per set bit
+        body = """
+  p = *(long *)(o + 0x18);
+  *(long *)(o + 0x18) = p + 1;
+  c = *(char *)(*(long *)(o + 0x10) + p);
+  if (c == -0x80) {
+    clear();
+  }
+  else {
+    q = *(long *)(o + 0x18);
+    b = *(long *)(o + 0x10);
+    i = 0;
+    do {
+      if (((byte)(0x80U - c) >> (ulong)((uint)i & 0x1f) & 1) == 0) {
+        v = -1;
+      }
+      else {
+        d = *(char *)(b + q);
+        if (d < '\\0') {
+          r = q + 4;
+          *(long *)(o + 0x18) = r;
+          u = *(uint *)(b + q);
+          d = *(char *)(b + r);
+        }
+        else {
+          r = q + 2;
+          *(long *)(o + 0x18) = r;
+          s = *(ushort *)(b + q);
+          w = (uint)(s >> 8) | (s & 0xff00ff) << 8;
+          if (w == 0x7fff) {
+            w = 0xffffffff;
+          }
+          d = *(char *)(b + r);
+        }
+        if (d < '\\0') {
+          q = r + 2;
+          *(long *)(o + 0x18) = q;
+          t = *(ushort *)(b + r);
+        }
+        else {
+          q = r + 1;
+          *(long *)(o + 0x18) = q;
+          v = (int)(short)(*(byte *)(b + r) - 1);
+        }
+      }
+      i = i + 1;
+    } while (i != 8);
+  }
+"""
+        self.assertEqual(extinfo.loop_text(body, self.BASE, self.POS), '0:p1Alt3 1:smart2or4null? smart1or2null?')
+
+    def test_shared_tails_and_sentinel(self):  # 243.3 headbars: smarts joined by gotos, 0x7fff ends the entry
+        body = """
+  p = *(long *)(o + 0x18);
+  *(long *)(o + 0x18) = p + 1;
+  n = *(byte *)(*(long *)(o + 0x10) + p) ^ 0x80;
+  if (n != 0) {
+    do {
+      b = *(long *)(o + 0x10);
+      q = *(long *)(o + 0x18);
+      if (*(char *)(b + q) < '\\0') {
+        r = q + 2;
+        *(long *)(o + 0x18) = r;
+        d = *(char *)(b + r);
+        if (-1 < d) goto LAB_1;
+LAB_2:
+        q = r + 2;
+        *(long *)(o + 0x18) = q;
+        e = *(ushort *)(b + r) ^ 0x8000;
+        if (e == 0x7fff) goto LAB_3;
+      }
+      else {
+        r = q + 1;
+        *(long *)(o + 0x18) = r;
+        d = *(char *)(b + r);
+        if (d < '\\0') goto LAB_2;
+LAB_1:
+        q = r + 1;
+        *(long *)(o + 0x18) = q;
+        e = (uint)d;
+      }
+      *(long *)(o + 0x18) = q + 1;
+      f = -*(char *)(b + q);
+LAB_3:
+      n = n - 1;
+    } while (n != 0);
+  }
+"""
+        self.assertEqual(extinfo.loop_text(body, self.BASE, self.POS), '0:p1Alt1 1:smart1or2 smart1or2 p1Alt2?')
+
+    def test_count_written_last(self):
+        import checkmod
+        enc = ('val m = buffer.writerIndex()\nbuffer.skipWrite(1)\nfor (h in hits) {\n    buffer.pSmart1or2(h.type)\n}\n'
+               'val w = buffer.writerIndex()\nbuffer.writerIndex(m)\nbuffer.p1Alt2(count)\nbuffer.writerIndex(w)\n')
+        self.assertEqual(checkmod.enc_layout(enc), ['p1Alt2', 'smart1or2'])
 
 
 class ExtInfoNames(unittest.TestCase):

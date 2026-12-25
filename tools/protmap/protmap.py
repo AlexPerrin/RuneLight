@@ -6,7 +6,7 @@
   protmap.py check <rev>     static checks and the round-trip test; nonzero exit on a failure
   protmap.py extinfo <rev>   the player and NPC extended-info blocks (anchors.json "extinfo") into extinfo.tsv
   protmap.py generate <rev>  enum rows and the docs table from mapping.tsv
-  protmap.py all <rev>       the five in order
+  protmap.py all <rev>       the five in order (a failing check exits nonzero after generate)
   protmap.py module <build>  the generated RSProt Android module in protmap/<build>/module, compared with the reference
   protmap.py check-module <build> <module dir>   an RSProt Android module against the build's tables (checkmod.py)
   protmap.py explain <build> <side> <opcode>    one opcode's parse: code read, fields and their statements, round-trip
@@ -50,7 +50,7 @@ def anchors(rev):
 
 
 def main(cmd, rev):
-    a = anchors(rev)
+    a, failed = anchors(rev), False
     rec = os.path.join(REPO, 'protmap', rev)
     work = os.path.join(os.path.expanduser(a.get('work', '~/osrs-plugins-reverse/re/protmap')), rev)
     rs = rsprot.Rev(a['rsprot'], a['revision'])
@@ -67,8 +67,7 @@ def main(cmd, rev):
         extinfo.run(rec, work, a['project'], a['extinfo'], a.get('reference') and os.path.expanduser(a['reference']),
                     a.get('prev'), rs.desktop)
     if cmd in ('check', 'all'):
-        if validate.run(rec, work, rs, a['revision']):
-            sys.exit(1)
+        failed = validate.run(rec, work, rs, a['revision'])
     if cmd == 'module':
         if a.get('reference'):
             module.seed_roles(rec, rs, os.path.expanduser(a['reference']), a.get('prev'), work)
@@ -80,6 +79,8 @@ def main(cmd, rev):
             sys.exit(1)
     if cmd in ('generate', 'all'):
         match.generate(rec, rev)
+    if failed:  # after generate: a failing check never leaves the generated files stale
+        sys.exit(1)
 
 
 if __name__ == '__main__':

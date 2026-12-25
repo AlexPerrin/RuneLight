@@ -200,7 +200,7 @@ s2c	87	IF_SETEVENTS_V2	16	carry-over	0:p2 2:p4Alt1 6:p2Alt3 8:p4Alt1 12:p4Alt3	f
 s2c	88	IF_SETPLAYERMODEL_SELF	5	carry-over	0:p4 4:p1	from 243.2 s2c 88 (same opcode, same revision, same layout)
 s2c	89	MIDI_SWAP	8	carry-over	0:p2Alt3 2:p2Alt1 4:p2 6:p2Alt1	from 243.2 s2c 89 (same opcode, same revision, same layout)
 s2c	90	OBJ_COUNT_SPECIFIC	14	carry-over	0:p4Alt2 4:p2Alt1 6:p4Alt1 10:p4Alt3	from 243.2 s2c 90 (same opcode, same revision, same layout)
-s2c	91	UPDATE_INV_PARTIAL	-2	carry-over	0:p4 4:p2 6:p1 7:p2 9:p1	from 243.2 s2c 91 (same opcode, same revision, same layout)
+s2c	91	UPDATE_INV_PARTIAL	-2	carry-over	0:p4 4:p2 6:p1 7:p2 9:p1 10:p4	from 243.2 s2c 91 (same opcode, same revision, same layout)
 s2c	92	RESET_ANIMS	0	carry-over		from 243.2 s2c 92 (same opcode, same revision, same layout)
 s2c	93	LOC_ANIM_SPECIFIC	6	carry-over	0:p1 1:p1 2:p1 3:p1 4:p2	from 243.2 s2c 93 (same opcode, same revision, same layout)
 s2c	94	SITE_SETTINGS	-1	carry-over		from 243.2 s2c 94 (same opcode, same revision, same layout)

@@ -95,7 +95,7 @@
 | 88 | IF_SETPLAYERMODEL_SELF | 5 | carry-over | 0:p4 4:p1 |
 | 89 | MIDI_SWAP | 8 | widths | 0:p2Alt3 2:p2Alt1 4:p2 6:p2Alt1 |
 | 90 | OBJ_COUNT_SPECIFIC | 14 | widths | 0:p4Alt2 4:p2Alt1 6:p4Alt1 10:p4Alt3 |
-| 91 | UPDATE_INV_PARTIAL | -2 | carry-over | 0:p4 4:p2 6:p1 7:p2 9:p1 |
+| 91 | UPDATE_INV_PARTIAL | -2 | carry-over | 0:p4 4:p2 6:p1 7:p2 9:p1 10:p4 |
 | 92 | RESET_ANIMS | 0 | carry-over | - |
 | 93 | LOC_ANIM_SPECIFIC | 6 | carry-over | 0:p1 1:p1 2:p1 3:p1 4:p2 |
 | 94 | SITE_SETTINGS | -1 | carry-over | - |
