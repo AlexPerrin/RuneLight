@@ -97,10 +97,10 @@ class Rev:
         """{('s2c'|'c2s', prot): layout} of the Android module; delegating codecs take desktop's."""
         out = {}
         for side, ref, desk in (('s2c', 'AndroidGameServerProt', self.enc), ('c2s', 'AndroidGameClientProt', self.dec)):
-            for prot, (lay, dele) in codecs(self.android, ref).items():
-                out[(side, prot)] = desk.get(prot, ([], False))[0] if dele else lay
-            for alias in ('P',):
-                for prot, (lay, dele) in codecs(self.android, alias).items():
-                    if side == 'c2s' and lay:
+            for r in (ref, 'P') if side == 'c2s' else (ref,):  # P: the module's alias of AndroidGameClientProt
+                for prot, (lay, dele) in codecs(self.android, r).items():
+                    if dele and prot in desk:
+                        out[(side, prot)] = desk[prot][0]  # the desktop codec, its layout the client's
+                    elif lay or (side, prot) not in out:
                         out[(side, prot)] = lay
         return out

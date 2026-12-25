@@ -53,9 +53,9 @@ def round_trip(codec, client, rnd):
     """None when every value survives codec -> wire -> client, else the first failure."""
     vals = [rnd.randrange(1 << (8 * int(t[1]))) for t in codec]
     wire = [x for t, v in zip(codec, vals) for x in enc(t, v)]
-    got = [dec(n, wire[k:k + w]) for k, w, n in sorted(client)]
-    if len(got) != len(vals) or len(wire) != sum(w for _, w, _ in client):
+    if len(client) != len(vals) or len(wire) != sum(w for _, w, _ in client):
         return 'shape', 'codec %s, client %s' % (' '.join(codec), ' '.join(n for _, _, n in sorted(client)))
+    got = [dec(n, wire[k:k + w]) for k, w, n in sorted(client)]
     for i, (a, b) in enumerate(zip(vals, got)):
         if a != b:
             return 'fail', 'field %d: codec %s, client %s' % (i, codec[i], sorted(client)[i][2])
@@ -113,7 +113,7 @@ def run(rec, work, rs, revision=None):
             shapes.append('%s %d %s: client widths %s, RSProt %s' % (side, op, prot,
                          sorted(w for _, w, _ in cf), sorted(int(t[1]) for t in lay)))
         c = codec.get((side, prot))
-        why = 'var-size' if size < 0 else 'no Android codec' if not c else \
+        why = 'var-size' if size < 0 else 'no Android codec' if c is None else \
             'codec not straight-line' if None in c else 'client layout not fully read' if not match.complete(cf, size) \
             else None
         if why:
