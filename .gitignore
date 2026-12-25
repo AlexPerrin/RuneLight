@@ -7,3 +7,4 @@ host/plugins/*/build/
 __pycache__/
 harness/state/
 /harness
+/index.tsv

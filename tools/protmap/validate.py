@@ -92,7 +92,7 @@ def run(rec, work, rs, revision=None):
             for n, d in ren.items():
                 if (side, n) in codec and d != n:
                     codec[(side, d)] = codec.pop((side, n))
-    rnd = random.Random(int(os.path.basename(rec)) if os.path.basename(rec).isdigit() else os.path.basename(rec))
+    rnd = random.Random(os.path.basename(rec))  # every build seeded by its name
     fails, shapes, bench = [], [], []
     rt = {'pass': 0, 'fail': 0, 'skip': 0}
     for r in rows:

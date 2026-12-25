@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Android game-protocol mapping per official build (241, 242, 242r keep their revision-named records).
+"""Android game-protocol mapping per official build (242r and 243 are revision-named records).
 
   protmap.py extract <rev>   size tables, constructor, decompiled dispatcher + senders, read/write sequences
   protmap.py match <rev>     opcode -> prot: size, field widths, carry-over from the previous revision, hand
@@ -7,7 +7,7 @@
   protmap.py generate <rev>  enum rows and the docs table from mapping.tsv
   protmap.py all <rev>       the four in order
 
-<rev> is a build (243.3) or a revision. Inputs: protmap/<rev>/anchors.json ({so, project, program, dispatcher, rsprot,
+<rev> is a build (243.3) or a record (242r, 243). Inputs: protmap/<rev>/anchors.json ({so, project, program, dispatcher, rsprot,
 prev, revision}; tools/protmap/re-build.sh <build> <previous build> writes it from the previous build's by function matching)
 and protmap/<rev>/hand.tsv (by-hand rows). "revision" (default: the leading digits of <rev>) names RSProt's
 protocol/osrs-<revision>. Bulky work (decompiled C, objdump) goes under re/protmap/<rev>/.
