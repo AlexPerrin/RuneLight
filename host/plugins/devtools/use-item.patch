@@ -1,0 +1,70 @@
+diff --git a/src/main/java/com/openrune/devtools/McpTools.java b/src/main/java/com/openrune/devtools/McpTools.java
+index 76c7909..4e17148 100644
+--- a/src/main/java/com/openrune/devtools/McpTools.java
++++ b/src/main/java/com/openrune/devtools/McpTools.java
+@@ -189,7 +189,9 @@ class McpTools
+ 				}
+ 			}
+ 		}
+-		return def.handler.run(args);
++		// An MCP answer is its content: a handler that returns its bare result has it wrapped here.
++		JsonObject result = def.handler.run(args);
++		return result.has("content") ? result : textResult(result);
+ 	}
+ 
+ 	/** Registered tool names, for the dashboard filter. */
+@@ -5074,7 +5076,8 @@ class McpTools
+ 			throw new IllegalArgumentException(
+ 				"Provide a target: npcIndex|npcName, objectId+x+y, playerName or targetItemId|targetItemName");
+ 		}
+-		// Step 1: invoke "Use" on the item slot - the same CC_OP a right-click sends.
++		// Step 1: play the slot's Use. It is the widget's target verb, not one of its ops, so the menu
++		// entry a right-click builds for it is WIDGET_TARGET with identifier 0.
+ 		JsonObject used = onClientThread(() ->
+ 		{
+ 			Widget inventory = client.getWidget(InterfaceID.Inventory.ITEMS);
+@@ -5088,23 +5091,30 @@ class McpTools
+ 				throw new IllegalArgumentException("Item not found in inventory: "
+ 					+ (itemId != null ? "id " + itemId : itemName));
+ 			}
+-			String[] ops = slot.getActions();
+-			for (int i = 0; ops != null && i < ops.length; i++)
++			String verb = slot.getTargetVerb();
++			if (verb == null || !Text.removeTags(verb).equalsIgnoreCase("Use"))
+ 			{
+-				if (ops[i] != null && Text.removeTags(ops[i]).equalsIgnoreCase("Use"))
+-				{
+-					client.menuAction(slot.getIndex(), InterfaceID.Inventory.ITEMS,
+-						i < 5 ? MenuAction.CC_OP : MenuAction.CC_OP_LOW_PRIORITY, i + 1,
+-						slot.getItemId(), ops[i], slot.getName());
+-					JsonObject o = new JsonObject();
+-					o.addProperty("itemId", slot.getItemId());
+-					o.addProperty("slot", slot.getIndex());
+-					return o;
+-				}
++				throw new IllegalArgumentException("Item has no 'Use'. Its target verb: '" + verb
++					+ "', its ops: " + availableActions(slot.getActions()));
+ 			}
+-			throw new IllegalArgumentException("Item has no 'Use' op. Available: " + availableActions(ops));
++			client.setWidgetSelected(false); // what an earlier use left selected is not this item
++			client.menuAction(slot.getIndex(), InterfaceID.Inventory.ITEMS, MenuAction.WIDGET_TARGET, 0,
++				slot.getItemId(), verb, slot.getName());
++			JsonObject o = new JsonObject();
++			o.addProperty("itemId", slot.getItemId());
++			o.addProperty("slot", slot.getIndex());
++			return o;
+ 		});
+-		pauseMs(100); // let the clientscript put the client in item-target mode
++		// The target's "Use item -> target" entry exists only once the client is in target mode.
++		long deadline = System.currentTimeMillis() + 5_000L;
++		while (!onClientThread(() -> client.isWidgetSelected()))
++		{
++			if (System.currentTimeMillis() >= deadline)
++			{
++				throw new IllegalStateException("'Use' did not select the item: is the inventory tab open?");
++			}
++			pauseMs(50);
++		}
+ 		// Step 2: hover the target so the menu builds the "Use item -> target" entry.
+ 		Point hover = onClientThread(() -> targetHoverPoint(args));
+ 		if (hover == null)

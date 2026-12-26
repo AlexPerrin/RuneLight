@@ -421,7 +421,8 @@ item id), computed once per cycle (`AndroidMenu.hoverEntry`). Item Stats' toolti
 OpenRune-Developer-Tools (BSD-2, a sideloaded RuneLite plugin with an MCP server of 120 tools) runs
 in the host so agents can drive device tests. Off by default and never in the default plugin set.
 - Build: `host/plugins/devtools/build.sh` builds it from source (clones into git-ignored
-  `re/devtools`, pinned; compiles against our 1.13.1 jars) with updates disabled: its update
+  `re/devtools`, pinned; applies the `*.patch` files beside the script to an export of that commit; compiles against our
+  1.13.1 jars) with updates disabled: its update
   checker (notify-only, asks GitHub for the latest release and already skips our `-local` version)
   is stubbed out with ASM (`host/gen/StubMethods.java`), so it reaches no host. The host only loads
   plugins from `files/plugins/`, and at startup deletes any jar left in `sideloaded-plugins`.
