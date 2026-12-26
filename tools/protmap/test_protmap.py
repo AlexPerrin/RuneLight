@@ -966,8 +966,8 @@ class NativeStructs(unittest.TestCase):
 
     def test_hand_rows_applied_and_checked(self):
         import rematch
-        hand = [('game.cpp:1030', '0x2f18', 0x2f28, 'Ghidra'), ('game.cpp:1012', '0x2f30', 0x2f40, 'Ghidra'),
-                ('game.cpp:9', '0x1', 0x1, 'gone')]
+        hand = [('game.cpp:1030', '0x2f18', 'off', 0x2f28, 'Ghidra'), ('game.cpp:1012', '0x2f30', 'off', 0x2f40, 'Ghidra'),
+                ('game.cpp:9', '0x1', 'off', 0x1, 'gone')]
         rows, notes = rematch.apply_hand(self.ROWS, hand)
         self.assertEqual((rows[2][4], rows[2][5]), (0x2f28, 'hand: Ghidra'))
         self.assertEqual(rows[1][4], 0x2f40)
@@ -1009,6 +1009,119 @@ class NativeItems(unittest.TestCase):
             finally:
                 rematch.REPO = repo
         self.assertEqual([v for _f, n, _k, v, _c in items if n == '2064'], [0x810])
+
+
+class NativeCheck(unittest.TestCase):
+    """./check native refuses, a line each, a row, a name or a value that is wrong. On the pinned library: skipped
+    without the store (OSRS_RE, or the main checkout's re/)."""
+
+    @classmethod
+    def setUpClass(cls):
+        import subprocess
+        import check_native
+        git = subprocess.run(['git', '-C', check_native.rematch.REPO, 'rev-parse', '--path-format=absolute', '--git-common-dir'],
+                             capture_output=True, text=True).stdout.strip()
+        try:
+            cls.build, blob = check_native.pinned(os.environ.get('OSRS_RE') or os.path.join(os.path.dirname(git), 're'))
+        except check_native.CannotRun as e:
+            raise unittest.SkipTest(str(e))
+        cls.lib = check_native.Library(blob)
+
+    def run_on(self, *edits):
+        """The FAIL lines of a copy of the tree with each (file, old, new) replaced once; file: a table's or a source's name."""
+        import shutil
+        import tempfile
+        import check_native
+        import rematch
+        repo = rematch.REPO
+        with tempfile.TemporaryDirectory() as d:
+            shutil.copytree(os.path.join(repo, 'native', 'src'), os.path.join(d, 'native', 'src'))
+            rec = os.path.join(d, 'protmap', self.build)
+            os.makedirs(rec)
+            os.makedirs(os.path.join(d, 'tools'))
+            shutil.copy(os.path.join(repo, 'tools', 'agent.py'), os.path.join(d, 'tools'))
+            for t in ('native.tsv', 'native-hand.tsv'):
+                shutil.copy(os.path.join(repo, 'protmap', self.build, t), rec)
+            for f, old, new in edits:
+                p = os.path.join(rec if f.endswith('.tsv') else os.path.join(d, 'native', 'src'), f)
+                text = open(p).read()
+                self.assertIn(old, text)
+                open(p, 'w').write(text.replace(old, new, 1))
+            rematch.REPO = d
+            try:
+                return check_native.check(self.lib, self.build, rec)
+            finally:
+                rematch.REPO = repo
+
+    def row(self, name, value, table='native.tsv'):
+        """The edit that gives a named row the value."""
+        import rematch
+        for line in open(os.path.join(rematch.REPO, 'protmap', self.build, table)):
+            r = line.split('\t')
+            if len(r) > 4 and r[1] == name:
+                i = 4 if table == 'native.tsv' else 3
+                return table, line, '\t'.join(r[:i] + ['%#x' % value] + r[i + 1:])
+        self.fail('no row ' + name)
+
+    def test_the_tree_passes(self):
+        self.assertEqual(self.run_on(), [])
+
+    def test_every_code_row_moved_by_4(self):
+        import check_native
+        import rematch
+        rows, by_name = check_native.read_tables(os.path.join(rematch.REPO, 'protmap', self.build))
+        code = [r for r in rows if r.kind == 'text']
+        self.assertGreater(len(code), 100)
+        for r in code:
+            self.assertIsNone(check_native.misplaced(self.lib, r, by_name), str(r))
+            for by in (4, -4):
+                moved = check_native.Row(r.table, r.file, r.name, r.kind, r.value + by)
+                self.assertIsNotNone(check_native.misplaced(self.lib, moved, by_name), str(moved))
+
+    def test_moved_in_the_table_and_the_source(self):
+        for name, a, src in (('kRunScriptEvent', 0x5916c4, 'script_hooks.cpp'), ('do_cycle', 0x41a5bc, 'game.cpp'),
+                             ('kDrawRet', 0x749314, 'draw_hide.cpp'), ('kSoundQueueBody', 0x4bc474, 'game.cpp')):
+            for by in (4, -4, 2):
+                row = self.row(name, a + by)
+                for edits in ([row], [row, (src, '%#x' % a, '%#x' % (a + by))]):
+                    lines = [line for line in self.run_on(*edits) if ' %s %#x ' % (name, a + by) in line]
+                    self.assertEqual(len(lines), 1, (name, by, lines))
+
+    def test_code_outside_text(self):
+        for a in (0xaa8c88, 0x1298aa0):  # .data, .bss
+            lines = self.run_on(self.row('kRunScriptEvent', a), self.row('kGameNew', a, 'native-hand.tsv'))
+            self.assertEqual([line.split()[0] for line in lines], ['text', 'text'], lines)
+
+    def test_a_code_row_called_an_offset(self):
+        line = next(x for x in open(os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..', 'protmap', self.build,
+                                                 'native-hand.tsv')) if '\tkMenuBuilt\t' in x)
+        for kind in ('off', 'data', 'addr'):
+            lines = self.run_on(('native-hand.tsv', line, line.replace('\ttext\t', '\t%s\t' % kind)))
+            self.assertEqual(len(lines), 1, lines)
+            self.assertIn('kMenuBuilt', lines[0])
+
+    def test_names_the_tables_lack(self):
+        for f, after, name in (('game.cpp', 'kLoginUser = 0xaeb740, ', 'kX'), ('game.cpp', 'kDragged = 0x413b28, ', 'kX'),
+                               ('jni_bridge.cpp', 'kGameNew = 0xa10050', 'kX'), ('npc_probe.cpp', 'kNpcInfoReader = 0x471864', 'kX'),
+                               ('friends_probe.cpp', 'kState = 0x150', 'kX')):
+            sep = '' if after.endswith(', ') else ', '
+            new = after + sep + 'kX = 0x5916c4' + (', ' if not sep else '')
+            lines = self.run_on((f, after, new))
+            self.assertTrue(any(line.startswith('unknown %s uses kX ' % f) for line in lines), (f, lines))
+        lines = self.run_on(('overlay.cpp', '\nnamespace', '\nconstexpr uintptr_t kX = 0x5916c4;\nnamespace'))
+        self.assertTrue(lines[0].startswith('unknown overlay.cpp uses kX '), lines)
+        row = self.row('kInterfacePass', 0, 'native-hand.tsv')
+        self.assertTrue(any('uses kInterfacePass ' in line for line in self.run_on((row[0], row[1], ''))))
+
+    def test_the_source_has_another_value(self):
+        for f, old, new, name in (('script_hooks.cpp', 'kSwapLocals = 0x591edc', 'kSwapLocals = 0x591ee0', 'kSwapLocals'),
+                                  ('game.cpp', '0x5e7d7c, 0xc9a0', '0x5e7d80, 0xc9a0', 'get_varbit'),
+                                  ('game.cpp', '0x5e7d7c, 0xc9a0', '0x5e7d7c, 0xc9a8', 'f_world_view'),
+                                  ('game.cpp', '{0xd101c3ff, 0xa9037bfd', '{0xd101c3fe, 0xa9037bfd', 'kSoundQueueBodyCode')):
+            lines = self.run_on((f, old, new))
+            self.assertEqual(len(lines), 1, lines)
+            self.assertIn(' %s ' % name, lines[0])
+        self.assertIn('0x3f9200', self.run_on(('game.cpp', 'g_base + 0x3f91fc', 'g_base + 0x3f9200'))[0])
 
 
 if __name__ == '__main__':

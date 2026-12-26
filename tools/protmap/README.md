@@ -11,6 +11,7 @@ Read this first, then only the module a change touches.
 | `re-build.sh <build> <prev>` | `re/<build>/osclient.so` from the archived split APK, its Ghidra project, then `rematch.py` |
 | `rematch.py <re/prev> <re/build>` | matches every function of the previous build, carries the dispatcher (`anchors.json`) and the client's native offsets (`native.tsv`, `native.inc`, `rematch.txt`) |
 | `apply_native.py <build>` | writes `native.inc` and the changed rows of `native.tsv` into native/src and tools/agent.py (client-port-<rev>) |
+| `check_native.py <store>` | `./check native`: each row of `native.tsv` and `native-hand.tsv` against the pinned library, and native/src against the rows |
 | `port_offsets.py` | the address and struct-offset matching `rematch.py` uses; by hand: `OLD.so NEW.so ADDR...`, `--fields FUNC...`, `--struct OFF,...` |
 | `protmap.py all <build>` | extract, match, check and generate the protocol mapping of a build |
 | `extract.py`, `cparse.py`, `match.py`, `validate.py`, `rsprot.py` | the steps and readers `protmap.py` runs |
@@ -19,9 +20,8 @@ Read this first, then only the module a change touches.
 ## Native offsets
 
 `protmap/<build>/native.tsv` is `rematch.py`'s output and only that: every run writes it again. Its items are every
-native offset of the sources: game.cpp's Build entry, the constexprs of game.cpp, script_hooks.cpp, draw_hide.cpp,
-npc_probe.cpp, friends_probe.cpp and jni_bridge.cpp (a Client offset declared uint32_t, an address uintptr_t), each
-literal written in code (an inline use of a named value takes that row's port), and agent.py's data bounds. Each row is carried
+native offset of the sources: game.cpp's Build entry, the constants of every file of native/src (a Client offset
+declared uint32_t, an address uintptr_t, a function's first words a uint32_t array), each literal written in code (an inline use of a named value takes that row's port), and agent.py's data bounds. Each row is carried
 by its votes (functions matched instruction by instruction), a struct field with few votes by its well-voted
 neighbours' shift, and a field of a Client sub-struct by the struct's own move:
 
@@ -37,9 +37,14 @@ neighbours' shift, and a field of a Client sub-struct by the struct's own move:
 A row a person decides (Ghidra) goes in `protmap/<build>/native-hand.tsv`, never in `native.tsv`:
 
 ```
-# file	name	value	reason
-game.cpp:1030	0x2f18	0x2f28	Ghidra: ambient ctx +8 mixer (...)
+# file	name	kind	value	reason
+game.cpp:1030	0x2f18	off	0x2f28	Ghidra: ambient ctx +8 mixer (...)
 ```
+
+`kind` is `text` (an address in .text), `data` (an address outside it), `off` (a struct offset) or `code` (instruction
+words). It is what `./check native` holds the row to, over the kind the tool read. An address constant is named for
+where it is: `k...Ret` a return address, `k...Body` a body inside a function (with its words, `k...BodyCode`), any other
+a function's entry. A constant added to the sources gets its row here in the same change.
 
 `rematch.py` applies each hand row over its own reading (how `hand: <reason>`, the tool's reading kept in votes) and
 `rematch.txt` names each hand row the tool now contradicts (re-check it), gives too (it can go) or that names no item.

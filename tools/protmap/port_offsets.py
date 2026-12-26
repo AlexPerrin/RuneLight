@@ -23,8 +23,8 @@ from collections import Counter
 
 
 class Elf:
-    def __init__(self, path):
-        self.b = open(path, 'rb').read()
+    def __init__(self, path):  # or the file's bytes
+        self.b = path if isinstance(path, bytes) else open(path, 'rb').read()
         b = self.b
         shoff, = struct.unpack_from('<Q', b, 0x28)
         shentsize, shnum, shstrndx = struct.unpack_from('<HHH', b, 0x3a)
