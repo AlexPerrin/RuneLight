@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # The client's checks of one tree. The harness runs it on every merge before it goes live; a clean clone runs it the same way.
 #   ./check [--base <commit>] [--release] [stage...]     stages: lint native build privacy apk (default: all, in that order)
-# exit 0: passed. 1: the tree fails, a line each: FAIL <stage>/<rule> <what> -> <fix>. 75: could not run (the store, a tool, a download).
+# exit 0: passed. 1: the tree fails, a line each: FAIL <stage>/<rule> <what> -> <fix>. 75: could not run (the store, a tool, a download, a script).
 # --base: the live commit the tree is compared with; lint reads the lines added since. --release: the APK is not debuggable.
 # OSRS_RE   the store of what git does not hold: the official APK pair store.sha256 pins, RuneLite's jars, the keystore, the
 #           devtools clone (default: the re/ of the main checkout)
@@ -47,6 +47,12 @@ lint() {
   git diff -U0 --no-color "$base" HEAD -- . ':!check' | awk '/^\+\+\+ b\//{f=substr($0,7)} /^\+[^+]/{print f": "substr($0,2)}' \
     | grep -nE 'alexperrin|Alex Perrin|@gmail\.com|C:\\Users|/home/[a-z]+/|/mnt/c/Users|PRIVATE KEY-----' | cut -c1-200 | while IFS= read -r l; do echo "FAIL lint/personal $l -> take it out"; done | tee "$out/personal"
   [ ! -s "$out/personal" ] || failed=1
+  # every script this file runs as a program is one git holds as executable: what is left of the code without its strings,
+  # its comments, and what is sourced or handed to an interpreter
+  local mode f
+  while read -r mode _ _ f; do
+    [ "$mode" = 100755 ] || fail "lint/mode check runs $f as a program and git holds it as $mode -> git update-index --chmod=+x $f"
+  done < <(sed -E 's/"[^"]*"//g; s/(^|\s)#.*//; s/(^|[ (])(python3|bash|\.)( -\S+)* \S+//g' check | grep -oE '[[:alnum:]_][[:alnum:]_./-]*/[[:alnum:]_.-]+\.(sh|py)' | sort -u | xargs -r git ls-tree HEAD --)
 }
 
 native() {  # every address and offset native/ uses is a row of protmap/, and each code address is in the function it names
@@ -95,7 +101,10 @@ apk() {  # the one installable file a release attaches
   local abis; abis=$(unzip -Z1 "$apk" 'lib/*' | cut -d/ -f2 | sort -u | paste -sd' ')
   [ "$abis" = arm64-v8a ] || fail "apk/abi the APK holds libraries for '$abis' -> arm64-v8a alone"
   unzip -p "$apk" assets/THIRD_PARTY_NOTICES.md | cmp -s - THIRD_PARTY_NOTICES.md || fail "apk/notices the embedded notices are not THIRD_PARTY_NOTICES.md -> tools/repack.sh"
-  if [ -n "$release" ]; then tools/not-debuggable.sh "$apk" > "$out/debuggable.log" 2>&1 || fail "apk/debuggable a release is not debuggable -> ./check --release"; fi
+  if [ -n "$release" ]; then
+    local rc=0; tools/not-debuggable.sh "$apk" > "$out/debuggable.log" 2>&1 || rc=$?
+    case $rc in 0) ;; 1) fail "apk/debuggable a release is not debuggable -> ./check --release" ;; *) cannot "tools/not-debuggable.sh: exit $rc: $(last debuggable)" ;; esac
+  fi
   [ $failed = 0 ] || return
   cp "$apk" "$out/client.apk"; cp re/host/plugins-extra/devtools.jar "$out/devtools.jar"; cp re/devtools-build/devtools.jar "$out/devtools-desktop.jar"
 }

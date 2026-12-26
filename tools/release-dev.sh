@@ -95,7 +95,7 @@ done < <(find "$work/x" -type f -print0)
 echo "release-dev: secrets check on $scanned added or changed files"
 [[ $hits -eq 0 && $keys -eq 0 ]] || die "secrets check failed ($hits pattern hits, $keys key files)"
 
-tools/not-debuggable.sh re/out/osrs-runelite.apk || die "the APK is debuggable (DEBUGGABLE=1 is for dev builds only)"
+tools/not-debuggable.sh re/out/osrs-runelite.apk || die "the APK is debuggable (DEBUGGABLE=1 is for dev builds only), or its manifest could not be read"
 [[ -s THIRD_PARTY_NOTICES.md ]] || die "THIRD_PARTY_NOTICES.md is missing"
 [[ -s docs/offsets.md && -s docs/android-protocol.md ]] || die "docs/offsets.md or docs/android-protocol.md is missing"
 # The single universal APK is the release artifact (user, 2026-10-24); the split pair is no longer attached.

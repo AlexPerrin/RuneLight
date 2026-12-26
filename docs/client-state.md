@@ -103,6 +103,8 @@ game, is held and read back as the sprites will take it; the GraphicsObject and 
   pair `re/out/{base,split}.apk` is still built (`--install-split`) but is not released. Failure modes: an installed
   official/Play copy (other signer) gives `INSTALL_FAILED_UPDATE_INCOMPATIBLE`: uninstall it first; a device with
   no arm64 ABI cannot run the native libs. `tools/release-dev.sh` attaches the single APK and `THIRD_PARTY_NOTICES.md`.
+  `./check --release` builds it without `DEBUGGABLE`, refuses one whose manifest says debuggable, and leaves it as
+  `build/check/client.apk`; a manifest it could not read is exit 75, not a refusal.
   The release gate re-runs on this exact artifact.
 - **API probe** (`tools/api-probe.sh [out-dir]`, goal client-api): with `ANDROID_SERIAL` set to your own instance running
   this repo's build, logged in, it builds `host/plugins/api-probe` (jar + `api-methods.txt`, the denominator from

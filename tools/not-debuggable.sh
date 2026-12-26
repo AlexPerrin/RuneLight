@@ -1,9 +1,12 @@
 #!/usr/bin/env bash
-# tools/not-debuggable.sh <apk>: exits 0 when the APK's manifest is not android:debuggable="true", 1 when it is.
-# release-dev.sh refuses a debuggable APK (DEBUGGABLE=1 repacks are the agents' dev builds only).
-set -euo pipefail
-[[ -f ${1:-} ]] || { echo "usage: tools/not-debuggable.sh <apk>" >&2; exit 2; }
-d=$(mktemp -d); trap 'rm -rf "$d"' EXIT
-java -jar "$HOME/tools/apktool.jar" d -q -s --no-assets -f "$1" -o "$d/x"
-if grep -q '<application [^>]*android:debuggable="true"' "$d/x/AndroidManifest.xml"; then echo "$1: debuggable"; exit 1; fi
+# tools/not-debuggable.sh <apk>: reads the APK's manifest. exit 0: it is not android:debuggable="true". 1: it is.
+# Any other exit: the manifest could not be read (no such APK, no apktool, java failed), which says nothing of the APK.
+# `./check --release` and release-dev.sh refuse a debuggable APK (DEBUGGABLE=1 repacks are the agents' dev builds only).
+unread() { echo "$1" >&2; exit 2; }   # no `set -e`: a command that fails would exit 1, which is the answer "debuggable"
+[[ -f ${1:-} ]] || unread "usage: tools/not-debuggable.sh <apk>"
+d=$(mktemp -d) || unread "$1: no temporary directory"
+trap 'rm -rf "$d"' EXIT
+java -jar "${APKTOOL_JAR:-$HOME/tools/apktool.jar}" d -q -s --no-assets -f "$1" -o "$d/x" || unread "$1: apktool could not decode it"
+app=$(grep -m1 '<application[ >]' "$d/x/AndroidManifest.xml") || unread "$1: no <application> in its manifest"
+if [[ $app == *' android:debuggable="true"'* ]]; then echo "$1: debuggable"; exit 1; fi
 echo "$1: not debuggable"
