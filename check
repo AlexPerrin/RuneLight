@@ -84,7 +84,7 @@ build() {
 privacy() {  # nothing of the official app's telemetry or sign-in is left, and it logs in to our server alone
   local log=$out/repack.log n
   [ -f "$apk" ] && [ -f "$log" ] || { fail "privacy/apk no APK was built -> the build stage"; return; }
-  n=$(grep -c '^telemetry:' "$log"); [ "$n" = 7 ] || fail "privacy/telemetry the repack patched $n of 7 telemetry switches -> tools/patch_telemetry.py"
+  n=$(grep -c '^telemetry:' "$log"); [ "$n" = 10 ] || fail "privacy/telemetry the repack patched $n of 10 telemetry switches -> tools/patch_telemetry.py"
   grep -q '^patched RSA modulus' "$log" || fail "privacy/modulus the login modulus is not patched -> tools/repack.sh"
   grep -q '^patched /jav_config\.ws' "$log" || fail "privacy/jav-config the jav_config URL is not patched -> tools/repack.sh"
   grep -qE '^patched \S*/net/openid/appauth/' "$log" || fail "privacy/sign-in the sign-in is not the local one -> tools/patch_local_auth.py"

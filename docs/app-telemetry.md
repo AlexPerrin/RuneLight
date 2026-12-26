@@ -4,7 +4,8 @@ Off-device, read-only review (client dev gen 37, 2026-10-18) of the network traf
 OSRS Android app (241.4) makes by itself. This traffic is separate from the host. NetGuard
 (`host/src/net/runelite/host/NetGuard.java`) only guards the host's OkHttp client, so it never covered
 the app's own SDKs. Sources: `re/jadx/sources` (jadx of the base APK) and `re/apk/base/AndroidManifest.xml`.
-Nothing here has been changed in the repack.
+The review is of the app as Jagex ships it; what our repack turns off, and where, is under "Applied and verified"
+and "Braze, OneTrust and Firebase Messaging".
 
 Trigger: gen 37 logcat at app start showed `D Singular: SingularRequestHandler [api] - 200 {"admon_batching":...,"resolve":{...}}`.
 This is Singular's config response, so a request to Singular's API completed.
@@ -14,11 +15,11 @@ This is Singular's config response, so a request to Singular's API completed.
 | SDK | Wired up by the app? | Network at start | Notes |
 |---|---|---|---|
 | **Singular** (attribution) | yes: `sa.f` wraps it; `JagexMobileSDKWrapper` inits it via `sa.b.a(activity, "jagex_games_8f0ecb09", <secret>)` | **yes** (seen) | see below |
-| **OneTrust** (consent / CMP) | yes: `za.p` (`initialiseMobileCMP`, called from native) | yes, `cdn-ukwest.onetrust.com` (consent config) | its callback decides whether Singular starts |
+| **OneTrust** (consent / CMP) | yes: `za.p` (`initialiseMobileCMP`, called from native) | yes, `cdn-ukwest.onetrust.com` (consent config); **off in our repack** | its callback decides whether Singular starts |
 | **Firebase Analytics** (Google App Measurement) | yes: `ra.a.b` = `setAnalyticsCollectionEnabled(true)`, from `initialiseAnalyticsService` (called from native, string at ELF `0x0c0f15`); events through `ra.a.c` (`sendAnalyticsEvent`) | likely, once enabled | manifest ships `firebase_analytics_collection_enabled=false`; the app turns it on at runtime |
 | **Firebase Crashlytics** (+ NDK) | registrars in the manifest; no `firebase_crashlytics_collection_enabled` meta-data, so it is on by default | on a crash or a pending report upload | sends crash reports with device info |
-| **Firebase Messaging / Installations / Sessions / datatransport** | registrars in the manifest; `firebase_messaging_auto_init_enabled=false` | FCM token once messaging inits; Sessions may report app sessions | push only after the app opts in |
-| **Braze** (engagement / push) | API key and EU endpoint in `res/values/strings.xml` (`com_braze_api_key`, `com_braze_custom_endpoint` = `sdk.fra-01.braze.eu`); manifest activities and receivers | unverified (not seen in logcat) | lifecycle hooks are in obfuscated classes; whether it opens sessions at start isn't confirmed |
+| **Firebase Messaging / Installations / Sessions / datatransport** | registrars in the manifest; `firebase_messaging_auto_init_enabled=false` | FCM token at sign-in, through `firebaseinstallations.googleapis.com`; **off in our repack** | the app turns auto-init on itself, see below |
+| **Braze** (engagement / push) | API key and EU endpoint in `res/values/strings.xml` (`com_braze_api_key`, `com_braze_custom_endpoint` = `sdk.fra-01.braze.eu`); manifest activities and receivers | yes, from sign-in on; **off in our repack** | started by the app's push service, see below |
 
 ## Singular in detail
 
@@ -45,7 +46,7 @@ This is Singular's config response, so a request to Singular's API completed.
   So "since the first gen" can't be shown from files. It is very likely, though: the init path doesn't depend
   on anything we patch, and every LOCAL_AUTH build reaches the same CMP step.
 
-## Options to stop it in our repack (none applied)
+## Options to stop it in our repack (A, C, D and F are applied)
 
 | Option | What | Risk to the game |
 |---|---|---|
@@ -54,7 +55,7 @@ This is Singular's config response, so a request to Singular's API completed.
 | C. manifest meta-data `firebase_analytics_collection_deactivated=true` | Google's permanent kill switch; it overrides `setAnalyticsCollectionEnabled(true)` | **very low**: documented flag, no code change |
 | D. manifest meta-data `firebase_crashlytics_collection_enabled=false` | Crashlytics stops automatic collection and uploads | **very low** |
 | E. Singular kill switch | none found: Singular has no manifest meta-data switch; `Singular.stopAllTracking()` is only reached through `sa.f.c` when the CMP says no consent | n/a |
-| F. smali: force OneTrust's callback to `false` (skip the CMP fetch) | also stops `cdn-ukwest.onetrust.com` | **medium**: the CMP flow gates `setSSOTokenState` and login continuations (`syncConsentFederatedLoginAfterCMP`); getting it wrong can block sign-in |
+| F. smali: force OneTrust's callback to `false` (skip the CMP fetch) | also stops `cdn-ukwest.onetrust.com` | applied so that the continuation still runs (see "Braze, OneTrust and Firebase Messaging"). **medium**: the CMP flow gates `setSSOTokenState` and login continuations (`syncConsentFederatedLoginAfterCMP`); getting it wrong can block sign-in |
 | G. block hosts outside the app (Windows hosts file / firewall for `*.singular.net`, `*.braze.eu`, `app-measurement.com`, `firebase*.googleapis.com`, `cdn-ukwest.onetrust.com`) | no APK change | **low for the game**, but it changes the user's machine-wide network and affects every app on the PC/emulator; the user's call |
 | H. native: skip the JNI calls to `initialiseAnalyticsService` / `initialiseMobileCMP` | stops both at the source | **medium**: needs RE of the caller; the CMP path may also gate login |
 
@@ -79,15 +80,9 @@ and a few minutes of play (walking, tabs, `::nproj`), then a second restart:
 - **Crashlytics: collection off.** It still initialises (`Initializing Firebase Crashlytics 20.0.2`, native
   handler installed), and `FirebaseSessions: Sessions SDK disabled through data collection. Events will
   not be sent.` No upload lines.
-- **Still active (not part of A/C/D):**
-  - **OneTrust**: `GET https://mobile-data.onetrust.io/cfw/cmp/v1/banner` returns 200 (consent banner
-    config; it logs a geolocation country/region), with parameters for `cdn-ukwest.onetrust.com`. This
-    is the read-only fetch we expected.
-  - **Braze**: active. It registers the FCM push token, "Requesting immediate data flush to Braze", sets
-    a user, and resolves `sdk.fra-01.braze.eu`. It is configured from resources (`com_braze_api_key`),
-    not from the code paths patched here. To stop it, an option is to blank `com_braze_api_key` /
-    `com_braze_custom_endpoint` in `res/values/strings.xml`, or to disable Braze's lifecycle hook (risk
-    not assessed yet).
+- In that run OneTrust and Braze were still on (they are off since, see "Braze, OneTrust and Firebase Messaging"):
+  OneTrust's `GET https://mobile-data.onetrust.io/cfw/cmp/v1/banner` returned 200, and Braze registered the push token,
+  set a user and asked for a flush to `sdk.fra-01.braze.eu`.
   - DNS lookups netd logged during the run: `api.runelite.net` and `static.runelite.net` (the host's
     read-only GETs: prices and NPC data), `sdk.fra-01.braze.eu` (Braze), and **`account.jagex.com`**,
     which the app looked up right after Play Now, next to its billing client starting ("In-app billing
@@ -134,23 +129,41 @@ Options (for the user to decide):
 
 Recommended: **S1** (same patch step as the telemetry switches, applied to every build).
 
-## Braze (what it sends; nothing changed yet)
+## Braze, OneTrust and Firebase Messaging: off in every repack
 
-- Configured from resources: `com_braze_api_key`, `com_braze_custom_endpoint` = `sdk.fra-01.braze.eu`.
-  Logged at start: it registers the FCM push token ("registered and immediately being flushed"),
-  "Requesting immediate data flush to Braze", and `change current user <id>`. So the app sets a Braze
-  user id (a numeric account-derived id) and Braze uploads its session data, device data (model, OS,
-  locale, time zone, carrier, resolution), the push token and any custom events to the EU endpoint.
-- Whether bytes went out: the DNS lookup of `sdk.fra-01.braze.eu` was logged and Braze requested a
-  flush, so very likely yes. Braze logs no HTTP status at the default log level.
-- Options:
+A lookup counts as contact, so each switch acts before the SDK asks for a name; no host or key is blanked. All three are
+in `tools/patch_telemetry.py`, which finds its targets by string, signature and SDK class, and stops the repack when one is
+not there exactly once. The names below are those of 243.3.
 
-| Option | What | Risk |
-|---|---|---|
-| B1. blank `com_braze_api_key` (res/values/strings.xml) | the SDK can't authenticate; current Braze SDKs log an error and do not send without a key | low; in-app messages and push from Braze stop (none matter here); the app's Braze calls stay no-ops |
-| B2. point `com_braze_custom_endpoint` at an unroutable host (e.g. `127.0.0.1`) | requests fail fast | low; retries add log noise |
-| B3. both B1 and B2 | belt and braces | low |
-| B4. leave it | device data, the account-derived user id and the push token keep going to Braze | — |
+**OneTrust** (`telemetry: OneTrust never starts, its callback answers no consent`). `initialiseMobileCMP` (native) starts
+the CMP run, `va.h0.d(activity, host, id, callback)`, with and without a signed-in identity. That method now calls the
+callback with `false` and returns. It is the answer of a fetch that failed, so the app goes on as it did after one: the
+wrapper's 30 s timer is removed, the continuation (`setSSOTokenState`, `syncConsentFederatedLoginAfterCMP`) runs once, and
+no analytics, attribution or marketing consent becomes true.
+
+**Firebase Messaging** (`telemetry: Firebase Messaging asks for no token, auto-init off, push receiver disabled`).
+- Who asks: at sign-in the game library calls `JagexMobileSDKWrapper.initialiseNotificationService()` ->
+  `MobileNotificationService.q(Context)`, which calls `FirebaseMessaging.w(true)` (auto-init on, stored) and `getToken()`.
+  The token needs a Firebase installation, hence the lookup of `firebaseinstallations.googleapis.com`. Evidence: the code,
+  and the log of a build without the switch, where q's own callback writes `MobileNotificationService: Exception while
+  registering FCM token with Braze` over a stack that ends in `FirebaseMessaging.k`, beside `Failed to get FIS auth token`
+  and `Topic sync or token retrieval failed` (the sync that auto-init starts). The other askers are
+  `MobileNotificationService.p(callback)` (`getLatestDeviceToken`) and Braze's own `bo.app.c9`.
+- The switch: `FirebaseMessaging.k()`, the one getter that every token path ends in (`getToken()` and the topic sync),
+  throws its `IOException` at once, so a caller takes its failure path and `p` still gives its callback the empty string.
+  `FirebaseMessaging$a.c()` (is auto-init on) answers false whatever is stored, and `$a.e(boolean)` stores nothing.
+  `FirebaseInstanceIdReceiver` is disabled in the manifest.
+
+**Braze** (`telemetry: Braze disabled, never started, its components and the push service disabled`). Left on, it uploads
+session and device data, the push token and an account-derived user id to `sdk.fra-01.braze.eu`.
+- The SDK's own "disabled" flag reads as set for both of its readers, `bo.app.cf.a()` (the stored flag, which its request,
+  event and cache classes ask) and `s2.e6$a.r0()` (the gate of its public API), so data that an earlier build stored
+  changes nothing.
+- The app does not start it: `MobileNotificationService.q` returns at once, and so does
+  `JagexMobileSDKWrapper.A(long)`, the only caller of Braze's enable, which also gives it the user id at sign-in.
+- The five `com.braze.*` activities and receivers and `MobileNotificationService` are disabled in the manifest.
+
+In-app messages and pushes from Jagex are gone with them.
 
 ### Consent sync fix: applied and verified
 
@@ -168,7 +181,7 @@ a second Play Now, and about a minute of play:
   `104.18.35.7:443` (`sdk.fra-01.braze.eu`) and `172.64.155.231:443` (`mobile-data.onetrust.io`).
   There were none to Jagex's addresses (`account`/`auth.jagex.com` 104.18.40.92 / 172.64.147.164,
   `payments.jagex.com` 18.67.39.x).
-- OneTrust's banner GET still returns 200 (expected). Braze is unchanged (left as is by the user's decision).
+- In this run OneTrust's banner GET returned 200 and Braze was on; both are off since.
 - The game works: sign-in, LOGGED_IN, teleport, tabs, reconnect.
 
 **History**: the consent sync is part of the CMP flow, which runs at every Play Now once an SSO identity
@@ -277,16 +290,30 @@ Always, even without QA: every build goes through `tools/repack.sh` (with `patch
 4. Expected hosts, and nothing else:
    - `10.0.2.2` (43594 game server, 8080 sidecar: jav_config, auth, digest, payments param 2);
    - `api.runelite.net`, `static.runelite.net` (Cloudflare, e.g. 104.26.8.233 / 104.26.9.233 / 172.67.74.139): the host's read-only GETs;
-   - `sdk.fra-01.braze.eu` (104.18.35.7 / 172.64.152.249): Braze, left on by the user's decision;
-   - `mobile-data.onetrust.io` / `cdn-ukwest.onetrust.com` (172.64.155.231, 104.18.32.25): the consent banner GET;
-   - one Google 443 address (e.g. 172.217.116.4): most likely FCM for Braze's push token;
    - a netd lookup of `dns.google` (**system, not app: Private DNS validation**). Android Pie's opportunistic Private DNS (DoT)
      validates the 8.8.8.8 resolver. Evidence: netd logs no uid; `dumpsys connectivity` shows `UsePrivateDns: true`,
      `DnsAddresses: [8.8.8.8,10.0.2.3]`, `private_dns_mode` unset (the default, opportunistic); no app-uid socket goes to it.
 5. Must not appear: any `*.jagex.com`, `*.runescape.com`, `*.singular.net`, `app-measurement.com`, `pp-*.x.invalid`,
-   `secure.x.invalid` / `services.x.invalid` lookups; no `ConsentSync` or `Singular` log lines; no socket to Jagex addresses
-   (104.18.40.92, 172.64.147.164, 104.18.35.117, 18.67.39.x).
+   `secure.x.invalid` / `services.x.invalid` lookups; no lookup of or socket to Braze (`sdk.fra-01.braze.eu`), OneTrust
+   (`mobile-data.onetrust.io`, `cdn-ukwest.onetrust.com`) or a Google address (`firebaseinstallations.googleapis.com`) by the
+   app; no `ConsentSync`, `Singular`, `Starting OT SDK network call` or `Failed to get FIS auth token` log lines; no socket to
+   Jagex addresses (104.18.40.92, 172.64.147.164, 104.18.35.117, 18.67.39.x).
 6. Record the build, the time window, the DNS list and the distinct socket addresses here, under a dated heading.
+
+### Network QA, Braze, OneTrust and Firebase off (2026-12-26 10:08-10:18 EST)
+
+Build: 243.3, commit 6bd2405, from `./check` (10 `telemetry:` lines), on a mobile of the test stack whose network lets only
+the runelite.net hosts through. Lookups were read from netd with the asker's uid (strace), from before the install on;
+sockets from `/proc/net/tcp*` in a loop with a 0.5 s pause. Lookups by other uids (Chrome, Play services, the system) are not the app's.
+- **New install** (698 samples): sign-in in the browser, play, relog, Sign out and a second sign-in, force-stop, relaunch,
+  play. The app looked up `api.runelite.net` and `static.runelite.net` (2 each) and nothing else.
+- **Installed over a build without these switches, its data kept** (179 samples): that build, signed in on the same mobile,
+  had looked up `firebaseinstallations.googleapis.com`, `mobile-data.onetrust.io` and `sdk.fra-01.braze.eu` as well. After
+  the install over it: relaunch, Play Now, play; again only the two runelite.net hosts.
+- App-uid sockets in both: the test server on the mobile's loopback (43594 and its HTTP(S) ports 8443 and 8543), the
+  devtools' own loopback port 7780 and the relay `10.0.2.2:443`.
+- Log: no line of Braze, OneTrust or FirebaseMessaging, no `ConsentSync` or `Singular`, no failed lookup, no uncaught
+  exception or fatal signal in the app; every sign-in and login came to LOGGED_IN. **PASS.**
 
 ### Plugins and java.net
 
@@ -314,7 +341,7 @@ equipment-inspector, resource-packs), and 2 NET-RAW:
 |---|---|---|
 | R1. Host plugin loader refuses NET-RAW jars: before `new DexClassLoader`, scan the jar's `classes.dex` string table for the same descriptors (`Ljava/net/HttpURLConnection;`, `Ljava/net/Socket;`, `Ljava/net/http/`, `Ljavax/net/`, plus `Ljava/net/URL;` with `openConnection`/`openStream`), and skip the plugin with a log line unless it's on an allow-list (`debug.osrsrl.netallow`, comma-separated plugin names) | plugin jars only | **none for the game**: nothing process-wide changes. Cost: a byte scan per jar at start. Bundled libraries (jsoup) trip it, hence the allow-list |
 | R2. Rewrite at dex time (`tools/dex-plugin.sh`): redirect plugin calls to `URL.openConnection/openStream` and `new Socket` to a host shim that applies NetGuard's rule (GET/HEAD, no xp/update) and logs, or throws | plugin bytecode only | low for the game; medium effort (a bytecode rewrite step, e.g. ASM before d8). Needed only if a wanted plugin really uses java.net |
-| R3. `URL.setURLStreamHandlerFactory` wrapping the default http/https handlers, with a stack check (`plugin classloader on the stack` -> apply the rule) | **whole process** | **high**: the app's own Java SDKs use `HttpURLConnection` in the same process: AppAuth token exchange with the sidecar (sign-in), the OneTrust banner, Braze, the payments SDK. The factory can be set only once per process (an SDK that sets one first makes ours throw). Wrapping needs hidden-API reflection into `com.android.okhttp` on Pie. A bug here breaks sign-in |
+| R3. `URL.setURLStreamHandlerFactory` wrapping the default http/https handlers, with a stack check (`plugin classloader on the stack` -> apply the rule) | **whole process** | **high**: the app's own Java SDKs use `HttpURLConnection` in the same process: AppAuth token exchange with the sidecar (sign-in), the payments SDK. The factory can be set only once per process (an SDK that sets one first makes ours throw). Wrapping needs hidden-API reflection into `com.android.okhttp` on Pie. A bug here breaks sign-in |
 | R4. `ProxySelector.setDefault` returning an unreachable proxy for plugin callers | whole process (HttpURLConnection) | medium-high: the same shared path as R3. It sees only the URI, not the method, so it can't express GET-only. Raw sockets mostly skip it |
 | R5. `Socket.setSocketImplFactory` / a default `SocketFactory` | whole process (Java sockets) | high: catches every Java socket the app's SDKs open. The game's native sockets (game server, sidecar) are not Java, so they are untouched either way |
 

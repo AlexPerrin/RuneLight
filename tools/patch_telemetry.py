@@ -20,6 +20,19 @@
      the web URL builder's bare "runescape.com" (secure./services. URLs, FUN_0051102c Ghidra) becomes
      "x.invalid" plus NUL padding.
 
+  F. OneTrust never starts: the CMP run's start (va.h0.d(activity, host, app id, callback) in 243.3, found in
+     the class with the "OneTrust initialization timed out" log string) answers its callback `false`, what it
+     answers after a failed fetch, and returns. The wrapper goes on as it did then: the queued sign-in step runs,
+     and no consent is reported.
+  G. Firebase Cloud Messaging asks for no token: the one method every token request ends in
+     (FirebaseMessaging's blocking getter, the no-argument String method that throws IOException) throws at once,
+     so getToken()'s task fails and its callers take their failure path; auto-init reads as off and is never
+     turned on, whatever an earlier build stored; the receiver of pushes is disabled in the manifest.
+  H. Braze is off: the SDK's own "disabled" flag reads as set for both of its readers, whatever is stored, so it
+     refuses every call and request; MobileNotificationService does not start it, and the one method of
+     JagexMobileSDKWrapper that enables it again and gives it the user id returns at once; its components and that
+     service are disabled in the manifest.
+
 Idempotent on the decoded APK: a patched method carries a marker comment, and meta-data are set rather
 than duplicated. --native works on a freshly extracted library (it fails if the URLs aren't there).
 
@@ -144,6 +157,85 @@ def patch_native(src: str, dst: str) -> None:
     open(dst, "wb").write(data)
 
 
+def patch_method(root: pathlib.Path, what: str, holder: str, decl: str, needs: str, registers: int, *code: str) -> None:
+    """Replaces the body of the one method whose declaration matches `decl` and whose code matches `needs`, in the one
+    class whose smali holds `holder`."""
+    held = [p for p in root.glob("smali*/**/*.smali") if holder in p.read_text(errors="ignore")]
+    if len(held) != 1:
+        sys.exit(f"telemetry: {what}: expected one smali file with {holder}, found {len(held)}")
+    text = held[0].read_text()
+    found = [m for m in re.finditer(r"^(\.method " + decl + r"\n)(.*?)(^\.end method)", text, re.S | re.M)
+             if MARKER in m[2] or re.search(needs, m[2])]
+    if len(found) != 1:
+        sys.exit(f"telemetry: {what}: expected one method {decl} with {needs} in {held[0].relative_to(root)}, found {len(found)}")
+    m, body = found[0], "\n\n".join(f"    {line}" for line in code)
+    held[0].write_text(f"{text[:m.start(2)]}    .locals {registers}\n\n    {MARKER}\n{body}\n{text[m.start(3):]}")
+
+
+def disable_components(root: pathlib.Path, what: str, prefix: str, expected: set) -> None:
+    """android:enabled="false" on the manifest's components named `prefix`..., which are to be exactly `expected`."""
+    mf = root / "AndroidManifest.xml"
+    names = []
+
+    def off(m):
+        names.append(m[2])
+        return re.sub(r' android:enabled="[^"]*"', "", m[0]).replace(m[1], m[1] + ' android:enabled="false"', 1)
+    text = re.sub(r'(<(?:activity|service|receiver|provider))\b[^>]*? android:name="(' + re.escape(prefix) + r'[^"]*)"[^>]*>', off, mf.read_text())
+    if sorted(names) != sorted(expected):
+        sys.exit(f"telemetry: {what}: expected the manifest components {sorted(expected)}, found {sorted(names)}")
+    mf.write_text(text)
+
+
+def patch_onetrust(root: pathlib.Path) -> None:
+    holder = '"OneTrust initialization timed out"'
+    calls = {c for p in root.glob("smali*/**/*.smali") if holder in (t := p.read_text(errors="ignore"))
+             for c in re.findall(r"^\.method public \w+\(L[^;]+;Ljava/lang/String;Ljava/lang/String;(L[^;]+;)\)V$", t, re.M)}
+    if len(calls) != 1:
+        sys.exit(f"telemetry: OneTrust: expected one start of the CMP run beside {holder}, found {len(calls)}")
+    callback = calls.pop()
+    answer = re.findall(r"^\.method public abstract (\w+\(Z\)V)$", "\n".join(
+        p.read_text() for p in root.glob(f"smali*/{callback[1:-1]}.smali")), re.M)
+    if len(answer) != 1:
+        sys.exit(f"telemetry: OneTrust: expected one (Z)V method in the callback {callback}, found {len(answer)}")
+    patch_method(root, "OneTrust", holder, r"public \w+\(L[^;]+;Ljava/lang/String;Ljava/lang/String;" + re.escape(callback) + r"\)V",
+                 r"->getApplicationContext\(\)", 1, "const/4 v0, 0x0", f"invoke-interface {{p4, v0}}, {callback}->{answer[0]}", "return-void")
+    print("telemetry: OneTrust never starts, its callback answers no consent")
+
+
+def patch_firebase_messaging(root: pathlib.Path) -> None:
+    what, fm = "Firebase Messaging", "Lcom/google/firebase/messaging/FirebaseMessaging"
+    patch_method(root, what, f".class public {fm};", r"\w+\(\)Ljava/lang/String;", r"new-instance [vp]\d+, Ljava/io/IOException;",
+                 2, "new-instance v0, Ljava/io/IOException;", 'const-string v1, "FCM tokens are off"',
+                 "invoke-direct {v0, v1}, Ljava/io/IOException;-><init>(Ljava/lang/String;)V", "throw v0")
+    auto = '"auto_init"'
+    patch_method(root, what, auto, r"(?:declared-synchronized )?\w+\(\)Z", r"Ljava/lang/Boolean;->booleanValue\(\)Z", 1, "const/4 v0, 0x0", "return v0")
+    patch_method(root, what, auto, r"(?:declared-synchronized )?\w+\(Z\)V", auto, 0, "return-void")
+    receiver = "com.google.firebase.iid.FirebaseInstanceIdReceiver"
+    disable_components(root, what, receiver, {receiver})
+    print("telemetry: Firebase Messaging asks for no token, auto-init off, push receiver disabled")
+
+
+def patch_braze(root: pathlib.Path) -> None:
+    what = "Braze"
+    flag = '"Setting Braze SDK disabled to: "'
+    cls = [c for p in root.glob("smali*/**/*.smali") if flag in (t := p.read_text(errors="ignore")) for c in re.findall(r"^\.class [^\n]*?(L[^;\s]+;)$", t, re.M)]
+    if len(cls) != 1:
+        sys.exit(f"telemetry: Braze: expected one smali file with {flag}, found {len(cls)}")
+    patch_method(root, what, flag, r"public final \w+\(\)Z", r"Ljava/lang/Boolean;->TRUE:", 1, "const/4 v0, 0x1", "return v0")
+    patch_method(root, what, '"SDK is disabled. Actions will not be performed on the SDK."', r"public final \w+\(\)Z",
+                 re.escape(cls[0]) + r"->\w+\(\)Z", 1, "const/4 v0, 0x1", "return v0")
+    service = "com.jagex.mobilesdk.notifications.MobileNotificationService"
+    holder = f".class public L{service.replace('.', '/')};"
+    patch_method(root, what, holder, r"public static \w+\(Landroid/content/Context;\)V", r"FirebaseMessaging;->getToken\(\)", 0, "return-void")
+    patch_method(root, what, ".class public Lcom/jagex/android/JagexMobileSDKWrapper;", r"private \w+\(J\)V",
+                 r"MobileNotificationService;->\w+\(Landroid/content/Context;Ljava/lang/String;\)V", 0, "return-void")
+    disable_components(root, what, "com.braze.", {
+        "com.braze.ui.BrazeWebViewActivity", "com.braze.ui.activities.ContentCardsActivity", "com.braze.push.NotificationTrampolineActivity",
+        "com.braze.push.BrazePushReceiver", "com.braze.BrazeFlushPushDeliveryReceiver"})
+    disable_components(root, what, service, {service})
+    print("telemetry: Braze disabled, never started, its components and the push service disabled")
+
+
 def patch_manifest(root: pathlib.Path) -> None:
     mf = root / "AndroidManifest.xml"
     text = mf.read_text()
@@ -169,6 +261,9 @@ def main() -> None:
     root = pathlib.Path(sys.argv[1])
     patch_singular(root)
     patch_consent_sync(root)
+    patch_onetrust(root)
+    patch_firebase_messaging(root)
+    patch_braze(root)
     patch_manifest(root)
 
 

@@ -14,7 +14,7 @@ the game revision the build speaks, so a 243.3 build needs a revision-243 server
 - `offsets.md` and `android-protocol.md`, the offset map and protocol spec for exactly this build.
 
 **Build and checks.** `tools/release-dev.sh [--dry]` builds the pushed `master`, then checks that the repack log has all
-7 `telemetry:` lines, the APK is not debuggable, it carries the server's login modulus, and it contains no keys or
+10 `telemetry:` lines, the APK is not debuggable, it carries the server's login modulus, and it contains no keys or
 personal data. It needs the server's public login modulus: `MODULUS` (256 hex digits) or `KEY_PAIR` (a directory with
 `client.key`); `SERVER` defaults to `127.0.0.1:8443`.
 
