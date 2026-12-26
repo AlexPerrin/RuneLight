@@ -26,8 +26,8 @@ import okhttp3.HttpUrl;
 import okhttp3.OkHttpClient;
 
 /**
- * RuneLite 1.13.1's WorldService (same fetch: api.runelite.net worlds.js, first run at start, then
- * every 10 minutes while logged in), plus the world the client is on.
+ * RuneLite 1.13.1's WorldService (same fetch: api.runelite.net worlds.js through WorldClient, first run at
+ * start, then every 10 minutes while logged in), plus the world the client is on.
  *
  * The api world list holds Jagex's worlds only, so a private world (the test server's 255) isn't in
  * it and plugins that look up {@code findWorld(client.getWorld())} get null (Current World threw an
@@ -92,6 +92,8 @@ public class WorldService
 			WorldResult worldResult = worldClient.lookupWorlds();
 			worldResult.getWorlds().sort(Comparator.comparingInt(World::getId));
 			worlds = worldResult;
+			// Before the event: a subscriber that calls getWorlds() here would wait out its 10 s on this very thread.
+			firstRunFuture.complete(worldResult);
 			eventBus.post(new WorldsFetch(worldResult));
 		}
 		catch (IOException ex)
