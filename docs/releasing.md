@@ -1,11 +1,11 @@
 # Releasing
 
-Releases are one universal arm64-v8a APK of the official OSRS app (build 242.3 at present) with `libosrsrl.so` and the
+Releases are one universal arm64-v8a APK of the official OSRS app (build 243.3 at present) with `libosrsrl.so` and the
 plugin host added, plus the notices and the mapping of that build.
 
-**Name.** `<OSRS build>-v<our version>`: tag `242.3-v1.0`, title `osrs-runelite 242.3-v1.0`, asset
-`osrs-runelite-242.3-v1.0.apk`. The OSRS build is read from the repacked `base.apk` (`versionName`); its major number is
-the game revision the build speaks, so a 242.3 build needs a revision-242 server. Dev builds append `-dev.N`.
+**Name.** `<OSRS build>-v<our version>`: tag `243.3-v1.0`, title `osrs-runelite 243.3-v1.0`, asset
+`osrs-runelite-243.3-v1.0.apk`. The OSRS build is read from the repacked `base.apk` (`versionName`); its major number is
+the game revision the build speaks, so a 243.3 build needs a revision-243 server. Dev builds append `-dev.N`.
 `VERSION` holds our next version only (0.1, 0.1.1, 1.0.1) and must be above every released one.
 
 **Assets.** Every release attaches:

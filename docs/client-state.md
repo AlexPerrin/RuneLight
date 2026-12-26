@@ -2,9 +2,9 @@
 
 Short current-state doc for the client track (docs/workflow.md "State"). Rewrite it; don't append.
 History: docs/client-handoff.md (per-gen log; the last entry holds gens 41-46 and host-menu-entry-removal, moved here
-from this file). Tasks and blockers: `python3 ~/osrs-harness/hd.py status`. Last rewrite: 2026-10-31, client dev (client-login-index-log: the login screen pages); before that 2026-10-30, client dev
-(the change that made the Agent_Phone emulator the only device in docs and scripts; the adb tools require `ANDROID_SERIAL`;
-`tools/plugin-test.sh` signs in through `~/osrs-harness/bench/emulator_login.py`), merged with client-devtools-menu-actions.
+from this file). Tasks and blockers: `python3 ~/osrs-harness/hd.py status`. Last rewrite: 2026-12-26, client dev
+(client-state-doc-server-address: the server's address, the login screen pages, the last release). The adb tools require
+`ANDROID_SERIAL`; `tools/plugin-test.sh` signs in through `~/osrs-harness/bench/emulator_login.py`.
 
 ## What this is
 
@@ -12,10 +12,13 @@ from this file). Tasks and blockers: `python3 ~/osrs-harness/hd.py status`. Last
   the game thread and embeds the Java plugin host (host/). The host runs unmodified RuneLite plugins on ART: core
   plugins from the bundled client jar, Plugin Hub plugins built from source (`host/plugins/hub/build.sh`).
 - Tested on each agent's own Agent_Phone emulator (Android Studio AVD, Medium Phone profile, x86_64 API 37 image with
-  arm64 translation; harness skill `test-instances`; adb `emulator-<port>` in `ANDROID_SERIAL`; the app's uid is assigned at install, read it with `dumpsys package`) against OpenRune (game `10.0.2.2:43594`,
-  sidecar `10.0.2.2:8080` serving jav_config, digest and payments param 2; LOCAL_AUTH sign-in at Central's http
-  `10.0.2.2:8084`, jav_config params 11, 20, 22 and 28: discovery, oauth2/auth in Chrome, oauth2/token, game-session
-  sessions, accounts and tokens, then the login as the signed-in account).
+  arm64 translation; harness skill `test-instances`; adb `emulator-<port>` in `ANDROID_SERIAL`; the app's uid is assigned at install, read it with `dumpsys package`) against OpenRune. The app reads
+  its server on the mobile's own loopback, which `adb reverse` maps to the host's ports: the game at `127.0.0.1:43594`, and
+  Central's http at `127.0.0.1:8443` for jav_config and the LOCAL_AUTH sign-in (jav_config params 11, 20, 22 and 28:
+  discovery, oauth2/auth in Chrome, oauth2/token, game-session sessions, accounts and tokens, then the login as the
+  signed-in account). `./check` and `tools/release-dev.sh` build for that address; `tools/repack.sh` run alone with
+  `OPENRUNE=1` defaults to `SERVER=10.0.2.2:8080`, so give it `SERVER=127.0.0.1:8443`. On a mobile of the test stack
+  `10.0.2.2:443` is the allowlist relay to `api.runelite.net` and `static.runelite.net`, not the server.
 - API coverage and each plugin's status: docs/plugin-host.md. Addresses: docs/offsets.md (ELF; Ghidra = ELF + 0x100000).
 - Privacy patches and Network QA: docs/app-telemetry.md (read it before any build that touches networking).
 
@@ -58,14 +61,17 @@ trails it while the actor walks and which overlays, the minimap position and the
 
 The host logs `osrsrl-host: LoginIndex <n>` once on entering LOGIN_SCREEN and on each change of the page while there
 (`Host` CLIENT_TICK, `Native.loginIndex`); device and desktop login tools wait on it. Read on Agent_Phone (2400x1080
-landscape, canvas = screen points) on a fresh install (client-login-index-log, evidence/client-login-index-log):
+landscape, canvas = screen points) on a fresh install (client-login-index-log, evidence/client-login-index-log).
+A first sign-in on build 243.3 logs 0, 12, 30, 10, then 37 and 30 after Play Now, before LOGGING_IN; a relaunch while
+signed in logs 30, 10, then 37 and 30 after Play Now:
 
 | n | page | buttons (bounds) |
 |---|------|------------------|
 | 0 | welcome, signed out | Sign in with Google [905,475][1495,558]; Sign in with Email / Username [905,575][1495,658] |
 | 12 | terms dialog (after either sign-in button on a fresh install, not at launch) | Accept [882,603][1184,686]; Decline [1213,603][1515,686]; its text links (terms of use, privacy policy, EULA) are at y 455-525 |
-| 30 | waiting on the browser sign-in (AppAuth opens Chrome at Central's 10.0.2.2:8084/oauth2/auth; Chrome's first run asks "Use without an account"; with no dev account set, Central's form asks Username and Password, and each mobile signs in as its own account, so parallel mobiles do not refuse each other Duplicate) and briefly after Play Now, before LOGGING_IN | none on the canvas |
+| 30 | waiting on the browser sign-in (AppAuth opens Chrome at Central's sign-in, http://127.0.0.1:8443; Chrome's first run asks "Use without an account"; with no dev account set, Central's form asks Username and Password, and each mobile signs in as its own account, so parallel mobiles do not refuse each other Duplicate); also briefly on a relaunch while signed in, before 10, and after Play Now, between 37 and LOGGING_IN | none on the canvas |
 | 10 | welcome, signed in | Play Now [973,475][1422,612]; Sign out [1048,645][1350,727] |
+| 37 | seen for under 0.2 s after Play Now, before 30; what it shows is not known | not read |
 
 On every page the footer links (Terms and Conditions, Privacy Policy, Software Licence, Do Not Sell) are at y 960-1012
 and World / Tap to switch at [450,925][655,995]: never tap there. What the client's API does in game:
@@ -86,11 +92,10 @@ game, is held and read back as the sprites will take it; the GraphicsObject and 
 
 ## Releases and tooling
 
-- **v0.1.0**: release gate PASS at 09c05c9 (qa/client-0.1.0.md; notes draft qa/client-0.1.0-notes.md). Everything since
-  (gens 41-46, host-menu-entry-removal) is on master on the dev's check.
+- The last published release is **v0.1.2** (2e7a849, 2026-10-25). `VERSION` holds the next version, 0.1.3.
 - Android Studio emulator (Windows SDK, AVD `Agent_Phone`, x86_64 API 37 image with arm64 translation) runs the single
-  APK: `env -u HOME emulator.exe -avd Agent_Phone -read-only -gpu swiftshader_indirect -port <free even port>` (the first sign-in opens Chrome: "Stay signed out"; `pm grant com.android.chrome android.permission.ACCESS_LOCAL_NETWORK`
-  or Chrome shows ERR_LOCAL_NETWORK_PERMISSION_MISSING for 10.0.2.2:8080; close the "Your Privacy" dialog with its X; a
+  APK: `env -u HOME emulator.exe -avd Agent_Phone -read-only -gpu swiftshader_indirect -port <free even port>` (the first sign-in opens Chrome at
+  `127.0.0.1:8443`: "Stay signed out"; close the "Your Privacy" dialog with its X; a
   shell-pushed `files/plugins` dir needs `chmod 777` or the host loads 0 plugins; `adb uninstall com.jagex.oldscape.android`
   before installing, as a guard). Verified 2026-10-24: single APK installs, hooks load, sign-in and LOGGED_IN.
 - **The release artifact is ONE universal APK**, `re/out/osrs-runelite.apk` (client-single-apk, 2026-10-24): `tools/repack.sh`
@@ -290,9 +295,11 @@ game, is held and read back as the sprites will take it; the GraphicsObject and 
   orchestrator's OK.
 - **Destroy confirmations** (interface 584): devtools `widget_action` can't hit its Yes on mobile (the hover lands on the
   scene); tap the Yes component's canvas centre scaled by 1920/894 (`dump_interface 584`, Yes = 584:1).
-- **Network QA** (v0.1.0 gate, and gen 46 for Drop Sounds): only expected hosts (`dns.google` is an expected system
-  lookup); the one GitHub socket is an approved raw.githubusercontent.com sound GET. No GE digest fetch captured yet
-  (task netqa-ge-digest).
+- **Network QA** of the v0.1.0 gate build, and of gen 46 for Drop Sounds, saw only expected hosts (`dns.google` is an
+  expected system lookup); the one GitHub socket was an approved raw.githubusercontent.com sound GET. No GE digest fetch
+  captured yet (task netqa-ge-digest). The 243.3 build of 875b016, on a mobile of the test stack, had sockets only to
+  `127.0.0.1:43594`, `127.0.0.1:8443` and the relay at `10.0.2.2:443`; beside the two runelite.net hosts it looked up
+  `firebaseinstallations.googleapis.com`, `mobile-data.onetrust.io` and `sdk.fra-01.braze.eu`.
 
 ## Open gaps (client)
 
@@ -320,8 +327,8 @@ game, is held and read back as the sprites will take it; the GraphicsObject and 
   `until` loop, or batch taps and `screencap -p /sdcard/...` in one `adb shell "..."` call.
 - **The AVD image ships the official, unpatched app**: `adb uninstall com.jagex.oldscape.android` first, install the repack, stop on any install error, and launch only after `pm path` shows the repack (signer = `re/debug.keystore`). A train deploy restarts the test server and disconnects every client ("You were disconnected from the server": Try again 1197,645, Play Now).
 - Own Android instance: the AVD above with `-read-only -port <free even port>` (adb `emulator-<port>`, 2400x1080 landscape in game) is a
-  separate instance with its own app data, gone when it stops. Fresh each boot: `adb install` the single APK, `pm grant`
-  Chrome, push the default jars, then "Sign in with Email / Username" (1200,640), Accept (1026,668), Chrome "Stay signed
+  separate instance with its own app data, gone when it stops. Fresh each boot: `adb install` the single APK,
+  push the default jars, then "Sign in with Email / Username" (1200,640), Accept (1026,668), Chrome "Stay signed
   out" (540,2087, portrait), the privacy X (2310,165), Play Now (1197,540); it signs in as tester.
 - Slot start/end: `~/osrs-harness/bench/device-restore-check.sh pre <dir>` before touching anything, `check <dir>` at the end (OK/OFF per
   item). Remove test jars and files by name, in a plain `adb shell rm` call of their own, never with wildcards. Hub plugins
