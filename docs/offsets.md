@@ -8,7 +8,10 @@ readelf/objdump). The Ghidra project in `re/ghidra` loads the library at image b
 
 `store.sha256` pins its APK pair under `re/`; the `.so` and Ghidra project are in `re/243.3/`. Every offset of the code,
 242.3 beside 243.3 and how it was found, is a row of `protmap/243.3/native.tsv`; the rows decided by hand, with their
-evidence, are in `native-hand.tsv`.
+evidence, are in `native-hand.tsv`. `./check native` (`tools/protmap/check_native.py`) reads the pinned library and refuses
+an address that is not in the function its row names, and a name or value of `native/` that the rows do not hold.
+`kRunScriptEvent`, the function `script_hooks.cpp` hooks, is ELF `0x5916c4` = Ghidra `0x6916c4`: read back in the 243.3
+project, `FUN_006916c4` starts there.
 
 - **Client**: the sprite array pointers moved +0x18 (crosses `+0x2560`, mapscenes `+0x2508`), the fields from the camera
   block `+0x894d8` up +0x10.

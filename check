@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # The client's checks of one tree. The harness runs it on every merge before it goes live; a clean clone runs it the same way.
-#   ./check [--base <commit>] [--release] [stage...]     stages: lint build privacy apk (default: all, in that order)
+#   ./check [--base <commit>] [--release] [stage...]     stages: lint native build privacy apk (default: all, in that order)
 # exit 0: passed. 1: the tree fails, a line each: FAIL <stage>/<rule> <what> -> <fix>. 75: could not run (the store, a tool, a download).
 # --base: the live commit the tree is compared with; lint reads the lines added since. --release: the APK is not debuggable.
 # OSRS_RE   the store of what git does not hold: the official APK pair store.sha256 pins, RuneLite's jars, the keystore, the
@@ -12,17 +12,18 @@ set -uo pipefail
 cd "$(dirname "$(readlink -f "$0")")" || exit 75
 base=origin/main release=
 while :; do case ${1:-} in --base) base=$2; shift 2 ;; --release) release=1; shift ;; *) break ;; esac; done
-[ $# -gt 0 ] || set -- lint build privacy apk
+[ $# -gt 0 ] || set -- lint native build privacy apk
 out=build/check; mkdir -p "$out"
 failed=0
 fail() { echo "FAIL $*"; failed=1; }
 cannot() { echo "could not run: $*"; exit 75; }
+store=${OSRS_RE:-$(dirname "$(git rev-parse --path-format=absolute --git-common-dir)")/re}
 server=${SERVER:-127.0.0.1:8443}
 modulus=${MODULUS:-$(sed -n 's/^Modulus: //p' "${KEY_PAIR:-/nonexistent}/client.key" 2>/dev/null)}
 apk=re/out/osrs-runelite.apk
 
 store() {  # re/: the store's inputs linked, what a build writes this checkout's own
-  local s=${OSRS_RE:-$(dirname "$(git rev-parse --path-format=absolute --git-common-dir)")/re} e n
+  local s=$store e n
   [ -d re ] && [ ! -L re ] && [ -z "${OSRS_RE:-}" ] && [ "$(readlink -f re)" = "$(readlink -f "$s")" ] && return   # the main checkout: its re/ is the store
   [ -d "$s/runelite" ] || cannot "no store at $s: set OSRS_RE"
   mkdir -p re/host re/devtools-build
@@ -46,6 +47,16 @@ lint() {
   git diff -U0 --no-color "$base" HEAD -- . ':!check' | awk '/^\+\+\+ b\//{f=substr($0,7)} /^\+[^+]/{print f": "substr($0,2)}' \
     | grep -nE 'alexperrin|Alex Perrin|@gmail\.com|C:\\Users|/home/[a-z]+/|/mnt/c/Users|PRIVATE KEY-----' | cut -c1-200 | while IFS= read -r l; do echo "FAIL lint/personal $l -> take it out"; done | tee "$out/personal"
   [ ! -s "$out/personal" ] || failed=1
+}
+
+native() {  # every address and offset native/ uses is a row of protmap/, and each code address is in the function it names
+  local rc=0; python3 tools/protmap/check_native.py "$store" > "$out/offsets.log" 2> "$out/offsets.err" || rc=$?
+  cat "$out/offsets.log"
+  case $rc in
+    0) ;;
+    75) exit 75 ;;
+    *) failed=1; grep -q '^FAIL native/' "$out/offsets.log" || fail "native/check $(tail -1 "$out/offsets.err" | cut -c1-300) -> $out/offsets.err" ;;
+  esac
 }
 
 build() {
@@ -90,6 +101,6 @@ apk() {  # the one installable file a release attaches
 }
 
 for stage; do
-  case $stage in lint|build|privacy|apk) [ $failed = 0 ] && $stage ;; *) echo "stages: lint build privacy apk"; exit 75 ;; esac
+  case $stage in lint|native|build|privacy|apk) [ $failed = 0 ] && $stage ;; *) echo "stages: lint native build privacy apk"; exit 75 ;; esac
 done
 exit $failed

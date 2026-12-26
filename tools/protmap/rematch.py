@@ -19,8 +19,8 @@ none, flagged changed where the bodies differ; and the build's record protmap/<b
                  to a callee by address (Client + X in an argument register) moves as one block: its new base (the
                  matched call sites' add) plus the field's place in the callee's reads gives each Client field inside
                  it, overruling the field's own votes when the struct is anchored (apply_structs). Generated only:
-                 a decided row goes in protmap/<build>/native-hand.tsv (file, name, value, reason), applied over the
-                 tool's reading, rematch.txt naming each hand row the tool now contradicts or gives too.
+                 a decided row goes in protmap/<build>/native-hand.tsv (file, name, kind, value, reason), applied over
+                 the tool's reading, rematch.txt naming each hand row the tool now contradicts or gives too.
   native.inc     the kBuilds entry of native/src/game.cpp for this build, from native.tsv
 and protmap/<build>/anchors.json from protmap/<prev>/anchors.json (the .so and project of re/<build>, the
 dispatcher by the function map, prev = <prev>, RSProt of the build's revision). client-port-<rev> applies native.inc
@@ -116,6 +116,11 @@ def match_functions(old, new, idx):
 
 # ---- native offsets -------------------------------------------------------------------------------------------
 
+def strip_comments(text):
+    """C++ source without its comments and strings, each line where it was."""
+    return re.sub(r'//[^\n]*|/\*.*?\*/|"(?:\\.|[^"\\\n])*"', lambda m: ' ' + '\n' * m.group().count('\n'), text, flags=re.S)
+
+
 def native_items():
     """[(file, name, kind, value, context addresses)]: kind addr (an ELF address), off (a struct offset),
     code (the first instruction words at an address item), section (an ELF section bound)."""
@@ -137,18 +142,23 @@ def native_items():
     name, ids, vals = entries[-1]  # the newest build the sources hold
     assert len(vals) == len(fields), 'game.cpp: %d Layout fields, %d values in %s' % (len(fields), len(vals), name)
     items += [('game.cpp', n, k, v, c) for (n, k, c), v in zip(fields, vals)]
-    for f in ('game.cpp', 'script_hooks.cpp', 'draw_hide.cpp', 'npc_probe.cpp', 'friends_probe.cpp', 'jni_bridge.cpp'):
-        text = open(os.path.join(REPO, 'native', 'src', f)).read()
-        for m in re.finditer(r'constexpr (uintptr_t|uint32_t) ([^;]+);', text):  # game.cpp: beside its Build entry
-            for d in re.split(r',\s*(?=k[A-Z])', m.group(2)):
-                mm = re.match(r'\s*(k\w+)(\[\d+\])?\s*=\s*(\{[^}]*\}|0x[0-9a-fA-F]+)', d)
+    for f in sorted(os.listdir(os.path.join(REPO, 'native', 'src')), key=lambda f: (f != 'game.cpp', f)):
+        if not f.endswith(('.cpp', '.h')):
+            continue
+        text = strip_comments(open(os.path.join(REPO, 'native', 'src', f)).read())
+        for m in re.finditer(r'\b(const|constexpr) (uintptr_t|uint32_t) ([^;()]+);', text):  # game.cpp: beside its Build entry
+            for d in re.split(r',(?![^{]*\})', m.group(3)):
+                mm = re.match(r'\s*(\w+)\s*(\[\d*\])?\s*(?:=\s*)?(\{\s*0x[^}]*\}|\{?\s*0x[0-9a-fA-F]+[uUlL]*\s*\}?)\s*$', d)
                 if not mm:
                     continue
                 n, arr, v = mm.groups()
+                v = v if arr else v.strip('{} \nuUlL')
                 if arr:
-                    items.append((f, n, 'code', [int(x, 16) for x in re.findall(r'0x[0-9a-f]+', v)], []))
+                    words = [int(x, 16) for x in re.findall(r'0x[0-9a-fA-F]+', v)]
+                    if m.group(1) == 'constexpr' or min(words) >= 0x10000:  # else offsets, read at their line below
+                        items.append((f, n, 'code', words, []))
                 else:
-                    items.append((f, n, 'addr' if m.group(1) == 'uintptr_t' else 'off', int(v, 16), []))
+                    items.append((f, n, 'addr' if m.group(2) == 'uintptr_t' else 'off', int(v, 16), []))
     known = {v for _, _, k, v, _ in items if k in ('addr', 'off')}  # an inline use of a named value: ported as it is
     for f in sorted(os.listdir(os.path.join(REPO, 'native', 'src'))):  # struct offsets written inline in code
         if not f.endswith('.cpp'):
@@ -417,15 +427,16 @@ def port_native(old, new, idx, lidx, fmap, items):
 
 
 def read_hand(path):
-    """[(file, name, value, reason)] of protmap/<build>/native-hand.tsv (absent: none)."""
+    """[(file, name, kind, value, reason)] of protmap/<build>/native-hand.tsv (absent: none); kind: text (an address in
+    .text), data (one outside it), off (a struct offset), code (instruction words)."""
     if not os.path.exists(path):
         return []
     out = []
     for line in open(path):
         if line.startswith('#') or not line.strip():
             continue
-        f, n, v, reason = line.rstrip('\n').split('\t', 3)
-        out.append((f, n, int(v, 16), reason))
+        f, n, k, v, reason = line.rstrip('\n').split('\t', 4)
+        out.append((f, n, k, [int(x, 16) for x in re.findall(r'0x[0-9a-f]+', v)] if k == 'code' else int(v, 16), reason))
     return out
 
 
@@ -435,7 +446,7 @@ def apply_hand(rows, hand):
     another value), one it now gives too (the hand row can go), one naming no item."""
     at = {(r[0], r[1]): i for i, r in enumerate(rows)}
     out, contra, agree, missing = list(rows), [], [], []
-    for f, n, v, reason in hand:
+    for f, n, _kind, v, reason in hand:
         i = at.get((f, n))
         if i is None:
             missing.append('%s %s' % (f, n))

@@ -16,7 +16,7 @@ build is derived from its predecessor in the archive, two commands:
    matched in this one (`re/<build>/match/functions.tsv`), the dispatcher carried into `protmap/<build>/anchors.json`,
    and the client's native offsets carried from the build the sources target into `protmap/<build>/native.tsv` and
    `native.inc` (the `kBuilds` entry of native/src/game.cpp), with `rematch.txt` counting the diff. `native.tsv` is
-   generated only: a row a person decides (Ghidra) goes in `protmap/<build>/native-hand.tsv` (file, name, value,
+   generated only: a row a person decides (Ghidra) goes in `protmap/<build>/native-hand.tsv` (file, name, kind, value,
    reason), which rematch.py applies over its own reading, `rematch.txt` naming each hand row the tool now
    contradicts (to re-check) or gives too (to drop).
 2. `tools/protmap/protmap.py all <build>` (extract, match, extinfo, check, generate) writes the rest of `protmap/<build>/`:
