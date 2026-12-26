@@ -559,7 +559,10 @@ public final class Host {
             case CLIENT_TICK:
                 cycleStamp++;
                 AndroidWidget.reapplyHidden();
-                if (client instanceof AndroidClient) ((AndroidClient) client).syncModIcons();
+                if (client instanceof AndroidClient) {
+                    ((AndroidClient) client).syncModIcons();
+                    ((AndroidClient) client).applyInventoryDragDelay();
+                }
                 KeyRouter.syncShift();
                 bus.post(clientTick);
                 WidgetListeners.runCycle(client);
@@ -619,6 +622,7 @@ public final class Host {
                 AndroidMenu.onCycle();
                 ((AndroidClient) client).fetchWantedDbFields();
                 HostSprites.onCycle(client);
+                ((AndroidClient) client).drawMinimapTiles();
                 applyDrawListeners();
                 if (cycleStamp % 10 == 0) ((AndroidClient) client).applyMapDots();
                 Sidebar.onCycle();
@@ -897,7 +901,7 @@ public final class Host {
             }
             case AREA_SOUND_EFFECT: {
                 // SOUND_AREA zone prots and actor/loc animation frame sounds with a range, before the
-                // game queues them (inline hook on 0x4ae650); consume() drops the sound. Source: the
+                // game queues them (inline hook on 0x4b9170); consume() drops the sound. Source: the
                 // NPC/player at the animated position (animation sounds), else null as desktop's
                 // packet sounds. // unverified: on the device
                 if (!bus.hasSubscribers(net.runelite.api.events.AreaSoundEffectPlayed.class)) break;
@@ -1062,6 +1066,10 @@ public final class Host {
         AndroidClient ac = (AndroidClient) client;
         ac.beginScriptEvent();
         try {
+            if (phase == 5) {  // the game dispatched a widget event to a slot holding a Java listener (WidgetListeners)
+                WidgetListeners.runGameEvent(ac, id);
+                return;
+            }
             if (phase == 3 || phase == 4) {  // a watched instruction (ScriptCallbacks)
                 ScriptCallbacks.onOp(bus, ac, phase, id & 0xffff, id >>> 16);
                 return;

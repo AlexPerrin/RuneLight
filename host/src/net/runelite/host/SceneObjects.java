@@ -89,6 +89,11 @@ final class SceneObjects {
             int sx = packed[i + 4] >>> 8 & 0xff, sy = packed[i + 4] & 0xff;
             AndroidTileObject o = AndroidTileObject.create(layer, baseX + x, baseY + y, plane, packed[i + 1], tag, sx, sy);
             if (o == null || plane >= 4 || x >= SIZE || y >= SIZE) continue;
+            if (o instanceof AndroidTileObject.Ground && Host.client() instanceof AndroidClient
+                    && ((AndroidClient) Host.client()).lowDetailDrops(o.getId())) {  // changeMemoryMode(true)
+                Native.removeGroundObject(plane, x, y);
+                continue;
+            }
             AndroidTileObject old = objects.get(o.key());
             if (old != null) o = old;
             else spawned.add(o);
@@ -200,6 +205,27 @@ final class SceneObjects {
         EventBus bus = this.bus;
         AndroidWorldView wv = Host.worldView();
         if (bus != null) postDespawn(bus, g, wv.getBaseX(), wv.getBaseY());
+    }
+
+    /**
+     * Scene.removeGameObject: the game's scenery object leaves every tile it covers (scene only, as
+     * desktop) and GameObjectDespawned is posted at once, as removeGround does. Back on the scene's rebuild.
+     */
+    synchronized boolean removeGame(AndroidTileObject.Game g) {
+        AndroidWorldView wv = Host.worldView();
+        int x = g.worldX - wv.getBaseX(), y = g.worldY - wv.getBaseY();
+        if (g.plane < 0 || g.plane >= 4 || x < 0 || x >= SIZE || y < 0 || y >= SIZE) return false;
+        if (!Native.sceneRemoveGameObject(g.plane, x, y, g.tag)) return false;
+        if (tiles != null)
+            for (int dx = 0; dx < g.sizeX && x + dx < SIZE; dx++)
+                for (int dy = 0; dy < g.sizeY && y + dy < SIZE; dy++) {
+                    Contents c = tiles[g.plane][x + dx][y + dy];
+                    if (c != null) c.games.remove(g);
+                }
+        if (objects.remove(g.key()) == null) return true;
+        EventBus bus = this.bus;
+        if (bus != null) postDespawn(bus, g, wv.getBaseX(), wv.getBaseY());
+        return true;
     }
 
     /**

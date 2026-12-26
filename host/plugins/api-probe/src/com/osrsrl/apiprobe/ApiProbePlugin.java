@@ -69,14 +69,71 @@ public class ApiProbePlugin extends Plugin {
         EXCLUDED.put(API + "widgets.JavaScriptCallback", "a plugin's widget listener: the client calls it");
         EXCLUDED.put(API + "TileFunction", "a plugin's minimap tile drawer: the client calls it");
         EXCLUDED.put(API + "ClientConfiguration", "RuneLite's loader implements it (RSAppletStub) and hands it to GameEngine.setConfiguration");
+        // One method: interface + "." + name.
+        EXCLUDED.put(API + "Client.setCameraMouseButtonMask", "the game starts its camera drag (touch state 8) from a touch only: its input dispatcher sends a mouse's right and middle buttons to their own listeners, never to the touch state machine, so no button can be selected (the host keeps it a no-op)");
     }
 
     /**
      * Rows that change what the server or the session sees, run one at a time after every other row, each once
      * the previous one's check is done: a client-side close of a modal the run set-up opened, then a walk onto the
-     * player's own tile (the server closes its modal too, and the fight stops), then a scene reload.
+     * player's own tile (the server closes its modal too, and the fight stops), then touches and wheel notches on a
+     * probe child mid-scene and camera drags on the scene (real input, with no modal over the scene), then low memory
+     * mode (it drops scene decorations; off, it reloads the scene). The session's state, world and login are never changed
+     * (SESSION): a probe that logs out or hops never reaches its report.
      */
-    static final List<String> LAST = Arrays.asList("Client.closeInterface", "Client.menuAction", "Client.setGameState");
+    static final List<String> LAST = Arrays.asList("Client.closeInterface", "Client.menuAction", "Widget.setOnClickListener", "Widget.setOnHoldListener",
+        "Widget.setOnReleaseListener", "Widget.setOnMouseOverListener", "Widget.setOnMouseLeaveListener", "Widget.setOnMouseRepeatListener",
+        "Widget.setOnScrollWheelListener", "Client.setInvertPitch", "Client.setInvertYaw", "Client.changeMemoryMode");
+
+    /**
+     * The calls that change the session, by key (interface.name + parameter count), each with what it would do: the probe
+     * never calls them (each row is skipped with that reason), so it stays logged in on its world until its report.
+     */
+    static final Map<String, String> SESSION = new LinkedHashMap<>();
+    static {
+        SESSION.put("Client.setGameState1", "sets the game state (LOADING rebuilds the scene; another state leaves the logged-in session)");
+        SESSION.put("Client.openWorldHopper0", "the logout tab's World Switcher op (182:3): the server opens the world switcher, a hop's first step");
+        SESSION.put("Client.hopToWorld1", "the world switcher's Switch op (69:18[world]): the server logs the session out (LOGOUT_TRANSFER) and in again on another world");
+    }
+
+    interface Turned { void run(int yaw, int pitch) throws Exception; }
+
+    /**
+     * A drag on the scene through the host canvas, as the devtools drag (press, 8 moves 60 ms apart, release, on a thread
+     * of its own: the game reads a move per cycle), started at the viewport's centre with the pitch target mid-range so it
+     * is not clamped; a tick after the release (the glide is over in a few cycles) the targets' changes go to `then` (yaw
+     * wrapped to -8192..8191).
+     */
+    void cameraDrag(Row row, Turned then) {
+        java.awt.Canvas cv = client.getCanvas();
+        int x = client.getCenterX(), y = client.getCenterY();
+        client.setCameraPitchTarget(0x7fc);
+        int yaw0 = client.getCameraYawTarget(), pitch0 = client.getCameraPitchTarget();
+        Thread t = new Thread(() -> {
+            try {
+                mouse(cv, java.awt.event.MouseEvent.MOUSE_PRESSED, x, y);
+                for (int i = 1; i <= 8; i++) {
+                    Thread.sleep(60);
+                    mouse(cv, java.awt.event.MouseEvent.MOUSE_DRAGGED, x + 20 * i, y + 8 * i);
+                }
+                Thread.sleep(60);
+                mouse(cv, java.awt.event.MouseEvent.MOUSE_RELEASED, x + 160, y + 64);
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+            }
+        }, "api-probe-drag");
+        t.start();
+        later(row, afterDrag(row, t, () -> then.run(((client.getCameraYawTarget() - yaw0 + 8192) & 0x3fff) - 8192, client.getCameraPitchTarget() - pitch0)));
+    }
+
+    /** `then` on the first tick after the drag thread has sent its release. */
+    private Check afterDrag(Row row, Thread t, Check then) {
+        return () -> later(row, t.isAlive() ? afterDrag(row, t, then) : then);
+    }
+
+    private static void mouse(java.awt.Canvas cv, int id, int x, int y) {
+        cv.dispatchEvent(new java.awt.event.MouseEvent(cv, id, System.currentTimeMillis(), 0, x, y, 1, false, java.awt.event.MouseEvent.BUTTON1));
+    }
 
     @Inject private Client client;
     @Inject private EventBus eventBus;
@@ -107,7 +164,7 @@ public class ApiProbePlugin extends Plugin {
             for (String line; (line = r.readLine()) != null; ) {
                 if (line.startsWith("# ")) { apiJar = line.substring(2); continue; }
                 String[] f = line.split("\t");
-                if (EXCLUDED.containsKey(f[0])) continue;
+                if (EXCLUDED.containsKey(f[0]) || EXCLUDED.containsKey(f[0] + "." + f[1])) continue;
                 Row row = new Row();
                 row.iface = f[0];
                 row.name = f[1];
@@ -550,7 +607,11 @@ public class ApiProbePlugin extends Plugin {
         return (Integer) host("Native", "clientInt", new Class<?>[] {int.class}, which);
     }
 
-    static final int CHAT_CYCLE = 3, CHANGED_SKILL_COUNT = 4;  // Native.clientInt indices
+    static final int CHAT_CYCLE = 3, CHANGED_SKILL_COUNT = 4, ORB_SPEED = 5, PITCH_RELAXER = 6;  // Native.clientInt indices
+
+    static int uiScaling() throws Exception {
+        return (Integer) host("Native", "uiScaling", new Class<?>[0]);
+    }
 
     /** setX(v) with a getter getX()/isX(): set an altered value, read it back, restore, read again. */
     private void roundTrip(Row row, Object inst, Method get) throws Exception {
@@ -1017,7 +1078,66 @@ public class ApiProbePlugin extends Plugin {
     }
 
     static final int VARP = 1000, VARBIT = 8119, SOUND = 2266;
-    static final String[] LISTENER_KINDS = {"TIMER", "DRAG", "VAR_TRANSMIT", "STORED", "TARGET_ENTER", "TARGET_LEAVE"};  // WidgetListeners kinds
+    static final String[] LISTENER_KINDS = {"TIMER", "DRAG", "VAR_TRANSMIT", "STORED", "TARGET_ENTER", "TARGET_LEAVE",
+        "CLICK", "HOLD", "RELEASE", "MOUSE_OVER", "MOUSE_LEAVE", "MOUSE_REPEAT", "SCROLL_WHEEL", "DIALOG_ABORT"};  // WidgetListeners kinds
+    static final List<String> GAME_KINDS = Arrays.asList(LISTENER_KINDS).subList(6, LISTENER_KINDS.length);
+
+    /**
+     * The game's own dispatch of a listener the host keeps in the game's slot: a touch on the child (press, 200 ms,
+     * release), then the child moved from under the touch point (the mouse leaves it); a mouse wheel notch over it; or
+     * what the server's TRIGGER_ONDIALOGABORT runs. The child sits mid-scene, over no interface, and doesn't click through.
+     */
+    void gameEvent(Row row, String kind, Widget parent, Widget c, String where, int[] runs, Check clear) throws Exception {
+        c.setOriginalX(Math.max(0, parent.getWidth() / 2 - 40));
+        c.setOriginalY(Math.max(0, parent.getHeight() / 2 - 140));
+        c.setOriginalWidth(80);
+        c.setOriginalHeight(80);
+        c.setNoClickThrough(true);
+        c.revalidate();
+        net.runelite.api.Point at = c.getCanvasLocation();
+        int x = at.getX() + 40, y = at.getY() + 40;
+        String how = kind.equals("DIALOG_ABORT") ? "TRIGGER_ONDIALOGABORT's handler" : kind.equals("SCROLL_WHEEL") ? "a touch at " + x + "," + y + ", then a wheel notch there"
+            : "a touch at " + x + "," + y + " (200 ms), then the child moved from under it";
+        Check done = () -> {
+            int n = runs[0];
+            clear.run();
+            set(row, n > 0 ? "pass" : "mismatch", where + "; the game's dispatch on " + how + " ran it " + n + " times");
+        };
+        if (kind.equals("DIALOG_ABORT")) {
+            if (!(Boolean) host("Native", "triggerDialogAbort", new Class<?>[0])) {
+                clear.run();
+                set(row, "mismatch", where + "; no root interface to abort a dialog on");
+            } else done.run();
+            return;
+        }
+        java.awt.Canvas cv = client.getCanvas();
+        Thread t = new Thread(() -> {
+            try {
+                if (kind.equals("SCROLL_WHEEL")) {  // the game's mouse is where the last touch was: a touch there first
+                    mouse(cv, java.awt.event.MouseEvent.MOUSE_PRESSED, x, y);
+                    Thread.sleep(200);
+                    mouse(cv, java.awt.event.MouseEvent.MOUSE_RELEASED, x, y);
+                    Thread.sleep(200);
+                    cv.dispatchEvent(new java.awt.event.MouseWheelEvent(cv, java.awt.event.MouseEvent.MOUSE_WHEEL, System.currentTimeMillis(), 0, x, y, 0, false,
+                        java.awt.event.MouseWheelEvent.WHEEL_UNIT_SCROLL, 1, 1));
+                    Thread.sleep(200);
+                    return;
+                }
+                mouse(cv, java.awt.event.MouseEvent.MOUSE_PRESSED, x, y);
+                Thread.sleep(200);
+                mouse(cv, java.awt.event.MouseEvent.MOUSE_RELEASED, x, y);
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+            }
+        }, "api-probe-touch");
+        t.start();
+        later(row, afterDrag(row, t, () -> {
+            c.setOriginalX(0);  // from under the touch point: the game's next pass sees the mouse leave
+            c.setOriginalY(0);
+            c.revalidate();
+            later(row, done);
+        }));
+    }
 
     // Setters and hooks without a getter: each effect read where it lands (an event, a game field, host state).
     static {
@@ -1096,6 +1216,193 @@ public class ApiProbePlugin extends Plugin {
             c.setInventoryDragDelay(old);
             p.set(row, read == old + 10 ? "pass" : "mismatch", "149:0[0] drag dead time " + old + " -> setInventoryDragDelay(" + (old + 10) + ") -> " + read);
         });
+        // Camera: each setter's game field (Native.clientInt), set, read, restored.
+        SPECIAL.put("Client.setCameraPitchRelaxerEnabled1", (p, row, inst) -> {
+            int old = clientInt(PITCH_RELAXER);
+            ((Client) inst).setCameraPitchRelaxerEnabled(old == 0);
+            int read = clientInt(PITCH_RELAXER);
+            ((Client) inst).setCameraPitchRelaxerEnabled(old != 0);
+            int back = clientInt(PITCH_RELAXER);
+            p.set(row, read == (old == 0 ? 1 : 0) && back == old ? "pass" : "mismatch", "pitch relaxer (+0x8951c) " + old + " -> " + read + " -> restored " + back);
+        });
+        Special orbSpeed = (p, row, inst) -> {
+            int old = clientInt(ORB_SPEED);
+            row.m.invoke(inst, old + 1);
+            int read = clientInt(ORB_SPEED);
+            row.m.invoke(inst, old);
+            int back = clientInt(ORB_SPEED);
+            p.set(row, read == old + 1 && back == old ? "pass" : "mismatch", "orb/free camera speed (+0x894c4) " + old + " -> set " + (old + 1) + " -> " + read + " -> restored " + back);
+        };
+        SPECIAL.put("Client.setOculusOrbNormalSpeed1", orbSpeed);
+        SPECIAL.put("Client.setFreeCameraSpeed1", orbSpeed);
+        // Login screen text: the game's own field (Native.loginText 0 username, 1 password, 2 PIN), set, read, restored;
+        // a username set is also what getUsername reads.
+        Special loginText = (p, row, inst) -> {
+            int which = row.name.equals("setUsername") ? 0 : row.name.equals("setPassword") ? 1 : 2;
+            Class<?>[] i = {int.class};
+            String old = (String) host("Native", "loginText", i, which), alt = which == 2 ? "123456" : "probe~" + which;
+            row.m.invoke(inst, alt);
+            String read = (String) host("Native", "loginText", i, which);
+            String user = which == 0 ? ((Client) inst).getUsername() : alt;
+            row.m.invoke(inst, old);
+            String back = (String) host("Native", "loginText", i, which);
+            p.set(row, alt.equals(read) && alt.equals(user) && old.equals(back) ? "pass" : "mismatch",
+                "login field " + which + " " + describe(old) + " -> set " + describe(alt) + " -> " + describe(read) + (which == 0 ? " (getUsername " + describe(user) + ")" : "") + " -> restored " + describe(back));
+        };
+        SPECIAL.put("Client.setUsername1", loginText);
+        SPECIAL.put("Client.setPassword1", loginText);
+        SPECIAL.put("Client.setOtp1", loginText);
+        // Title background: the game's two title sprites' pixels (Native.loginBackground {w, h, left(0,0), right(0,0),
+        // hash, held}) after a cycle with a two-colour background (left half green, right half blue), then the game's own again.
+        // In game the sprites are freed: the background read is the one held for them (held 1), applied when the title loads.
+        SPECIAL.put("Client.setLoginScreen1", (p, row, inst) -> {
+            Client c = (Client) inst;
+            int[] old = (int[]) host("Native", "loginBackground", new Class<?>[0]);
+            if (old == null) { p.set(row, "mismatch", "no title background readable"); return; }
+            c.setLoginScreen(c.createSpritePixels(new int[] {0x00ff00, 0x0000ff}, 2, 1));
+            p.later(row, () -> {
+                int[] read = (int[]) host("Native", "loginBackground", new Class<?>[0]);
+                c.setLoginScreen(null);
+                p.later(row, () -> {
+                    int[] back = (int[]) host("Native", "loginBackground", new Class<?>[0]);
+                    boolean ok = read != null && read[2] == 0xff00ff00 && read[3] == 0xff0000ff && back != null && back[4] == old[4];
+                    p.set(row, ok ? "pass" : "mismatch", "title sprites {w, h, left(0,0), right(0,0), hash, held} " + Arrays.toString(old)
+                        + " -> setLoginScreen(green|blue) -> " + Arrays.toString(read) + " -> setLoginScreen(null) -> " + Arrays.toString(back));
+                });
+            });
+        });
+        // Login fire: the hook on its draw (0x4d5f30) draws it only while on; read back, restored.
+        SPECIAL.put("Client.setShouldRenderLoginScreenFire1", (p, row, inst) -> {
+            boolean old = (Boolean) host("Native", "loginFire", new Class<?>[0]);
+            ((Client) inst).setShouldRenderLoginScreenFire(!old);
+            boolean read = (Boolean) host("Native", "loginFire", new Class<?>[0]);
+            ((Client) inst).setShouldRenderLoginScreenFire(old);
+            boolean back = (Boolean) host("Native", "loginFire", new Class<?>[0]);
+            p.set(row, read == !old && back == old ? "pass" : "mismatch", "fire drawn " + old + " -> " + read + " -> restored " + back);
+        });
+        // The touch camera's drag sensitivity (settings +0x82c): the game's own times the multiplier.
+        SPECIAL.put("Client.setCameraSpeed1", (p, row, inst) -> {
+            float old = (Float) host("Native", "cameraSensitivity", new Class<?>[0]);
+            ((Client) inst).setCameraSpeed(2f);
+            float read = (Float) host("Native", "cameraSensitivity", new Class<?>[0]);
+            ((Client) inst).setCameraSpeed(1f);
+            float back = (Float) host("Native", "cameraSensitivity", new Class<?>[0]);
+            p.set(row, old != 0 && read == old * 2 && back == old ? "pass" : "mismatch", "drag sensitivity " + old + " -> setCameraSpeed(2) -> " + read + " -> setCameraSpeed(1) -> " + back);
+        });
+        // Display and engine: each setter's game state (Native), set, read, restored.
+        SPECIAL.put("Client.setGpuFlags1", (p, row, inst) -> {
+            Client c = (Client) inst;
+            c.setGpuFlags(1);
+            boolean on = c.isGpu();
+            c.setGpuFlags(0);
+            p.set(row, on && !c.isGpu() ? "pass" : "mismatch", "setGpuFlags(1) -> isGpu " + on + " -> setGpuFlags(0) -> " + c.isGpu());
+        });
+        // Stretched mode is the game's UiScaling: 100 + scalingFactor while enabled, whole hundreds with integer
+        // scaling; the UI canvas follows (surface / scale, held at the game's minimum size).
+        Special stretch = (p, row, inst) -> {
+            Client c = (Client) inst;
+            int own = uiScaling();
+            boolean was = c.isStretchedEnabled();
+            c.setScalingFactor(50);
+            c.setStretchedEnabled(true);
+            int plain = uiScaling();
+            int[] d = (int[]) host("Native", "display", new Class<?>[0]);
+            c.setStretchedIntegerScaling(true);
+            int whole = uiScaling();
+            c.setStretchedIntegerScaling(false);
+            c.setStretchedKeepAspectRatio(true);
+            int[] k = (int[]) host("Native", "display", new Class<?>[0]);
+            boolean keep = (Boolean) inst.getClass().getMethod("isStretchedKeepAspectRatio").invoke(inst);
+            c.setStretchedKeepAspectRatio(false);
+            c.setScalingFactor(0);
+            c.setStretchedEnabled(was);
+            int back = uiScaling();
+            // The canvas keeps the surface's aspect (within a pixel of rounding) at the scale asked.
+            boolean aspect = k != null && Math.abs((long) k[2] * k[1] - (long) k[3] * k[0]) <= Math.max(k[0], k[1]);
+            boolean ok = plain == 150 && d != null && d[4] == 1500 && whole == 100 && keep && aspect && back == own;
+            p.set(row, ok ? "pass" : "mismatch", "UiScaling " + own + " -> stretched, factor 50: " + plain + " (display " + Arrays.toString(d)
+                + ") -> integer scaling: " + whole + " -> keep aspect " + keep + ": display " + Arrays.toString(k) + " -> restored " + back);
+        };
+        SPECIAL.put("Client.setScalingFactor1", stretch);
+        SPECIAL.put("Client.setStretchedIntegerScaling1", stretch);
+        SPECIAL.put("Client.setStretchedKeepAspectRatio1", stretch);
+        // Unlocked fps is the game's FpsLimit setting: the target while unlocked, the game's own back when locked.
+        Special fps = (p, row, inst) -> {
+            Client c = (Client) inst;
+            int own = (Integer) host("Native", "fpsLimit", new Class<?>[0]);
+            c.setUnlockedFpsTarget(30);
+            c.setUnlockedFps(true);
+            int read = (Integer) host("Native", "fpsLimit", new Class<?>[0]);
+            c.setUnlockedFps(false);
+            int back = (Integer) host("Native", "fpsLimit", new Class<?>[0]);
+            c.setUnlockedFpsTarget(0);
+            p.set(row, read == 30 && back == own ? "pass" : "mismatch", "FpsLimit " + own + " -> target 30, unlocked -> " + read + " -> locked -> " + back);
+        };
+        SPECIAL.put("Client.setUnlockedFps1", fps);
+        SPECIAL.put("Client.setUnlockedFpsTarget1", fps);
+        // The compass is the game's sprite 169: a solid sprite of its size, read back, then the game's again.
+        SPECIAL.put("Client.setCompass1", (p, row, inst) -> {
+            Client c = (Client) inst;
+            int[] orig = (int[]) host("Native", "sprite", new Class<?>[] {int.class}, 169);
+            if (orig == null) { p.set(row, "skipped", "sprite 169 not loaded"); return; }
+            int w = orig[0], h = orig[1];
+            int[] px = new int[w * h];
+            Arrays.fill(px, 0xff00ff);
+            c.setCompass(c.createSpritePixels(px, w, h));
+            int[] read = (int[]) host("Native", "sprite", new Class<?>[] {int.class}, 169);
+            c.setCompass(null);
+            int[] back = (int[]) host("Native", "sprite", new Class<?>[] {int.class}, 169);
+            boolean set = read != null && read.length == orig.length && (read[2] & 0xffffff) == 0xff00ff && (read[read.length - 1] & 0xffffff) == 0xff00ff;
+            p.set(row, set && Arrays.equals(back, orig) ? "pass" : "mismatch", "sprite 169 " + w + "x" + h + ": setCompass(solid 0xff00ff) -> "
+                + (read == null ? "null" : String.format("%06x", read[2] & 0xffffff)) + " -> setCompass(null) -> " + (Arrays.equals(back, orig) ? "the game's again" : "differs"));
+        });
+        // The drawer fills the player's tile on the next minimap build; the game's raster holds it, then is redrawn.
+        SPECIAL.put("Client.setMinimapTileDrawer1", (p, row, inst) -> {
+            Client c = (Client) inst;
+            LocalPoint lp = c.getLocalPlayer().getLocalLocation();
+            int sx = lp.getSceneX(), sy = lp.getSceneY(), plane = c.getPlane();
+            int[] calls = {0}, rect = new int[4];
+            c.setMinimapTileDrawer((tile, x, y, px0, py0, px1, py1) -> {
+                calls[0]++;
+                if (x == sx && y == sy) {
+                    rect[0] = px0; rect[1] = py0; rect[2] = px1; rect[3] = py1;
+                    c.getRasterizer().fillRectangle(px0, py0, px1 - px0, py1 - py0, 0xff00ff);
+                }
+            });
+            host("Native", "drawMinimap", new Class<?>[] {int.class}, plane);  // the game's build runs (twice: it puts its image back)
+            p.later(row, () -> {
+                int[] r = (int[]) host("Native", "minimapRaster", new Class<?>[0]);
+                int px = r == null || rect[2] == 0 ? -1 : r[2 + (rect[1] + 1) * r[0] + rect[0] + 1] & 0xffffff;
+                c.setMinimapTileDrawer(null);
+                host("Native", "drawMinimap", new Class<?>[] {int.class}, plane);  // the game's own image again
+                p.set(row, calls[0] > 0 && px == 0xff00ff ? "pass" : "mismatch", "drawer called for " + calls[0] + " tiles; player's tile " + sx + "," + sy
+                    + " at " + Arrays.toString(rect) + " in the game's minimap raster: " + (px < 0 ? "not drawn" : String.format("%06x", px)));
+            });
+        });
+        // resizeCanvas: the game's layout at the current surface; the root interface (the canvas plugins see) has the game's canvas size.
+        SPECIAL.put("GameEngine.resizeCanvas0", (p, row, inst) -> {
+            Client c = (Client) inst;
+            c.resizeCanvas();
+            int[] d = (int[]) host("Native", "display", new Class<?>[0]);
+            boolean ok = d != null && d[2] == c.getCanvasWidth() && d[3] == c.getCanvasHeight() && d[2] > 0;
+            p.set(row, ok ? "pass" : "mismatch", "display " + Arrays.toString(d) + "; canvas " + c.getCanvasWidth() + "x" + c.getCanvasHeight());
+        });
+        // The Android app starts its own engine and never holds startup: the state both produce on desktop holds.
+        Special started = (p, row, inst) -> {
+            Client c = (Client) inst;
+            row.m.invoke(inst);
+            Thread t = c.getClientThread();
+            boolean ok = t != null && t.isAlive() && c.getGameState().getState() >= GameState.LOGIN_SCREEN.getState();
+            p.set(row, ok ? "pass" : "mismatch", "client thread " + t + " alive, game state " + c.getGameState());
+        };
+        SPECIAL.put("GameEngine.initialize0", started);
+        SPECIAL.put("GameEngine.unblockStartup0", started);
+        SPECIAL.put("GameEngine.setConfiguration1", (p, row, inst) -> {
+            Object cfg = p.arg(net.runelite.api.ClientConfiguration.class);
+            ((Client) inst).setConfiguration((net.runelite.api.ClientConfiguration) cfg);
+            Object kept = fields(inst).get("AndroidClient.configuration");
+            p.set(row, kept == cfg ? "pass" : "mismatch", "configuration kept: " + (kept == cfg));
+        });
         // Sounds: the SoundEffectPlayed / AreaSoundEffectPlayed the game's queue raises, read on the next tick.
         // Each overload uses its own id, so their events don't mix.
         Special sound = (p, row, inst) -> {
@@ -1116,7 +1423,8 @@ public class ApiProbePlugin extends Plugin {
                     + ", AreaSoundEffectPlayed " + (a == null ? "none" : "at " + a.getSceneX() + "," + a.getSceneY() + " range " + a.getRange() + " delay " + a.getDelay());
                 boolean ok;
                 if (n == 1) ok = s != null && s.getDelay() == 0;
-                else if (n == 2) { ok = false; ev += "; volume 32 is not applied (desktop plays it at that volume)"; }
+                // Desktop plays (id, volume) straight into the mixer: no queue, so neither event.
+                else if (n == 2) ok = s == null && a == null;
                 else ok = a != null && a.getSceneX() == x && a.getSceneY() == y && a.getRange() == 1 && a.getDelay() == (n == 5 ? 5 : 0);
                 if (n >= 4) ev += "; asked at " + x + "," + y + " range 1";
                 p.set(row, ok ? "pass" : "mismatch", ev);
@@ -1243,6 +1551,10 @@ public class ApiProbePlugin extends Plugin {
                 parent.deleteAllChildren();
             };
             Class<?> cl = Client.class;
+            if (GAME_KINDS.contains(kind)) {
+                p.gameEvent(row, kind, parent, c, where, runs, clear);
+                return;
+            }
             if ("TIMER".equals(kind)) {
                 p.later(row, () -> {
                     int n = runs[0];
@@ -1266,8 +1578,8 @@ public class ApiProbePlugin extends Plugin {
             SPECIAL.put("Widget.setOn" + l + "Listener1", listener);
     }
 
-    // Session and server-visible methods. A client script that only reads (quest_status_get), a world that is the
-    // current one, and the LAST rows, which each undo or settle what they do (see LAST).
+    // Session and server-visible methods. A client script that only reads (quest_status_get), a world change put back at
+    // once, and the LAST rows, which each undo or settle what they do (see LAST).
     static final int QUEST = net.runelite.api.Quest.COOKS_ASSISTANT.getId();
 
     static {
@@ -1289,13 +1601,28 @@ public class ApiProbePlugin extends Plugin {
         // Ends the client (desktop's stopNow exits RuneLite): called after the report is written (finish); tools/api-probe.sh
         // records whether the app process ended.
         SPECIAL.put("Client.stopNow0", (p, row, inst) -> { p.stopRow = row; p.set(row, "called", "called after this report is written: tools/api-probe.sh records whether the app process ends"); });
+        // Calls that change the session (its game state, its world): never invoked, so the probe stays logged in on its world
+        // and writes its report (on desktop a hop's relog ended logged out, the report never written).
+        SESSION.forEach((key, why) -> SPECIAL.put(key, (p, row, inst) -> p.set(row, "skipped", why + "; the probe changes no session, so it is not called")));
         SPECIAL.put("Client.runScript1", script);
         SPECIAL.put("ScriptEvent.run0", script);
-        // Desktop sets the world the next login uses: no getter, so the client's fields are compared around it.
+        // Sets the world the next login connects to: another id on the same host, read back by getWorld, then the current one again.
         SPECIAL.put("Client.changeWorld1", (p, row, inst) -> {
-            int before = p.client.getWorld();
-            p.noGetter(row, inst);
-            row.evidence += "; world " + before + ", asked for world " + before + ", getWorld after " + p.client.getWorld();
+            Client c = p.client;
+            int before = c.getWorld();
+            String host = c.getWorldHost();
+            if (host == null) { p.set(row, "skipped", "no world host (getWorldHost null)"); return; }
+            net.runelite.api.World w = c.createWorld();
+            w.setId(before + 1);
+            w.setTypes(c.getWorldType());
+            w.setAddress(host);
+            c.changeWorld(w);
+            int asked = c.getWorld();
+            w.setId(before);
+            c.changeWorld(w);
+            int back = c.getWorld();
+            p.set(row, asked == before + 1 && back == before ? "pass" : "mismatch", "world " + before + "; changeWorld(" + (before + 1) + " at " + host
+                + ") -> getWorld " + asked + "; changeWorld(" + before + ") -> getWorld " + back);
         });
         // A modal interface the run set-up opened (probewait "modal"), closed client-side as desktop does; the server
         // still has it open until the next row's walk closes it there (its move handler closes modals).
@@ -1324,8 +1651,145 @@ public class ApiProbePlugin extends Plugin {
             }
             p.set(row, ok ? "pass" : "mismatch", ev.toString());
         });
+        // openInterface on a side panel the game has open (skills 320, else the first other non-modal one but the inventory):
+        // closed client-side first, then opened again into the same component, so the session ends as it began.
+        SPECIAL.put("Client.openInterface3", (p, row, inst) -> {
+            Client c = (Client) inst;
+            net.runelite.api.WidgetNode side = null;
+            for (net.runelite.api.WidgetNode n : c.getComponentTable())
+                if (n.getModalMode() == 1 && n.getId() != 149 && (side == null || n.getId() == 320)) side = n;
+            if (side == null) { p.set(row, "mismatch", "no non-modal sub-interface open to reopen"); return; }
+            int group = side.getId(), comp = (int) side.getHash();
+            c.closeInterface(side, false);
+            boolean closed = c.getComponentTable().get(comp) == null;
+            net.runelite.api.WidgetNode node = c.openInterface(comp, group, 1);
+            net.runelite.api.WidgetNode listed = c.getComponentTable().get(comp);
+            Widget root = c.getWidget(group, 0);
+            boolean ok = closed && node != null && node.getId() == group && node.getModalMode() == 1 && listed != null && listed.getId() == group && root != null;
+            p.set(row, ok ? "pass" : "mismatch", "group " + group + " in " + wid(comp) + ": closed " + closed + " -> openInterface returned "
+                + (node == null ? "null" : "node id " + node.getId() + " mode " + node.getModalMode()) + ", in the component table " + (listed != null && listed.getId() == group)
+                + ", widget " + group + ":0 " + (root == null ? "missing" : "loaded"));
+            if (listed == null) c.openInterface(comp, group, 1);
+        });
+        // The flags the menu builder's target test reads for a root widget that isn't a target (bit 21 clear), with the
+        // setting on and off again.
+        SPECIAL.put("Client.setAllWidgetsAreOpTargetable1", (p, row, inst) -> {
+            Client c = (Client) inst;
+            Class<?>[] ii = {int.class, int.class};
+            Widget w = null;
+            long before = -1;
+            for (Widget r : c.getWidgetRoots()) {
+                if (r == null) continue;
+                long f = (Long) host("Native", "widgetTargetFlags", ii, r.getId(), -1);
+                if (f >= 0 && (f & 0x200000) == 0) { w = r; before = f; break; }
+            }
+            if (w == null) { p.set(row, "mismatch", "no root widget without the target bit to read"); return; }
+            c.setAllWidgetsAreOpTargetable(true);
+            long on = (Long) host("Native", "widgetTargetFlags", ii, w.getId(), -1);
+            c.setAllWidgetsAreOpTargetable(false);
+            long off = (Long) host("Native", "widgetTargetFlags", ii, w.getId(), -1);
+            p.set(row, (on & 0x200000) != 0 && off == before ? "pass" : "mismatch", wid(w.getId()) + " target-test flags 0x" + Long.toHexString(before)
+                + " -> setAllWidgetsAreOpTargetable(true) 0x" + Long.toHexString(on) + " -> (false) 0x" + Long.toHexString(off));
+        });
+        // A scenery object (not the seeded GameObject or DynamicObject) taken out of the scene: gone from its tile at once
+        // and on the next tick's re-read of the game's scene. The changeMemoryMode row's reload brings it back.
+        SPECIAL.put("Scene.removeGameObject1", (p, row, inst) -> {
+            Scene s = (Scene) inst;
+            Object seeded = p.instance(API + "GameObject");
+            Object dyn = p.instance(API + "DynamicObject");
+            int z = p.client.getTopLevelWorldView().getPlane();
+            net.runelite.api.GameObject pick = null;
+            for (Tile[] col : s.getTiles()[z]) for (Tile t : col) {
+                if (t == null || pick != null) continue;
+                for (net.runelite.api.GameObject g : t.getGameObjects())
+                    if (g != null && g != seeded && g.getRenderable() != dyn && g.getSceneMinLocation().equals(t.getSceneLocation())) { pick = g; break; }
+            }
+            if (pick == null) { p.set(row, "mismatch", "no scenery object in the scene to remove"); return; }
+            int x = pick.getSceneMinLocation().getX(), y = pick.getSceneMinLocation().getY();
+            long hash = pick.getHash();
+            String ev = "game object " + pick.getId() + " at scene " + x + "," + y + "," + z;
+            s.removeGameObject(pick);
+            boolean now = !onTile(s, z, x, y, hash);
+            p.later(row, () -> {
+                boolean next = !onTile(s, z, x, y, hash);
+                p.set(row, now && next ? "pass" : "mismatch", ev + ": gone from its tile " + now + ", on the next tick's scene read " + next);
+            });
+        });
+        // A bare scene tile (nothing on it, near the scene's corner, away from the player) removed: getTiles() has null
+        // there and the game's slot is empty. The changeMemoryMode row's reload builds it again.
+        SPECIAL.put("Scene.removeTile1", (p, row, inst) -> {
+            Scene s = (Scene) inst;
+            Class<?>[] t4 = {int.class, int.class, int.class, boolean.class};
+            int z = p.client.getTopLevelWorldView().getPlane();
+            Tile pick = null;
+            for (int x = 1; x < 12 && pick == null; x++)
+                for (int y = 1; y < 12 && pick == null; y++) {
+                    Tile t = s.getTiles()[z][x][y];
+                    if (t != null && t.getGameObjects().length == 0 && t.getWallObject() == null && t.getGroundObject() == null && t.getDecorativeObject() == null
+                        && t.getGroundItems() == null && (Boolean) host("Native", "sceneRemoveTile", t4, z, x, y, false)) pick = t;
+                }
+            if (pick == null) { p.set(row, "mismatch", "no bare game tile near the scene's corner to remove"); return; }
+            int x = pick.getSceneLocation().getX(), y = pick.getSceneLocation().getY();
+            s.removeTile(pick);
+            boolean hostNull = s.getTiles()[z][x][y] == null;
+            boolean gameEmpty = !(Boolean) host("Native", "sceneRemoveTile", t4, z, x, y, false);
+            p.set(row, hostNull && gameEmpty ? "pass" : "mismatch", "tile " + x + "," + y + "," + z + ": getTiles() null " + hostNull + ", the game's slot empty " + gameEmpty);
+        });
+        // The appearance's model hash with the composition's first colour changed, then restored.
+        SPECIAL.put("PlayerComposition.setHash0", (p, row, inst) -> {
+            net.runelite.api.PlayerComposition pc = (net.runelite.api.PlayerComposition) inst;
+            java.lang.reflect.Field f = inst.getClass().getDeclaredField("index");
+            f.setAccessible(true);
+            int idx = f.getInt(inst);
+            Class<?>[] i1 = {int.class};
+            long h0 = (Long) host("Native", "playerHash", i1, idx);
+            int[] colors = pc.getColors();
+            int old = colors[0];
+            colors[0] = old == 0 ? 1 : 0;  // indices 0 and 1 exist for every colour slot
+            pc.setHash();
+            long h1 = (Long) host("Native", "playerHash", i1, idx);
+            colors[0] = old;
+            pc.setHash();
+            long h2 = (Long) host("Native", "playerHash", i1, idx);
+            p.set(row, h0 != 0 && h1 != h0 && h2 == h0 ? "pass" : "mismatch", "player " + idx + " model hash " + Long.toHexString(h0) + " -> colour 0 " + old + "->"
+                + (old == 0 ? 1 : 0) + ", setHash " + Long.toHexString(h1) + " -> restored, setHash " + Long.toHexString(h2));
+        });
+        // Layout: a probe-created child's forced position wins over its own after revalidate, and clearing it gives its own back.
+        SPECIAL.put("Widget.setForcedPosition2", (p, row, inst) -> {
+            Widget parent = p.listenerParent((Widget) inst);
+            Widget c = parent.createChild(-1, 3);
+            c.setOriginalWidth(10);
+            c.setOriginalHeight(10);
+            c.revalidate();
+            int x0 = c.getRelativeX(), y0 = c.getRelativeY();
+            c.setForcedPosition(x0 + 11, y0 + 13);
+            c.revalidate();
+            int x1 = c.getRelativeX(), y1 = c.getRelativeY();
+            c.setForcedPosition(-1, -1);
+            c.revalidate();
+            int x2 = c.getRelativeX(), y2 = c.getRelativeY();
+            parent.deleteAllChildren();
+            p.set(row, x1 == x0 + 11 && y1 == y0 + 13 && x2 == x0 && y2 == y0 ? "pass" : "mismatch", "child of " + wid(parent) + ": relative " + x0 + "," + y0
+                + " -> setForcedPosition(" + (x0 + 11) + "," + (y0 + 13) + "), revalidate " + x1 + "," + y1 + " -> cleared, revalidate " + x2 + "," + y2 + " (child deleted)");
+        });
         // A walk onto the local player's own tile through the game's menu (the server closes its modals and stops the
         // fight). Done once the game ran the click (MenuOptionClicked) or the host dropped it.
+        // Invert: a drag on the scene (the canvas's mouse, as a touch) turns the camera; the same drag again with the
+        // axis inverted must turn that axis the other way.
+        Special invert = (p, row, inst) -> {
+            boolean pitch = row.m.getName().equals("setInvertPitch");
+            p.cameraDrag(row, (yaw0, pitch0) -> {
+                row.m.invoke(inst, true);
+                p.cameraDrag(row, (yaw1, pitch1) -> {
+                    row.m.invoke(inst, false);
+                    int base = pitch ? pitch0 : yaw0, inverted = pitch ? pitch1 : yaw1;
+                    p.set(row, base != 0 && Integer.signum(inverted) == -Integer.signum(base) ? "pass" : "mismatch",
+                        (pitch ? "pitch" : "yaw") + " target moved by a scene drag " + base + ", by the same drag with " + row.m.getName() + "(true) " + inverted + " (then false)");
+                });
+            });
+        };
+        SPECIAL.put("Client.setInvertPitch1", invert);
+        SPECIAL.put("Client.setInvertYaw1", invert);
         SPECIAL.put("Client.menuAction7", (p, row, inst) -> {
             Client c = (Client) inst;
             Player me = c.getLocalPlayer();
@@ -1335,25 +1799,36 @@ public class ApiProbePlugin extends Plugin {
             String ev = "WALK at scene " + lp.getSceneX() + "," + lp.getSceneY() + " (the player's tile " + at + ")";
             p.later(row, walked(p, row, ev, at, lp.getSceneX(), lp.getSceneY()));
         });
-        // A scene reload (the only state the host honours; desktop's too): a ground object removed first comes back
-        // with the rebuilt scene.
-        SPECIAL.put("Client.setGameState1", (p, row, inst) -> {
+        // Low memory: the ground decorations no one can interact with leave the scene; off, the reload brings them back.
+        SPECIAL.put("Client.changeMemoryMode1", (p, row, inst) -> {
             Client c = (Client) inst;
-            Tile t = groundTile(c);
-            if (t == null) { p.set(row, "mismatch", "no ground object in the scene to remove and see re-added by the reload"); return; }
-            int x = t.getSceneLocation().getX(), y = t.getSceneLocation().getY(), z = t.getPlane();
-            long hash = t.getGroundObject().getHash();
-            int id = t.getGroundObject().getId();
-            t.setGroundObject(null);
-            boolean removed = t.getGroundObject() == null;
-            c.setGameState(GameState.LOADING);
-            String ev = "ground object " + id + " at scene " + x + "," + y + "," + z + " removed " + removed + "; setGameState(LOADING), state " + c.getGameState();
+            int before = plainDecorations(c);
+            c.changeMemoryMode(true);
+            int low = plainDecorations(c);
+            c.changeMemoryMode(false);
+            String ev = "ground decorations without actions: " + before + " -> low memory " + low + "; off (scene reload), state " + c.getGameState();
             p.later(row, () -> {
-                net.runelite.api.GroundObject g = c.getTopLevelWorldView().getScene().getTiles()[z][x][y].getGroundObject();
-                p.set(row, removed && g != null && g.getId() == id ? "pass" : "mismatch", ev + "; next tick: " + (g == null ? "none" : "ground object " + g.getId()
-                    + (g.getHash() == hash ? " (same hash)" : "")) + ", state " + c.getGameState());
+                int back = plainDecorations(c);
+                p.set(row, before > 0 && low == 0 && back == before ? "pass" : "mismatch", ev + "; next tick: " + back);
             });
         });
+    }
+
+    /** Ground objects in the scene whose definition has no action and no impostors. */
+    static int plainDecorations(Client c) {
+        int n = 0;
+        for (Tile[][] plane : c.getTopLevelWorldView().getScene().getTiles())
+            for (Tile[] col : plane)
+                for (Tile t : col) {
+                    net.runelite.api.GroundObject g = t != null ? t.getGroundObject() : null;
+                    if (g == null) continue;
+                    net.runelite.api.ObjectComposition d = c.getObjectDefinition(g.getId());
+                    if (d == null || d.getImpostorIds() != null) continue;
+                    boolean act = false;
+                    for (String a : d.getActions()) act |= a != null;
+                    if (!act) n++;
+                }
+        return n;
     }
 
     /** The walk's check: the click the game ran, the destination and where the player is; re-checked while the host holds it. */
@@ -1373,13 +1848,11 @@ public class ApiProbePlugin extends Plugin {
         };
     }
 
-    /** A tile with a ground object, not the local player's. */
-    static Tile groundTile(Client c) {
-        LocalPoint lp = c.getLocalPlayer().getLocalLocation();
-        for (Tile[] col : c.getTopLevelWorldView().getScene().getTiles()[c.getTopLevelWorldView().getPlane()])
-            for (Tile t : col)
-                if (t != null && t.getGroundObject() != null && !(t.getSceneLocation().getX() == lp.getSceneX() && t.getSceneLocation().getY() == lp.getSceneY())) return t;
-        return null;
+    /** Whether the tile lists a game object with that hash. */
+    static boolean onTile(Scene s, int z, int x, int y, long hash) {
+        Tile t = s.getTiles()[z][x][y];
+        if (t != null) for (net.runelite.api.GameObject g : t.getGameObjects()) if (g != null && g.getHash() == hash) return true;
+        return false;
     }
 
     static String wid(int id) {
@@ -1464,13 +1937,6 @@ public class ApiProbePlugin extends Plugin {
             case "Client.getDBRowConfig(I)Lnet/runelite/api/dbtable/DBRowConfig;": {
                 for (int r = 0; r < 20000; r++) if (client.getDBRowConfig(r) != null) return new Object[] {r};
                 return new Object[] {0};
-            }
-            // The world the client is on (desktop would hop to it or log in to it next).
-            case "Client.changeWorld(Lnet/runelite/api/World;)V":
-            case "Client.hopToWorld(Lnet/runelite/api/World;)V": {
-                net.runelite.api.World w = client.createWorld();
-                w.setId(client.getWorld());
-                return new Object[] {w};
             }
             // scale 0 would flatten the live model the Model rows read next; 128 = 1:1
             case "Mesh.scale(III)Lnet/runelite/api/Mesh;": return new Object[] {128, 128, 128};

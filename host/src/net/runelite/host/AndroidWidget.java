@@ -103,7 +103,7 @@ public class AndroidWidget extends WidgetBag {
     @Override public Widget setItemId(int v) { return set(0xb38, v); }
     @Override public Widget setItemQuantity(int v) { return set(0xb3c, v); }
     /**
-     * Item quantity mode, Widget +0x13c. The mobile client's values (CC_SETOBJECT handler 0x4e06dc):
+     * Item quantity mode, Widget +0x13c. The mobile client's values (CC_SETOBJECT handler 0x589b20):
      * 1205 setobject_nonum stores 0, 1212 setobject_alwaysnum 3, 1200 setobject 3 for stackable items
      * and 1 otherwise; so RuneLite's NEVER 0 / ALWAYS 1 / STACKABLE 2 map to 0 / 3 / 1.
      * Verified on the device (2026-10-17 gen 27, probe `wqty 15:3 <slot> <mode>`): NEVER hid coins'
@@ -148,6 +148,12 @@ public class AndroidWidget extends WidgetBag {
     @Override public void setRelativeY(int v) { set(0x60, v + childYShift()); }
     @Override public void setWidth(int v) { set(0x64, v); }
     @Override public void setHeight(int v) { set(0x68, v); }
+    /** As desktop: the layout pass keeps relative x/y here (-1: its own; -1, -1 clears); the next revalidate applies it. */
+    @Override public void setForcedPosition(int x, int y) {
+        int fy = y == -1 ? -1 : y + childYShift();
+        if (Native.isClientThread()) Native.widgetForcePosition(id, childIndex(), x, fy);
+        else Host.invoke(() -> Native.widgetForcePosition(id, childIndex(), x, fy));
+    }
 
     // CC_SETPOSITION / CC_SETSIZE fields without the layout pass (as desktop's setters; revalidate() runs it).
     @Override public Widget setPos(int x, int y) { setOriginalX(x); return setOriginalY(y); }
@@ -180,7 +186,7 @@ public class AndroidWidget extends WidgetBag {
     @Override public void setNoScrollThrough(boolean v) { set(0xb99, v ? 1 : 0); }
     @Override public void revalidate() { Native.widgetRevalidate(id, childIndex()); geometryChanged(); }
     // Desktop re-lays out the children and the scroll bounds; here the same layout pass as
-    // revalidate() (0x45ebf4 walks a layer's children). // unverified: scroll bounds on the device
+    // revalidate() (0x464b38 walks a layer's children). // unverified: scroll bounds on the device
     @Override public void revalidateScroll() { Native.widgetRevalidate(id, childIndex()); geometryChanged(); }
     @Override public int getIndex() { return childIndex(); }
     // Script-visible properties read from the game widget (Native.widgetProps).
@@ -253,16 +259,16 @@ public class AndroidWidget extends WidgetBag {
     @Override public void setOnDragListener(Object... a) { WidgetListeners.setListener(WidgetListeners.DRAG, id, childIndex(), a); }
     @Override public void setOnVarTransmitListener(Object... a) { WidgetListeners.setListener(WidgetListeners.VAR_TRANSMIT, id, childIndex(), a); }
     @Override public void setVarTransmitTrigger(int... t) { WidgetListeners.setVarTransmitTrigger(id, childIndex(), t); }
-    private void stored(Object[] a) { WidgetListeners.setListener(WidgetListeners.STORED, id, childIndex(), a); }
-    @Override public void setOnClickListener(Object... a) { stored(a); }
-    @Override public void setOnHoldListener(Object... a) { stored(a); }
-    @Override public void setOnReleaseListener(Object... a) { stored(a); }
-    @Override public void setOnMouseOverListener(Object... a) { stored(a); }
-    @Override public void setOnMouseLeaveListener(Object... a) { stored(a); }
-    @Override public void setOnMouseRepeatListener(Object... a) { stored(a); }
-    @Override public void setOnScrollWheelListener(Object... a) { stored(a); }
-    @Override public void setOnKeyListener(Object... a) { stored(a); }
-    @Override public void setOnDialogAbortListener(Object... a) { stored(a); }
+    private void listen(int kind, Object[] a) { WidgetListeners.setListener(kind, id, childIndex(), a); }
+    @Override public void setOnClickListener(Object... a) { listen(WidgetListeners.CLICK, a); }
+    @Override public void setOnHoldListener(Object... a) { listen(WidgetListeners.HOLD, a); }
+    @Override public void setOnReleaseListener(Object... a) { listen(WidgetListeners.RELEASE, a); }
+    @Override public void setOnMouseOverListener(Object... a) { listen(WidgetListeners.MOUSE_OVER, a); }
+    @Override public void setOnMouseLeaveListener(Object... a) { listen(WidgetListeners.MOUSE_LEAVE, a); }
+    @Override public void setOnMouseRepeatListener(Object... a) { listen(WidgetListeners.MOUSE_REPEAT, a); }
+    @Override public void setOnScrollWheelListener(Object... a) { listen(WidgetListeners.SCROLL_WHEEL, a); }
+    @Override public void setOnKeyListener(Object... a) { listen(WidgetListeners.STORED, a); }
+    @Override public void setOnDialogAbortListener(Object... a) { listen(WidgetListeners.DIALOG_ABORT, a); }
     @Override public void setOnTargetEnterListener(Object... a) { WidgetListeners.setListener(WidgetListeners.TARGET_ENTER, id, childIndex(), a); }
     @Override public void setOnTargetLeaveListener(Object... a) { WidgetListeners.setListener(WidgetListeners.TARGET_LEAVE, id, childIndex(), a); }
     @Override public Object[] getOnVarTransmitListener() { return Native.widgetListener(id, childIndex(), 0x590); }
@@ -562,7 +568,23 @@ public class AndroidWidget extends WidgetBag {
         @Override public boolean equals(Object o) { return o instanceof Dynamic && ((Dynamic) o).id == id && ((Dynamic) o).index == index; }
         @Override public int hashCode() { return id * 31 + index; }
     }
-    @Override public Widget[] getNestedChildren() { return new Widget[0]; }
+    /** As desktop: the root components of the interface mounted in this component (their layout parent is this component). */
+    @Override
+    public Widget[] getNestedChildren() {
+        if (childIndex() >= 0) return new Widget[0];
+        int[] subs = Native.subInterfaces();  // {component, group, mode}...
+        List<Widget> out = new ArrayList<>();
+        for (int i = 0; i + 2 < subs.length; i += 3) {
+            if (subs[i] != id) continue;
+            int group = subs[i + 1];
+            for (int child = 0, n = Native.widgetChildCount(group); child < n; child++) {
+                int cid = group << 16 | child;
+                int[] g = geometry(cid);
+                if (g != null && g[4] == id) out.add(of(cid));
+            }
+        }
+        return out.toArray(new Widget[0]);
+    }
 
     @Override
     public boolean equals(Object o) {

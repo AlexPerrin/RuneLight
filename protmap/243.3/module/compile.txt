@@ -1,0 +1,1 @@
+compile: ok (5 sources against RSProt android/243 7dafe0ab, :protocol:osrs-243:osrs-243-android:compileKotlin)

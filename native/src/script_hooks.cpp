@@ -25,16 +25,16 @@ void osrsrl_script_swap_cb(const uint64_t* regs, uintptr_t lr);
 namespace script_hooks {
 namespace {
 
-// ELF vaddrs, build 241.4 (docs/offsets.md "Script VM").
-constexpr uintptr_t kRunScriptEvent = 0x4df54c;
-constexpr uintptr_t kScriptLookup = 0x3f5658;
-constexpr uintptr_t kSwapLocals = 0x4dfd5c;
-constexpr uintptr_t kGosubLookupRet = 0x4dd988;  // bl kScriptLookup in case 0x28 (GOSUB)
-constexpr uintptr_t kReturnSwapRet = 0x4de0e0;   // bl kSwapLocals in case 0x15 (RETURN)
+// ELF vaddrs, build 242 (docs/offsets.md "Script VM").
+constexpr uintptr_t kRunScriptEvent = 0x5916c4;
+constexpr uintptr_t kScriptLookup = 0x3fd4d4;
+constexpr uintptr_t kSwapLocals = 0x591edc;
+constexpr uintptr_t kGosubLookupRet = 0x58fabc;  // bl kScriptLookup in case 0x28 (GOSUB)
+constexpr uintptr_t kReturnSwapRet = 0x5902cc;   // bl kSwapLocals in case 0x15 (RETURN)
 constexpr uint32_t kRunScriptEventCode[4] = {0xd10343ff, 0xa9077bfd, 0xa9086ffc, 0xa90967fa};
 constexpr uint32_t kScriptLookupCode[4] = {0xd10243ff, 0xa9047bfd, 0xf9002bf9, 0xa9065ff8};
 constexpr uint32_t kSwapLocalsCode[4] = {0xd101c3ff, 0xa9017bfd, 0xf90013fb, 0xa90367fa};
-constexpr uintptr_t kOpDispatch = 0x4e06dc;  // opcodes >= 100: (vm, opcode, ...)
+constexpr uintptr_t kOpDispatch = 0x59285c;  // opcodes >= 100: (vm, opcode, ...)
 constexpr uint32_t kOpDispatchCode[4] = {0xd10583ff, 0xa9107bfd, 0xa9116ffc, 0xa91267fa};
 
 using RunScriptEventFn = void (*)(uintptr_t vm, uintptr_t ev, int max_ops);
@@ -80,6 +80,13 @@ int event_script_id(uintptr_t ev) {
 void hook_run_script_event(uintptr_t vm, uintptr_t ev, int max_ops) {
     g_roots.fetch_add(1, std::memory_order_relaxed);
     int id = ev ? event_script_id(ev) : -1;
+    if ((id & 0xffff0000) == kJavaListener) {  // no such script: the host's Java listener
+        uintptr_t outer = g_event;
+        g_event = ev;
+        if (g_listener && client_thread::on_client_thread()) g_listener(JavaListener, id & 0xffff);
+        g_event = outer;
+        return;
+    }
     int base = g_depth, outer_root = g_root_base;
     uintptr_t outer_event = g_event;
     g_root_base = base;

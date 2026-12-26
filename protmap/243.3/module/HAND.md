@@ -1,0 +1,161 @@
+Zone index table (16 of 16 indices): LOC_ADD_CHANGE_V3 0 (dispatcher case), SCRIPTEDPROJ_ADD 1 (size), OBJ_UNCUSTOMISE 2 (by hand: zone function 0057707c case 2 calls FUN_00560140, which finds the tile obj of that id and quantity, clears its customisation (+0x48, +0x50) and releases it, the obj kept: an uncustomise; the twin of index 4 (both 7 bytes, widths 4 2 1)), LOC_ADD_CHANGE_V4 3 (dispatcher case), OBJ_DEL_V3 4 (by hand: zone function 0057707c case 4 calls FUN_0055f87c, which finds the tile obj of that id and quantity, unlinks it from the tile list and decrements the count: a delete; twin of index 2), LOC_MERGE 5 (dispatcher case), MAP_PROJANIM_V5 6 (size), OBJ_CUSTOMISE 7 (size and widths), OBJ_COUNT_V2 8 (size and widths), SOUND_AREA_V2 9 (dispatcher case), LOC_ANIM 10 (dispatcher case), OBJ_ENABLED_OPS 11 (size and widths), SCRIPTEDPROJ_CHANGE 12 (size), MAP_ANIM 13 (dispatcher case), OBJ_ADD_V3 14 (size and widths), LOC_DEL 15 (dispatcher case)
+
+# Not generated (66): each hand-written, with its reason
+
+Extended-info block bodies (extinfo.tsv; check-module checks a writer against it) and the prots below.
+
+- c2s 6 EVENT_NATIVE_MOUSE_MOVE: the client's sequence is not read: a segment between reader calls not fully read
+- c2s 30 MESSAGE_PUBLIC: the desktop codec uses the buffer other than by calls (buffer.buffer.readSlice(buffer.readableBytes() - 1))
+- c2s 38 EVENT_MOUSE_MOVE: the desktop decoder: a loop whose entry branches or is not one call a line
+- c2s 46 MOVE_MINIMAPCLICK: tie: fields of one width, 1 bytes (keyCombination, minimapWidth, minimapHeight, checkpoint1, checkpoint2, checkpoint3, checkpoint4, checkpoint5); width, 2 bytes (x, z, cameraAngleY, fineX, fineZ) and no verified role in roles.tsv
+- c2s 57 CONNECTION_TELEMETRY: tie: fields of one width, 2 bytes (connectionLostDuration, loginDuration, unusedDuration, clientState, unused1, loginCount, unused2) and no verified role in roles.tsv; the verified module names only connectionLostDuration loginDuration clientState loginCount of the 7
+- c2s 63 EVENT_NATIVE_MOUSE_CLICK_V2: tie: fields of one width, 2 bytes (x, y, packed) and no verified role in roles.tsv; the verified module names only code y rightClick x of the 4
+- c2s 93 CLICKWORLDMAP: the desktop reads p4Alt3, the client writes p1 p1 p1 p1
+- c2s 95 OPPLAYER3: the client's sequence is not read: client layout not fully read: the sender reads no byte the extractor follows
+- c2s 97 UPDATE_PLAYER_MODEL_V2: the client's sequence is not read: client layout not fully read: bytes 20, 21, 22, 23, 24, 25 of 26 not read (read in pieces, or through a call)
+- s2c 3 MIDI_JINGLE: the client's sequence is not read: client layout not fully read: bytes 2, 3, 4 of 5 not read (read in pieces, or through a call)
+- s2c 4 PACKET_GROUP_START: the client's sequence is not read: client layout not fully read: the case reads no byte the extractor follows
+- s2c 8 HISCORE_REPLY: the desktop codec loops over entries beside or in its branches (for (stat in response.statResults) {), the client's sequence is str
+- s2c 16 UPDATE_STOCKMARKET_SLOT_V2: the client's sequence is not read: client layout not fully read: bytes 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33 of 34 not read (read in pieces, or through a call)
+- s2c 18 UPDATE_TRADINGPOST_V2: the client's sequence is not read: a call given the buffer the extractor does not follow (FUN_007173c0: reads the buffer in a loop (entries or the rest of the packet))
+- s2c 20 HINT_ARROW: the desktop encoder writes a layout per branch (p1 p2 | p1 p2 p2 p1 | p1 p2 p3 | p1), padded to the packet's size by skipWrite; of the client one sequence is read (p1 p2 p3), its reader's branches not split
+- s2c 21 IF_SETSCROLLPOS: the client's sequence is not read: client layout not fully read: bytes 2, 3, 4, 5 of 6 not read (read in pieces, or through a call)
+- s2c 22 VARP_LONG: the client's sequence is not read: a call given the buffer the extractor does not follow (FUN_00575110: a fixed read the extractor does not read whole (0:p1 1:p1 2:p1 3:p1, position P8))
+- s2c 29 IF_SETNPCHEAD: the client's sequence is not read: client layout not fully read: bytes 2, 3, 4, 5 of 6 not read (read in pieces, or through a call)
+- s2c 30 CLANSETTINGS_FULL: the client's sequence is not read: a call given the buffer the extractor does not follow (FUN_00576ab4: through FUN_00713fa0: reads no byte of the buffer)
+- s2c 31 IF_SETANGLE: the client's sequence is not read: client layout not fully read: bytes 4, 5, 6, 7 of 10 not read (read in pieces, or through a call)
+- s2c 32 CLANCHANNEL_FULL: the client's sequence is not read: a call given the buffer the extractor does not follow (FUN_00576a34: through FUN_00710cf8: reads no byte of the buffer)
+- s2c 34 UPDATE_ZONE_PARTIAL_ENCLOSED_V2: the client's sequence is not read: a call given the buffer the extractor does not follow (FUN_0057707c: reads the buffer in a loop (entries or the rest of the packet))
+- s2c 35 REBUILD_WORLDENTITY_V2: the client's sequence is not read: a call given the buffer the extractor does not follow (FUN_005f2b58: through FUN_005f5f28: reads the buffer in a loop (entries or the rest of the packet))
+- s2c 40 CLANCHANNEL_DELTA: the client's sequence is not read: a call given the buffer the extractor does not follow (FUN_00576bdc: through FUN_00712d2c: through FUN_00712e1c: reads the buffer in a loop (entries or the rest of the packet))
+- s2c 41 REBUILD_REGION_V2: the client's sequence is not read: a call given the buffer the extractor does not follow (FUN_005f2a34: through FUN_005f5600: not decompiled)
+- s2c 46 CAM_TARGET_V2: the client's sequence is not read: client layout not fully read: bytes 1, 2 of 5 not read (read in pieces, or through a call)
+- s2c 48 PLAYER_INFO_V2: the client's sequence is not read: the player extended-info reader (extinfo.tsv; check-module checks the writers)
+- s2c 51 IF_RESYNC_V2: the client's sequence is not read: var-size, the handler's reads past the fixed part not read (no reader call given the buffer)
+- s2c 54 UPDATE_FRIENDCHAT_CHANNEL_FULL_V2: the client's sequence is not read: a call given the buffer the extractor does not follow (FUN_00570ae8: reads the buffer in a loop (entries or the rest of the packet))
+- s2c 58 ACCOUNT_FLAGS: the client's sequence is not read: client layout not fully read: a field whose transform the extractor does not read
+- s2c 60 CLANSETTINGS_DELTA: the client's sequence is not read: a call given the buffer the extractor does not follow (FUN_00576cd0: through FUN_007168f4: through FUN_007169e4: reads the buffer in a loop (entries or the rest of the packet))
+- s2c 61 IF_SETPLAYERHEAD: the client's sequence is not read: client layout not fully read: fields that overlap (one byte read as part of two fields)
+- s2c 64 VARCLAN: the desktop codec branches (p2 p4 | p2 p8 | p2 str), the client's sequence is p2
+- s2c 65 UPDATE_UID192: the client's sequence is not read: a call given the buffer the extractor does not follow (FUN_00576dc4: reads the buffer in a loop (entries or the rest of the packet))
+- s2c 68 REBUILD_NORMAL_V3: the client's sequence is not read: a call given the buffer the extractor does not follow (FUN_005f2708: reads no byte of the buffer)
+- s2c 70 MAP_ANIM_SPECIFIC: the desktop writes p3Alt3 p1 p2 p2Alt3, the client reads p2Alt2 p2Alt2 p1Alt1 p1 p1 p1
+- s2c 75 RUNCLIENTSCRIPT: the desktop encoder: a loop whose entry branches or is not one call a line
+- s2c 79 IF_SETCOLOUR: the client's sequence is not read: client layout not fully read: a field whose transform the extractor does not read
+- s2c 80 UPDATE_INV_FULL: the client's sequence is not read: var-size, the handler's reads past the fixed part not read (no reader call given the buffer)
+- s2c 81 UPDATE_TRADINGPOST: the client's sequence is not read: var-size, the handler's reads past the fixed part not read (no reader call given the buffer)
+- s2c 85 PLAYER_SPOTANIM_SPECIFIC_V2: the client's sequence is not read: client layout not fully read: a field whose transform the extractor does not read
+- s2c 91 UPDATE_INV_PARTIAL: the client's sequence is not read: var-size, the handler's reads past the fixed part not read (no reader call given the buffer)
+- s2c 93 LOC_ANIM_SPECIFIC: the desktop writes p2 p3Alt2 p1Alt1, the client reads p1 p1 p1 p1 p2
+- s2c 101 UPDATE_FRIENDCHAT_CHANNEL_SINGLEUSER: the client's sequence is not read: a call given the buffer the extractor does not follow (FUN_00571270: reads the buffer in a loop (entries or the rest of the packet))
+- s2c 103 UNKNOWN_STRING: no desktop codec
+- s2c 105 UPDATE_FRIENDLIST: the client's sequence is not read: a call given the buffer the extractor does not follow (FUN_00503bc4: reads no byte of the buffer)
+- s2c 106 MESSAGE_FRIENDCHANNEL: the client's sequence is not read: a field whose transform the extractor does not read
+- s2c 114 UPDATE_STOCKMARKET_SLOT: the client's sequence is not read: client layout not fully read: bytes 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19 of 20 not read (read in pieces, or through a call)
+- s2c 118 SET_INTERACTION_MODE: the client's sequence is not read: client layout not fully read: bytes 2, 3 of 4 not read (read in pieces, or through a call)
+- s2c 124 UPDATE_IGNORELIST: the client's sequence is not read: a call given the buffer the extractor does not follow (FUN_005b9c14: reads the buffer in a loop (entries or the rest of the packet))
+- s2c 127 OBJ_CUSTOMISE_SPECIFIC: the desktop writes p4Alt2 p2Alt2 p2 p2 p4Alt3 p2Alt1 p2 p2Alt3, the client reads p2Alt3 p4Alt1 p2 p2 p2Alt3 p1 p1Alt1 p4Alt1 p2Alt2
+- s2c 128 GROUP_FULL: the client's sequence is not read: a call given the buffer the extractor does not follow (FUN_0064f93c: reads the buffer in a loop (entries or the rest of the packet))
+- s2c 129 OBJUNLOCK_UPDATE: the client's sequence is not read: a call given the buffer the extractor does not follow (FUN_00773820: reads the buffer in a loop (entries or the rest of the packet))
+- s2c 131 NPC_INFO_LARGE_V6: the client's sequence is not read: the npc extended-info reader (extinfo.tsv; check-module checks the writers)
+- s2c 138 OBJ_CUSTOMISE_SPECIFIC_V2: the client's sequence is not read: var-size, the handler's reads past the fixed part not read (no reader call given the buffer)
+- s2c 139 GROUP_VAR: the client's sequence is not read: a call given the buffer the extractor does not follow (FUN_00650734: reads the buffer in a loop (entries or the rest of the packet))
+- s2c 146 GROUP_VAR_INT: the client's sequence is not read: a call given the buffer the extractor does not follow (FUN_00650734: reads the buffer in a loop (entries or the rest of the packet))
+- s2c 147 NPC_INFO_SMALL_V6: the client's sequence is not read: the npc extended-info reader (extinfo.tsv; check-module checks the writers)
+- s2c 148 WORLDENTITY_INFO_V7: the client's sequence is not read: a call given the buffer the extractor does not follow (FUN_00518760: reads the buffer in a loop (entries or the rest of the packet))
+- s2c 150 GROUP_VAR_LONG: the client's sequence is not read: a call given the buffer the extractor does not follow (FUN_00650734: reads the buffer in a loop (entries or the rest of the packet))
+- s2c 0 LOC_ADD_CHANGE_V3: zone index 0: the client layout is not fully read (0:p1 1:p1 2:p2Alt2 4:p1 5:p1 6:p1Alt1)
+- s2c 1 SCRIPTEDPROJ_ADD: zone index 1: the client layout is not fully read (0:p2Alt2 2:p2Alt1)
+- s2c 3 LOC_ADD_CHANGE_V4: zone index 3: the client layout is not fully read (0:p1Alt2 1:p1 2:p1Alt2 3:p1 4:p3Alt1 7:p1Alt3)
+- s2c 5 LOC_MERGE: zone index 5: no desktop encoder
+- s2c 6 MAP_PROJANIM_V5: zone index 6: the desktop writes p2 p1Alt3 p4 p1Alt1 p2Alt1 p2Alt2 p2Alt2 p2 p2Alt3 p3Alt1 p3Alt1, the client reads p2Alt1 p1 p3Alt1 p1Alt3 p2 p2Alt3 p2Alt2 p2 p2Alt2 p1 p1 p1 p1 p3Alt3
+- s2c 12 SCRIPTEDPROJ_CHANGE: zone index 12: the client layout is not fully read (0:p3Alt3 3:p2 5:p2Alt1 7:p2 9:p2 10:p1 11:p2Alt1 13:p2Alt1 15:p2Alt1 17:p1Alt1)
+
+# Fields of one width, each identified by roles.tsv (84 codecs)
+
+The property of each client field in wire order and where it comes from: the previous build's verified module at the same wire position (its transforms equal the client's), carried within a revision.
+
+- c2s 4 OPNPC1_V2: controlKey index subop (the verified module ~/src/rsprot-243/protocol/osrs-243/osrs-243-android at the same wire position (its transforms equal the client's))
+- c2s 5 EVENT_MOUSE_CLICK: packed x y (the verified module ~/src/rsprot-243/protocol/osrs-243/osrs-243-android at the same wire position (its transforms equal the client's))
+- c2s 8 OPOBJ2_V2: subop controlKey x id z (the verified module ~/src/rsprot-243/protocol/osrs-243/osrs-243-android at the same wire position (its transforms equal the client's))
+- c2s 10 WINDOW_STATUS: windowMode frameWidth frameHeight (the verified module ~/src/rsprot-243/protocol/osrs-243/osrs-243-android at the same wire position (its transforms equal the client's))
+- c2s 12 TELEPORT: level z oculusSyncValue x (the verified module ~/src/rsprot-243/protocol/osrs-243/osrs-243-android at the same wire position (its transforms equal the client's))
+- c2s 14 OPOBJ1_V2: z controlKey x subop id (the verified module ~/src/rsprot-243/protocol/osrs-243/osrs-243-android at the same wire position (its transforms equal the client's))
+- c2s 15 IF_BUTTONT: selectedSub selectedObj selectedCombinedId targetObj targetSub targetCombinedId (the verified module ~/src/rsprot-243/protocol/osrs-243/osrs-243-android at the same wire position (its transforms equal the client's))
+- c2s 21 OPLOCT_V2: x selectedCombinedId selectedObj controlKey selectedSub z id (the verified module ~/src/rsprot-243/protocol/osrs-243/osrs-243-android at the same wire position (its transforms equal the client's))
+- c2s 25 OPOBJT_V2: x z id controlKey selectedSub selectedCombinedId selectedObj (the verified module ~/src/rsprot-243/protocol/osrs-243/osrs-243-android at the same wire position (its transforms equal the client's))
+- c2s 26 SEND_PING_REPLY: value1 value2 gcPercentTime fps (the verified module ~/src/rsprot-243/protocol/osrs-243/osrs-243-android at the same wire position (its transforms equal the client's))
+- c2s 28 MOVE_GAMECLICK: x z keyCombination (the verified module ~/src/rsprot-243/protocol/osrs-243/osrs-243-android at the same wire position (its transforms equal the client's))
+- c2s 31 OPLOCT_V3: x selectedObj controlKey selectedSub z selectedCombinedId id (the verified module ~/src/rsprot-243/protocol/osrs-243/osrs-243-android at the same wire position (its transforms equal the client's))
+- c2s 36 AFFINEDCLANSETTINGS_SETMUTED_FROMCHANNEL: clanId memberIndex muted name (the verified module ~/src/rsprot-243/protocol/osrs-243/osrs-243-android at the same wire position (its transforms equal the client's))
+- c2s 37 HISCORE_REQUEST: requestId type name (the verified module ~/src/rsprot-243/protocol/osrs-243/osrs-243-android at the same wire position (its transforms equal the client's))
+- c2s 42 OPLOC4_V3: id controlKey z x subop (the verified module ~/src/rsprot-243/protocol/osrs-243/osrs-243-android at the same wire position (its transforms equal the client's))
+- c2s 43 OPPLAYERT_V2: controlKey selectedObj selectedSub selectedCombinedId index (the verified module ~/src/rsprot-243/protocol/osrs-243/osrs-243-android at the same wire position (its transforms equal the client's))
+- c2s 47 EVENT_CAMERA_POSITION: angleY angleX (the verified module ~/src/rsprot-243/protocol/osrs-243/osrs-243-android at the same wire position (its transforms equal the client's))
+- c2s 48 OPLOC1_V3: subop controlKey x z id (the verified module ~/src/rsprot-243/protocol/osrs-243/osrs-243-android at the same wire position (its transforms equal the client's))
+- c2s 49 IF_SUBOP: combinedId sub obj op subop (the verified module ~/src/rsprot-243/protocol/osrs-243/osrs-243-android at the same wire position (its transforms equal the client's))
+- c2s 51 OPNPC3_V2: controlKey index subop (the verified module ~/src/rsprot-243/protocol/osrs-243/osrs-243-android at the same wire position (its transforms equal the client's))
+- c2s 55 OPNPCT_V2: index selectedSub controlKey selectedObj selectedCombinedId (the verified module ~/src/rsprot-243/protocol/osrs-243/osrs-243-android at the same wire position (its transforms equal the client's))
+- c2s 59 OPLOC1_V2: controlKey z subop id x (the verified module ~/src/rsprot-243/protocol/osrs-243/osrs-243-android at the same wire position (its transforms equal the client's))
+- c2s 60 OPLOC3_V2: x subop controlKey id z (the verified module ~/src/rsprot-243/protocol/osrs-243/osrs-243-android at the same wire position (its transforms equal the client's))
+- c2s 61 OPLOC4_V2: id z subop controlKey x (the verified module ~/src/rsprot-243/protocol/osrs-243/osrs-243-android at the same wire position (its transforms equal the client's))
+- c2s 64 OPNPC2_V2: subop index controlKey (the verified module ~/src/rsprot-243/protocol/osrs-243/osrs-243-android at the same wire position (its transforms equal the client's))
+- c2s 66 EXAMINE_OBJ_V2: id z x (the verified module ~/src/rsprot-243/protocol/osrs-243/osrs-243-android at the same wire position (its transforms equal the client's))
+- c2s 67 OPOBJ3_V2: controlKey z x id subop (the verified module ~/src/rsprot-243/protocol/osrs-243/osrs-243-android at the same wire position (its transforms equal the client's))
+- c2s 71 MEMBERSHIP_PROMOTION_ELIGIBILITY: eligibleForIntroductoryPrice eligibleForTrialPurchase (the verified module ~/src/rsprot-243/protocol/osrs-243/osrs-243-android at the same wire position (its transforms equal the client's))
+- c2s 72 OPOBJ5_V2: subop z id x controlKey (the verified module ~/src/rsprot-243/protocol/osrs-243/osrs-243-android at the same wire position (its transforms equal the client's))
+- c2s 73 OPLOC2_V3: z subop x id controlKey (the verified module ~/src/rsprot-243/protocol/osrs-243/osrs-243-android at the same wire position (its transforms equal the client's))
+- c2s 74 IF_CRMVIEW_OP: behaviour3 sub behaviour1 combinedId behaviour2 serverTarget (the verified module ~/src/rsprot-243/protocol/osrs-243/osrs-243-android at the same wire position (its transforms equal the client's))
+- c2s 81 OPOBJ4_V2: z x controlKey subop id (the verified module ~/src/rsprot-243/protocol/osrs-243/osrs-243-android at the same wire position (its transforms equal the client's))
+- c2s 83 IF_SCRIPT_TRIGGER: combinedId crc obj sub (the verified module ~/src/rsprot-243/protocol/osrs-243/osrs-243-android at the same wire position (its transforms equal the client's))
+- c2s 86 IF_BUTTOND: targetSub targetObj targetCombinedId selectedCombinedId selectedObj selectedSub (the verified module ~/src/rsprot-243/protocol/osrs-243/osrs-243-android at the same wire position (its transforms equal the client's))
+- c2s 87 SET_CHATFILTERSETTINGS: publicChatFilter privateChatFilter tradeChatFilter (the verified module ~/src/rsprot-243/protocol/osrs-243/osrs-243-android at the same wire position (its transforms equal the client's))
+- c2s 88 OPLOC2_V2: z id controlKey x subop (the verified module ~/src/rsprot-243/protocol/osrs-243/osrs-243-android at the same wire position (its transforms equal the client's))
+- c2s 89 OPNPC4_V2: controlKey index subop (the verified module ~/src/rsprot-243/protocol/osrs-243/osrs-243-android at the same wire position (its transforms equal the client's))
+- c2s 91 OPLOC5_V2: id controlKey z x subop (the verified module ~/src/rsprot-243/protocol/osrs-243/osrs-243-android at the same wire position (its transforms equal the client's))
+- c2s 102 SEND_SNAPSHOT: name ruleId mute (the verified module ~/src/rsprot-243/protocol/osrs-243/osrs-243-android at the same wire position (its transforms equal the client's))
+- c2s 105 OPNPC5_V2: subop controlKey index (the verified module ~/src/rsprot-243/protocol/osrs-243/osrs-243-android at the same wire position (its transforms equal the client's))
+- c2s 106 IF_BUTTONX: combinedId sub obj op (the verified module ~/src/rsprot-243/protocol/osrs-243/osrs-243-android at the same wire position (its transforms equal the client's))
+- c2s 107 OPLOC5_V3: id x z subop controlKey (the verified module ~/src/rsprot-243/protocol/osrs-243/osrs-243-android at the same wire position (its transforms equal the client's))
+- c2s 108 BUG_REPORT: description instructions type (the verified module ~/src/rsprot-243/protocol/osrs-243/osrs-243-android at the same wire position (its transforms equal the client's))
+- c2s 109 OPLOC3_V3: x controlKey z subop id (the verified module ~/src/rsprot-243/protocol/osrs-243/osrs-243-android at the same wire position (its transforms equal the client's))
+- s2c 0 CHAT_FILTER_SETTINGS: tradeChatFilter publicChatFilter (the verified module ~/src/rsprot-243/protocol/osrs-243/osrs-243-android at the same wire position (its transforms equal the client's))
+- s2c 7 NPC_ANIM_SPECIFIC: delay index id (the verified module ~/src/rsprot-243/protocol/osrs-243/osrs-243-android at the same wire position (its transforms equal the client's))
+- s2c 9 UPDATE_ZONE_PARTIAL_FOLLOWS_V2: zoneZ zoneX level (the verified module ~/src/rsprot-243/protocol/osrs-243/osrs-243-android at the same wire position (its transforms equal the client's))
+- s2c 10 SET_PLAYER_OP: priority op id (the verified module ~/src/rsprot-243/protocol/osrs-243/osrs-243-android at the same wire position (its transforms equal the client's))
+- s2c 12 SYNTH_SOUND: id loops delay (the verified module ~/src/rsprot-243/protocol/osrs-243/osrs-243-android at the same wire position (its transforms equal the client's))
+- s2c 15 IF_SETPLAYERMODEL_OBJ: obj combinedId (the verified module ~/src/rsprot-243/protocol/osrs-243/osrs-243-android at the same wire position (its transforms equal the client's))
+- s2c 19 NPC_SPOTANIM_SPECIFIC_V2: id index slot height (the verified module ~/src/rsprot-243/protocol/osrs-243/osrs-243-android at the same wire position (its transforms equal the client's))
+- s2c 25 SEND_PING: value1 value2 (the verified module ~/src/rsprot-243/protocol/osrs-243/osrs-243-android at the same wire position (its transforms equal the client's))
+- s2c 26 MESSAGE_GAME: type 1 name 0 message (the verified module ~/src/rsprot-243/protocol/osrs-243/osrs-243-android call by call, its paths the client's (its transforms equal the client's))
+- s2c 28 MESSAGE_CLANCHANNEL: clanType name worldId worldMessageCounter chatCrownType message (the verified module ~/src/rsprot-243/protocol/osrs-243/osrs-243-android at the same wire position (its transforms equal the client's))
+- s2c 36 MIDI_SONG_V2: fadeOutDelay id fadeInSpeed fadeInDelay fadeOutSpeed (the verified module ~/src/rsprot-243/protocol/osrs-243/osrs-243-android at the same wire position (its transforms equal the client's))
+- s2c 37 PROJANIM_SPECIFIC_V5: start startTime angle id targetIndex sourceIndex end endTime endHeight startHeight progress (the verified module ~/src/rsprot-243/protocol/osrs-243/osrs-243-android at the same wire position (its transforms equal the client's))
+- s2c 42 OBJ_ADD_SPECIFIC: neverBecomesPublic id timeUntilPublic coordGrid ownershipType opFlags quantity timeUntilDespawn (the verified module ~/src/rsprot-243/protocol/osrs-243/osrs-243-android at the same wire position (its transforms equal the client's))
+- s2c 43 IF_MOVESUB: sourceCombinedId destinationCombinedId (the verified module ~/src/rsprot-243/protocol/osrs-243/osrs-243-android at the same wire position (its transforms equal the client's))
+- s2c 52 IF_SETPOSITION: combinedId x y (the verified module ~/src/rsprot-243/protocol/osrs-243/osrs-243-android at the same wire position (its transforms equal the client's))
+- s2c 53 IF_SETROTATESPEED: combinedId ySpeed xSpeed (the verified module ~/src/rsprot-243/protocol/osrs-243/osrs-243-android at the same wire position (its transforms equal the client's))
+- s2c 59 CAM_ROTATETO: yaw pitch cycles easing (the verified module ~/src/rsprot-243/protocol/osrs-243/osrs-243-android at the same wire position (its transforms equal the client's))
+- s2c 66 CAM_SHAKE: axis random amplitude rate (the verified module ~/src/rsprot-243/protocol/osrs-243/osrs-243-android at the same wire position (its transforms equal the client's))
+- s2c 67 NPC_HEADICON_SPECIFIC: headIconSlot spriteIndex spriteGroup index (the verified module ~/src/rsprot-243/protocol/osrs-243/osrs-243-android at the same wire position (its transforms equal the client's))
+- s2c 71 UPDATE_STAT_V2: stat invisibleBoostedLevel currentLevel experience (the verified module ~/src/rsprot-243/protocol/osrs-243/osrs-243-android at the same wire position (its transforms equal the client's))
+- s2c 78 IF_SETOBJECT: obj count combinedId (the verified module ~/src/rsprot-243/protocol/osrs-243/osrs-243-android at the same wire position (its transforms equal the client's))
+- s2c 87 IF_SETEVENTS_V2: start combinedId end events1 events2 (the verified module ~/src/rsprot-243/protocol/osrs-243/osrs-243-android at the same wire position (its transforms equal the client's))
+- s2c 89 MIDI_SWAP: fadeOutSpeed fadeInDelay fadeOutDelay fadeInSpeed (the verified module ~/src/rsprot-243/protocol/osrs-243/osrs-243-android at the same wire position (its transforms equal the client's))
+- s2c 90 OBJ_COUNT_SPECIFIC: coordGrid id oldQuantity newQuantity (the verified module ~/src/rsprot-243/protocol/osrs-243/osrs-243-android at the same wire position (its transforms equal the client's))
+- s2c 98 IF_SETPLAYERMODEL_BASECOLOUR: index combinedId colour (the verified module ~/src/rsprot-243/protocol/osrs-243/osrs-243-android at the same wire position (its transforms equal the client's))
+- s2c 108 MIDI_SONG_WITHSECONDARY: fadeInDelay primaryId fadeInSpeed fadeOutDelay fadeOutSpeed secondaryId (the verified module ~/src/rsprot-243/protocol/osrs-243/osrs-243-android at the same wire position (its transforms equal the client's))
+- s2c 109 MIDI_SONG_STOP: fadeOutDelay fadeOutSpeed (the verified module ~/src/rsprot-243/protocol/osrs-243/osrs-243-android at the same wire position (its transforms equal the client's))
+- s2c 110 CAM_SMOOTHRESET: cameraMoveConstantSpeed cameraMoveProportionalSpeed cameraLookConstantSpeed cameraLookProportionalSpeed (the verified module ~/src/rsprot-243/protocol/osrs-243/osrs-243-android at the same wire position (its transforms equal the client's))
+- s2c 113 SET_NPC_UPDATE_ORIGIN: originX originZ (the verified module ~/src/rsprot-243/protocol/osrs-243/osrs-243-android at the same wire position (its transforms equal the client's))
+- s2c 120 UPDATE_ZONE_FULL_FOLLOWS_V2: level zoneX zoneZ (the verified module ~/src/rsprot-243/protocol/osrs-243/osrs-243-android at the same wire position (its transforms equal the client's))
+- s2c 123 CAM_ROTATEBY: yaw pitch cycles easing (the verified module ~/src/rsprot-243/protocol/osrs-243/osrs-243-android at the same wire position (its transforms equal the client's))
+- s2c 126 OBJ_DEL_SPECIFIC: quantity id coordGrid (the verified module ~/src/rsprot-243/protocol/osrs-243/osrs-243-android at the same wire position (its transforms equal the client's))
+- s2c 130 CAM_MOVETO_CYCLES_V3: cycles ignoreTerrain z x easing heightRelative height (the verified module ~/src/rsprot-243/protocol/osrs-243/osrs-243-android at the same wire position (its transforms equal the client's))
+- s2c 133 IF_SETMODEL_V2: model combinedId (the verified module ~/src/rsprot-243/protocol/osrs-243/osrs-243-android at the same wire position (its transforms equal the client's))
+- s2c 141 CAM_LOOKAT_V3: x height rate2 rate heightRelative z (the verified module ~/src/rsprot-243/protocol/osrs-243/osrs-243-android at the same wire position (its transforms equal the client's))
+- s2c 143 CAM_ROTATETO_COORDINATE_V3: height trackTarget heightRelative easing cycles z x (the verified module ~/src/rsprot-243/protocol/osrs-243/osrs-243-android at the same wire position (its transforms equal the client's))
+- s2c 145 CAM_LOOKAT_CYCLES: height heightRelative z easing x cycles (the verified module ~/src/rsprot-243/protocol/osrs-243/osrs-243-android at the same wire position (its transforms equal the client's))
+- s2c 149 CAM_MOVETO_ARC_V3: ignoreTerrain cycles destinationX destinationZ easing height centerX heightRelative centerZ (the verified module ~/src/rsprot-243/protocol/osrs-243/osrs-243-android at the same wire position (its transforms equal the client's))
+- s2c 151 OBJ_UNCUSTOMISE_SPECIFIC: coordGrid id quantity (the verified module ~/src/rsprot-243/protocol/osrs-243/osrs-243-android at the same wire position (its transforms equal the client's))
+- s2c 152 CAM_MOVETO_V3: z x heightRelative rate height rate2 (the verified module ~/src/rsprot-243/protocol/osrs-243/osrs-243-android at the same wire position (its transforms equal the client's))

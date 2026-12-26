@@ -1,0 +1,3 @@
+# side	opcode	prot (or dead)	reason
+zone	2	OBJ_UNCUSTOMISE	zone function 0057707c case 2 calls FUN_00560140, which finds the tile obj of that id and quantity, clears its customisation (+0x48, +0x50) and releases it, the obj kept: an uncustomise; the twin of index 4 (both 7 bytes, widths 4 2 1)
+zone	4	OBJ_DEL_V3	zone function 0057707c case 4 calls FUN_0055f87c, which finds the tile obj of that id and quantity, unlinks it from the tile list and decrements the count: a delete; twin of index 2

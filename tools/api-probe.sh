@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Runtime probe of the RuneLite API in the Android app (goal client-api):
-#   ANDROID_SERIAL=<your own instance> tools/api-probe.sh [out-dir]   (default ~/osrs-harness/evidence/client-api)
+#   ANDROID_SERIAL=<your own instance> tools/api-probe.sh [out-dir]   (default re/out/api-probe)
 # The app must run this repo's build (host.jar carries osrsrl-build.txt and api-native.txt), be logged in on the test
 # server with an account of its own (it is given items, levels and a friend, and fights) and serve osrs-devtools
 # (tools/devtools_mcp.py: every set-up step below is one of its calls). Builds the probe jar (host/plugins/api-probe),
@@ -27,11 +27,13 @@
 # closed, the desktop stopped; the dummy despawns after its 6000 ticks), "stopNow" in probewait has the probe call
 # Client.stopNow, and the row is pass once the app process ended (mismatch if the call returned). The app is started
 # again (signed out) for the caller's down.
+# The calls that change the session (setGameState, openWorldHopper, hopToWorld) are skipped, never called: the session and
+# world stay as they are through the report.
 set -euo pipefail
 ROOT=$(cd "$(dirname "$0")/.." && pwd)
-OUT=${1:-$HOME/osrs-harness/evidence/client-api}
+OUT=${1:-$ROOT/re/out/api-probe}
 : "${ANDROID_SERIAL:?set ANDROID_SERIAL to your own instance (127.0.0.1:<adb port>)}"
-ADB=${ADB:-/mnt/c/Users/Alex/AppData/Local/Android/Sdk/platform-tools/adb.exe}
+. "$(dirname "$0")/env.sh"
 HD=${HD_ROOT:-$HOME/osrs-harness}; FORK=$HD/tracks/fork/track.sh
 SLUG=${SLUG:-$(basename "$OUT")}   # the desktop's account is this slug's (the harness names the evidence dir by it)
 PKG=com.jagex.oldscape.android
@@ -60,7 +62,6 @@ desk() {  # desk <tool> [json arguments]: one osrs-devtools call on the desktop 
     "$HD/tracks/fork/server" "$port" "$1" "$a"
 }
 chat() { dt type_chat "{\"text\":\"$1\"}" >/dev/null; }
-said() { dt get_chat_history | grep -qF "$1"; }   # a game message seen since login
 worn() { dt get_inventory '{"inventoryId":94}' 2>/dev/null | python3 -c 'import json,sys; print(" ".join(str(i["itemId"]) for i in json.load(sys.stdin)["items"]))' || true; }
 held() { dt get_inventory '{"inventoryId":93}' | python3 -c 'import json,sys; print(" ".join(str(i["itemId"]) for i in json.load(sys.stdin)["items"]))'; }
 fighting() { dt list_players | python3 -c 'import json,sys; print(next((p.get("interacting") or "") for p in json.load(sys.stdin)["players"] if p.get("isLocal")))'; }

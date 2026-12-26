@@ -17,7 +17,18 @@ import re
 import subprocess
 import sys
 
-ADB = os.environ.get("ADB", "/mnt/c/Users/Alex/AppData/Local/Android/Sdk/platform-tools/adb.exe")
+def _find_adb():
+    # ANDROID_SDK / ANDROID_HOME / ~/Android/Sdk / the Windows SDK under WSL, as tools/env.sh
+    import glob, shutil
+    for d in [os.environ.get("ANDROID_SDK"), os.environ.get("ANDROID_HOME"), os.path.expanduser("~/Android/Sdk")] + glob.glob("/mnt/c/Users/*/AppData/Local/Android/Sdk"):
+        for n in ("adb.exe", "adb"):
+            p = os.path.join(d or "", "platform-tools", n)
+            if d and os.access(p, os.X_OK):
+                return p
+    return shutil.which("adb") or "adb"
+
+
+ADB = os.environ.get("ADB") or _find_adb()
 SERIAL = os.environ.get("ANDROID_SERIAL") or sys.exit("devtools-mcp: set ANDROID_SERIAL to your emulator")
 _auth = None
 
@@ -67,8 +78,8 @@ def _raw(body: bytes, token: str, port: str):
            f"Content-Length: {len(body)}\r\nConnection: close\r\n\r\n").encode() + body
     p = subprocess.run([ADB, "-s", SERIAL, "shell", "-T", "nc", "127.0.0.1", port],
                        input=req, capture_output=True, timeout=180)
-    # Windows adb's `shell -T` turns every LF of the output into CRLF; undo it (exact inverse).
-    raw = p.stdout.replace(b"\r\n", b"\n")
+    # Windows adb's `shell -T` turns every LF of the output into CRLF; undo it (exact inverse). Linux adb passes bytes as-is.
+    raw = p.stdout.replace(b"\r\n", b"\n") if ADB.lower().endswith(".exe") else p.stdout
     head, _, payload = raw.partition(b"\r\n\r\n")
     status = int(head.split(b" ", 2)[1]) if head.startswith(b"HTTP/") else 0
     return status, payload, p.stderr

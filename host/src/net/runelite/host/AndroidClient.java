@@ -88,9 +88,9 @@ public class AndroidClient extends ClientStub {
         };
     }
     @Override public void playSoundEffect(int id) { Native.playSound(id, 1, 0); }
-    @Override public void playSoundEffect(int id, int volume) { Native.playSound(id, 1, 0); }
-    @Override public void playSoundEffect(int id, int x, int y, int range) { Native.playSound(id, 1, 0); }
-    @Override public void playSoundEffect(int id, int x, int y, int range, int delay) { Native.playSound(id, 1, delay); }
+    @Override public void playSoundEffect(int id, int volume) { Native.playSoundVolume(id, volume); }
+    @Override public void playSoundEffect(int id, int x, int y, int range) { Native.playAreaSound(id, x, y, range, 0); }
+    @Override public void playSoundEffect(int id, int x, int y, int range, int delay) { Native.playAreaSound(id, x, y, range, delay); }
     @Override public void setVarcIntValue(int id, int value) { Native.setVarcInt(id, value); }
     @Override public void setVarcStrValue(int id, String value) { Native.setVarcString(id, value); }
 
@@ -465,7 +465,11 @@ public class AndroidClient extends ClientStub {
         if (!selected) Native.endTargetMode();
         else if (isClientThread()) Native.beginTargetMode();
     }
-    @Override public void setAllWidgetsAreOpTargetable(boolean yes) { }
+    /** As desktop's flag: in target mode every widget is a target (the menu builder's flags read gets bit 21). */
+    @Override public void setAllWidgetsAreOpTargetable(boolean yes) {
+        if (isClientThread()) Native.setAllOpTargetable(yes);
+        else Host.invoke(() -> Native.setAllOpTargetable(yes));
+    }
     /**
      * Non-zero = not the live game. The host runs against a private test server, and Loot Tracker
      * and Grand Exchange skip their runelite.net submissions when this is non-zero, which keeps
@@ -625,7 +629,7 @@ public class AndroidClient extends ClientStub {
         return AndroidEnum.lookup(id);
     }
     /**
-     * The game's world map (Client +0x418660, the object behind the CS2 worldmap_* opcodes; static RE
+     * The game's world map (Client +0x4186a0, the object behind the CS2 worldmap_* opcodes; static RE
      * gen 31, docs/offsets.md "World map"): position, zoom, loaded flag, the surface map area test and
      * the smooth jump, and the regions' map icons (gen 32; region tiles are not read).
      */
@@ -933,7 +937,7 @@ public class AndroidClient extends ClientStub {
 
     /**
      * The game's 3D viewport in UI canvas pixels: {zoom, x, y, width, height} from Client +0x46d4 and
-     * +0x46e0..+0x46ec (0x5561e8, RuneLite's viewportZoom/viewport bounds; follows the zoom settings
+     * +0x4720..+0x472c (0x5561e8, RuneLite's viewportZoom/viewport bounds; follows the zoom settings
      * and pinch zoom). Null while unset; `setprop debug.osrsrl.scale N` still wins for getScale.
      */
     private int[] gameViewport() {
@@ -958,7 +962,7 @@ public class AndroidClient extends ClientStub {
         }
         return cameraCache;
     }
-    @Override public boolean isGpu() { return false; }
+    @Override public boolean isGpu() { return (gpuFlags & 1) != 0; }
     @Override public boolean isResized() { return true; }
     /** AWT events dispatched here become Android input (DevInput). */
     @Override public java.awt.Canvas getCanvas() { return DevInput.CANVAS; }
@@ -977,17 +981,131 @@ public class AndroidClient extends ClientStub {
     @Override public int getCenterY() { return getViewportYOffset() + getViewportHeight() / 2; }
     /** Frames per second the game draws (BeforeRender counted per second; the ImGui overlay shows the same rate). */
     @Override public int getFPS() { return Host.fps; }
-    // The mobile client has no stretched mode, minimap ctrl-zoom, free camera / oculus orb or camera
-    // shake toggle; these report desktop's defaults. No Jagex launcher either (null display name, as
-    // RuneLite started without it).
-    // Stretched mode: stored for plugins that read it back; the app always draws at the device's own
-    // resolution, so it changes nothing (getStretchedDimensions stays the real canvas).
-    private boolean stretched, stretchedFast;
+    // No Jagex launcher on mobile (null display name, as RuneLite started without it).
+    // Stretched mode is the game's own UiScaling (Native.uiScaling): it draws the UI canvas at the surface size
+    // divided by percent/100, uniformly, as desktop's resizable stretched mode draws at 1 + scalingFactor/100.
+    // While enabled the setting is 100 + scalingFactor (floored to whole multiples of 100 with integer scaling);
+    // disabled, the game's own value is put back. Not saved. Keep-aspect-ratio is a fixed-mode option on desktop:
+    // the game's scale is always uniform, so it is kept as given. Fast (nearest-neighbour) changes nothing here.
+    private boolean stretched, stretchedFast, integerScaling, keepAspectRatio;
+    private int scalingFactor, uiOwn = -1, uiWritten = -1;
     @Override public boolean isStretchedEnabled() { return stretched; }
-    @Override public void setStretchedEnabled(boolean on) { stretched = on; }
+    @Override public void setStretchedEnabled(boolean on) { stretched = on; applyStretch(); }
     @Override public boolean isStretchedFast() { return stretchedFast; }
     @Override public void setStretchedFast(boolean on) { stretchedFast = on; }
+    @Override public void setStretchedIntegerScaling(boolean on) { integerScaling = on; applyStretch(); }
+    @Override public void setStretchedKeepAspectRatio(boolean on) { keepAspectRatio = on; }
+    public boolean isStretchedKeepAspectRatio() { return keepAspectRatio; }
+    @Override public void setScalingFactor(int factor) { scalingFactor = factor; applyStretch(); }
     @Override public void invalidateStretching(boolean resize) { }  // nothing is cached: the canvas is read per cycle
+    /** The UiScaling percent stretched mode asks for, or the game's own while disabled. */
+    private void applyStretch() {
+        if (!isClientThread()) { Host.invoke(this::applyStretch); return; }
+        int cur = Native.uiScaling();
+        if (cur < 0) return;
+        if (cur != uiWritten) uiOwn = cur;  // the game's (or the player's) value since the last write
+        int want = uiOwn;
+        if (stretched) {
+            want = 100 + scalingFactor;
+            if (integerScaling) want = Math.max(100, want / 100 * 100);
+            want = Math.max(25, Math.min(400, want));
+        }
+        if (want != cur && Native.setUiScaling(want)) uiWritten = want;
+    }
+    /** As desktop: the canvas is laid out again for the current surface size (the game's own layout, 0x448588). */
+    @Override public void resizeCanvas() {
+        if (isClientThread()) Native.relayout();
+        else Host.invoke(Native::relayout);
+    }
+    // The GPU flags a GPU plugin sets; the game always renders with its own GL pipeline, so only isGpu reads them.
+    private int gpuFlags;
+    @Override public void setGpuFlags(int flags) { gpuFlags = flags; }
+    // Unlocked fps is the game's frame limit (its FpsLimit setting applied, Native.fpsLimit): the target while
+    // unlocked (0 = none), the game's own back when locked. The setting itself is left as it is.
+    private boolean unlockedFps;
+    private int unlockedFpsTarget, fpsOwn = -1, fpsWritten = -1;
+    @Override public void setUnlockedFps(boolean on) { unlockedFps = on; applyFps(); }
+    @Override public void setUnlockedFpsTarget(int fps) { unlockedFpsTarget = fps; applyFps(); }
+    private void applyFps() {
+        if (!isClientThread()) { Host.invoke(this::applyFps); return; }
+        int cur = Native.fpsLimit();
+        if (cur < 0) return;
+        if (cur != fpsWritten) fpsOwn = cur;
+        int want = unlockedFps ? Math.max(0, unlockedFpsTarget) : fpsOwn;
+        if (want != cur && Native.setFpsLimit(want)) fpsWritten = Native.fpsLimit();
+    }
+    private static final int COMPASS_SPRITE = 169;  // the minimap compass graphic
+    /** The minimap compass is the game's sprite 169: an override of it; null puts the game's back. */
+    @Override public void setCompass(net.runelite.api.SpritePixels sp) {
+        if (sp == null) spriteOverrides.remove(COMPASS_SPRITE);
+        else spriteOverrides.put(COMPASS_SPRITE, sp);
+    }
+    /**
+     * Desktop calls the drawer for every tile while it builds the minimap image, the Rasterizer drawing into it.
+     * Here the game's own build (0x549634) runs first; after each one (seen at the end of the cycle) the drawer is
+     * called for the same tiles with the Rasterizer on a copy of the game's minimap raster, written back after.
+     */
+    private net.runelite.api.TileFunction minimapTileDrawer;
+    @Override public void setMinimapTileDrawer(net.runelite.api.TileFunction f) {
+        minimapTileDrawer = f;
+        Native.setMinimapWatch(f != null);
+    }
+    /** Game thread, each cycle. */
+    void drawMinimapTiles() {
+        net.runelite.api.TileFunction f = minimapTileDrawer;
+        int plane = f != null ? Native.minimapDrawn() : -1;
+        if (plane < 0) return;
+        int[] r = Native.minimapRaster();
+        net.runelite.api.Tile[][][] tiles = getTopLevelWorldView().getScene().getTiles();
+        if (r == null || tiles == null || plane >= tiles.length || tiles[plane].length < 103 || tiles[plane][0].length < 103) return;
+        int size = r[0], zoom = r[1];
+        int[] px = java.util.Arrays.copyOfRange(r, 2, r.length);
+        AndroidRender.RASTERIZER.target(px, size, size);
+        try {
+            for (int y = 1; y < 103; y++)
+                for (int x = 1; x < 103; x++) {
+                    net.runelite.api.Tile t = tiles[plane][x][y];
+                    int px0 = 48 + x * zoom, py0 = 48 + (103 - y) * zoom;
+                    if (t != null) f.drawTile(t, x, y, px0, py0, px0 + zoom, py0 + zoom);
+                }
+        } finally {
+            AndroidRender.RASTERIZER.target(null, 0, 0);
+        }
+        Native.setMinimapRaster(px);
+    }
+    // The Android app starts its engine and is never held at startup: the host loads once the game runs, so
+    // initialize and unblockStartup find the state they produce on desktop already reached.
+    @Override public void initialize() { }
+    @Override public void unblockStartup() { }
+    /** RuneLite's loader hands the jav_config here; the app loads its own (patched to the local server) before the host. */
+    private net.runelite.api.ClientConfiguration configuration;
+    @Override public void setConfiguration(net.runelite.api.ClientConfiguration c) { configuration = c; }
+    // Low memory: the Android game has no low-detail mode (static RE run 302: no flag in its loc loading or its
+    // settings). Desktop's low detail loads no ground decorations a player can't interact with; here they are taken
+    // out of the game's scene as they load (SceneObjects) and the scene is reloaded to bring them back.
+    volatile boolean lowMemory;
+    @Override public void changeMemoryMode(boolean low) {
+        if (!isClientThread()) { Host.invoke(() -> changeMemoryMode(low)); return; }
+        boolean was = lowMemory;
+        lowMemory = low;
+        if (low && !was) {
+            for (net.runelite.api.Tile[][] plane : getTopLevelWorldView().getScene().getTiles())
+                for (net.runelite.api.Tile[] col : plane)
+                    for (net.runelite.api.Tile t : col) {
+                        net.runelite.api.GroundObject g = t != null ? t.getGroundObject() : null;
+                        if (g != null && lowDetailDrops(g.getId())) t.setGroundObject(null);
+                    }
+        } else if (!low && was) Native.reloadScene();
+    }
+    // shortcut: "interactive" is any action or an impostor (desktop also keeps by the loc's interact type and a
+    // flag the API doesn't carry); upgrade when AndroidObjectComposition reads those fields.
+    boolean lowDetailDrops(int id) {
+        if (!lowMemory) return false;
+        net.runelite.api.ObjectComposition d = getObjectDefinition(id);
+        if (d == null || d.getImpostorIds() != null) return false;
+        for (String a : d.getActions()) if (a != null) return false;
+        return true;
+    }
 
     // --- rendering surface (AndroidRender says what each means on Android) ---
     @Override public net.runelite.api.Rasterizer getRasterizer() { return AndroidRender.RASTERIZER; }
@@ -1115,6 +1233,18 @@ public class AndroidClient extends ClientStub {
     /** Camera shakes (CAM_SHAKE) are dropped after each cycle while disabled, before the frame applies them. */
     @Override public boolean isCameraShakeDisabled() { return Native.cameraShakeDisabled(); }
     @Override public void setCameraShakeDisabled(boolean off) { Native.setCameraShakeDisabled(off); }
+    /** Desktop inverts the mouse camera drag; here the touch camera drag (and its glide), arrow keys unchanged. */
+    @Override public void setInvertPitch(boolean on) { Native.setCameraInvert(0, on); }
+    @Override public void setInvertYaw(boolean on) { Native.setCameraInvert(1, on); }
+    /** No button selects the camera drag here: the game starts it from a touch only (a mouse's right/middle buttons go to their own listeners). */
+    @Override public void setCameraMouseButtonMask(int mask) { }
+    /** Desktop's pitch relaxer is the game's own flag here (Client +0x8951c, which the server can also set): pitch up to 520 instead of 383. */
+    @Override public void setCameraPitchRelaxerEnabled(boolean on) { Native.setClientInt(Native.PITCH_RELAXER, on ? 1 : 0); }
+    /** The touch camera's drag sensitivity, scaled from the game's own (its settings keep working under it). */
+    @Override public void setCameraSpeed(float speed) { Native.setCameraSpeed(speed); }
+    // The mobile game moves the focal point at one speed (Client +0x894c4, 12) in both free camera and orb modes.
+    @Override public void setOculusOrbNormalSpeed(int speed) { Native.setClientInt(Native.ORB_SPEED, speed); }
+    @Override public void setFreeCameraSpeed(int speed) { Native.setClientInt(Native.ORB_SPEED, speed); }
     /** The game's music volume (0-255); a set also changes the playing songs' volume, as desktop. */
     @Override public int getMusicVolume() { return Native.musicVolume(); }
     @Override public void setMusicVolume(int v) {
@@ -1350,16 +1480,25 @@ public class AndroidClient extends ClientStub {
     // Client +0x3174 / +0x2f64 (the CS2 map_world / worldflags handlers).
     @Override public int getWorld() { return Native.world(); }
     @Override public net.runelite.api.World createWorld() { return new AndroidWorld(); }
-    /** GE item search results that OC_FINDNEXT returns (game Client +0x417ba8; unverified on device). */
+    /** GE item search results that OC_FINDNEXT returns (game Client +0x417be8; unverified on device). */
     @Override public void setGeSearchResultIds(short[] ids) { if (isClientThread()) Native.setGeSearch(ids, Integer.MIN_VALUE, Integer.MIN_VALUE); }
     @Override public void setGeSearchResultCount(int count) { if (isClientThread()) Native.setGeSearch(null, count, Integer.MIN_VALUE); }
     @Override public void setGeSearchResultIndex(int index) { if (isClientThread()) Native.setGeSearch(null, Integer.MIN_VALUE, index); }
     /**
-     * Desktop sets the world the next login connects to. The mobile client picks its world in its
-     * own world list, so this only logs. // unverified: no world switch is attempted
+     * As desktop: sets the world the next login connects to (id, flags, host, ports) through the game's
+     * setWorld, the login screen's world pick. Client thread only, as the game's world list is.
      */
     @Override public void changeWorld(net.runelite.api.World world) {
-        android.util.Log.i(Host.TAG, "changeWorld(" + world + ") ignored: the mobile client picks the world itself");
+        if (world == null || !isClientThread()) return;
+        Native.changeWorld(world.getId(), net.runelite.api.WorldType.toMask(world.getTypes()), world.getAddress());
+    }
+    /** As desktop: op 1 "World Switcher" on the logout tab's button (182:3); the server opens the world switcher (69). */
+    @Override public void openWorldHopper() {
+        if (isClientThread()) Native.widgetOp(182 << 16 | 3, -1, 1);
+    }
+    /** As desktop: op 1 "Switch" on the world switcher's list (69:18, sub = world id); the server answers LOGOUT_TRANSFER. */
+    @Override public void hopToWorld(net.runelite.api.World world) {
+        if (world != null && isClientThread()) Native.widgetOp(69 << 16 | 18, world.getId(), 1);
     }
     /** Marks a skill changed (as a stat update does) so the skill tab's onStatTransmit scripts redraw it (Virtual Levels). */
     @Override public void queueChangedSkill(net.runelite.api.Skill skill) {
@@ -1464,6 +1603,15 @@ public class AndroidClient extends ClientStub {
     @Override public void closeInterface(net.runelite.api.WidgetNode node, boolean unload) {
         if (node == null) return;
         Native.closeSubInterface((int) node.getHash(), node.getId(), unload);
+    }
+    /**
+     * As desktop: opens `interfaceId` inside `componentId` through IF_OPENSUB's own helper (the
+     * component-table node, the group's load and onLoad, the layout) and returns its component-table
+     * node; null for ids the game doesn't have. Client-only, as desktop; client thread.
+     */
+    @Override public net.runelite.api.WidgetNode openInterface(int componentId, int interfaceId, int modalMode) {
+        if (!isClientThread() || !Native.openSubInterface(componentId, interfaceId, modalMode)) return null;
+        return getComponentTable().get(componentId);
     }
     /**
      * As desktop: the scene's minimap image of a plane (736x736 = desktop's 184-tile extended scene
@@ -1625,11 +1773,30 @@ public class AndroidClient extends ClientStub {
         @Override public boolean getHideUsername() { return false; }
     };
     @Override public net.runelite.api.Preferences getPreferences() { return preferences; }
-    /** The login name (KPH Tracker): the local player's name, as the test accounts log in by name. */
+    /**
+     * The login name (KPH Tracker): the login screen's username field (desktop's Login.username); a token
+     * login leaves it empty, and then the local player's name, as the test accounts log in by name.
+     */
     @Override public String getUsername() {
+        String u = Native.loginText(0);
+        if (u != null && !u.isEmpty()) return u;
         net.runelite.api.Player p = Host.localPlayer();
         return p != null && p.getName() != null ? p.getName() : "";
     }
+    /** The login screen's fields (desktop's Login.username/password/otp); desktop posts UsernameChanged on a new name. */
+    @Override public void setUsername(String name) {
+        if (!isClientThread() || !Native.setLoginText(0, name != null ? name : "")) return;
+        net.runelite.client.eventbus.EventBus bus = Host.eventBus();
+        if (bus != null) bus.post(new net.runelite.api.events.UsernameChanged());
+    }
+    @Override public void setPassword(String password) { if (isClientThread()) Native.setLoginText(1, password != null ? password : ""); }
+    @Override public void setOtp(String otp) { if (isClientThread()) Native.setLoginText(2, otp != null ? otp : ""); }
+    /** The title background, stretched over the game's two title sprites (null: the game's own). */
+    @Override public void setLoginScreen(net.runelite.api.SpritePixels s) {
+        if (s == null) Native.setLoginBackground(null, 0, 0);
+        else Native.setLoginBackground(s.getPixels(), s.getWidth(), s.getHeight());
+    }
+    @Override public void setShouldRenderLoginScreenFire(boolean on) { Native.setLoginFire(on); }
 
     @Override public net.runelite.api.IndexedSprite createIndexedSprite() { return new HostIndexedSprite(); }
 
@@ -1733,17 +1900,30 @@ public class AndroidClient extends ClientStub {
         return out.toArray(new net.runelite.api.widgets.Widget[0]);
     }
 
-    /** The mobile client's revision (build 241.4). */
-    @Override public int getRevision() { return 241; }
+    /** The mobile client's revision (build 242.3). */
+    @Override public int getRevision() { return 242; }
 
     /**
      * Desktop's IF1 inventory drag delay (5 cycles by default). The mobile drag block
      * (`0x41d0a4`) only compares each widget's own dead time `+0x324` (all mobile inventories are
-     * IF3 children, which Anti Drag sets directly), so there is no global to write; kept for reads.
-     * // unverified: no IF1 inventory drag path found in the mobile drag block (static RE gen 29)
+     * IF3 children), so the delay is written into the inventory items' (149:0's children) dead time,
+     * at once and again each cycle, since the inventory's scripts recreate them with their own.
+     * -1 until a plugin sets it: the game's value stays.
      */
-    private volatile int inventoryDragDelay = 5;
-    @Override public void setInventoryDragDelay(int delay) { inventoryDragDelay = delay; }
+    private volatile int inventoryDragDelay = -1;
+    @Override public void setInventoryDragDelay(int delay) {
+        inventoryDragDelay = delay;
+        if (isClientThread()) applyInventoryDragDelay();
+    }
+    /** Client tick (Host.dispatch) and setInventoryDragDelay: the delay into each inventory item's dead time. */
+    void applyInventoryDragDelay() {
+        int d = inventoryDragDelay;
+        if (d < 0) return;
+        net.runelite.api.widgets.Widget inv = getWidget(149, 0);
+        net.runelite.api.widgets.Widget[] items = inv == null ? null : inv.getDynamicChildren();
+        if (items == null) return;
+        for (net.runelite.api.widgets.Widget w : items) if (w != null && w.getDragDeadTime() != d) w.setDragDeadTime(d);
+    }
 
     @Override
     public boolean isClientThread() {
@@ -1851,7 +2031,7 @@ public class AndroidClient extends ClientStub {
     @Override public net.runelite.api.NodeCache getAnimationCache() { return CacheConfig.CACHES[CacheConfig.SEQ]; }
     @Override public net.runelite.api.NodeCache getItemModelCache() { return CacheConfig.CACHES[CacheConfig.ITEM_MODEL]; }
     @Override public net.runelite.api.NodeCache getItemSpriteCache() { return CacheConfig.CACHES[CacheConfig.ITEM_SPRITE]; }
-    /** The game's HealthBarType and health bar sprite caches, cleared by its own clear (0x6604d0). */
+    /** The game's HealthBarType and health bar sprite caches, cleared by its own clear (0x66e060). */
     @Override public void resetHealthBarCaches() { CacheConfig.CACHES[CacheConfig.HEALTH_BAR].reset(); AndroidHealthBarConfig.reset(); }
 
     @Override public net.runelite.api.SpritePixels[] getSprites(net.runelite.api.IndexDataBase source, int archiveId, int fileId) {
