@@ -3,21 +3,24 @@
 # the notice ships in the jar) for the Android host:
 #   re/devtools-build/devtools.jar (classes, for host/build.sh's headless AWT inputs) and
 #   re/host/plugins-extra/devtools.jar (dexed). Never part of the default plugin set.
-# The clone lives in re/devtools (git-ignored); REV pins it. Compiled against our RuneLite 1.13.1
-# jars with Lombok; versioned "-local", and its update checker is stubbed out (below).
+# The clone lives in re/devtools (git-ignored); REV pins it. What is compiled is an export of REV with
+# the *.patch files beside this script applied: a patch that no longer applies stops the build.
+# Compiled against our RuneLite 1.13.1 jars with Lombok; versioned "-local", and its update checker is stubbed out (below).
 # Enable on the device: push the jar, `adb shell setprop debug.osrsrl.devtools 1`, restart the game,
 # then talk to it with tools/devtools-mcp.sh (docs/plugin-host.md "Developer tools (MCP)").
 set -euo pipefail
 ROOT=$(cd "$(dirname "$0")/../../.." && pwd)
 REV=${REV:-de754c1}
-SRC=$ROOT/re/devtools
+CLONE=$ROOT/re/devtools
 OUT=$ROOT/re/devtools-build
 URL=https://github.com/OpenRune/OpenRune-Developer-Tools
-[[ -d $SRC/.git ]] || git clone -q "$URL" "$SRC"
+[[ -d $CLONE/.git ]] || git clone -q "$URL" "$CLONE"
 # from upstream itself: a clone's origin may be a local clone that never fetched REV
-git -C "$SRC" cat-file -e "$REV^{commit}" 2>/dev/null || git -C "$SRC" fetch -q "$URL" '+refs/heads/*:refs/remotes/upstream/*'
-git -C "$SRC" checkout -q "$REV"
-mkdir -p "$OUT"
+git -C "$CLONE" cat-file -e "$REV^{commit}" 2>/dev/null || git -C "$CLONE" fetch -q "$URL" '+refs/heads/*:refs/remotes/upstream/*'
+SRC=$OUT/src
+rm -rf "$SRC" && mkdir -p "$SRC"
+git -C "$CLONE" archive "$REV" | tar -x -C "$SRC"
+for p in "$ROOT"/host/plugins/devtools/*.patch; do patch -s -p1 -F0 -d "$SRC" < "$p"; done
 LOMBOK=$OUT/lombok-1.18.30.jar
 [[ -f $LOMBOK ]] || curl -sfL -o "$LOMBOK" https://repo1.maven.org/maven2/org/projectlombok/lombok/1.18.30/lombok-1.18.30.jar
 CP=$(ls "$ROOT"/re/runelite/*.jar | grep -v slf4j-simple | tr '\n' ':')$LOMBOK
