@@ -29,8 +29,9 @@
      so getToken()'s task fails and its callers take their failure path; auto-init reads as off and is never
      turned on, whatever an earlier build stored; the receiver of pushes is disabled in the manifest.
   H. Braze is off: the SDK's own "disabled" flag reads as set for both of its readers, whatever is stored, so it
-     refuses every call and request; MobileNotificationService neither starts it nor gives it a user id; its
-     components and that service are disabled in the manifest.
+     refuses every call and request; MobileNotificationService does not start it, and the one method of
+     JagexMobileSDKWrapper that enables it again and gives it the user id returns at once; its components and that
+     service are disabled in the manifest.
 
 Idempotent on the decoded APK: a patched method carries a marker comment, and meta-data are set rather
 than duplicated. --native works on a freshly extracted library (it fails if the URLs aren't there).
@@ -226,7 +227,8 @@ def patch_braze(root: pathlib.Path) -> None:
     service = "com.jagex.mobilesdk.notifications.MobileNotificationService"
     holder = f".class public L{service.replace('.', '/')};"
     patch_method(root, what, holder, r"public static \w+\(Landroid/content/Context;\)V", r"FirebaseMessaging;->getToken\(\)", 0, "return-void")
-    patch_method(root, what, holder, r"public static \w+\(Landroid/content/Context;Ljava/lang/String;\)V", r"->\w+\(Ljava/lang/String;\)V", 0, "return-void")
+    patch_method(root, what, ".class public Lcom/jagex/android/JagexMobileSDKWrapper;", r"private \w+\(J\)V",
+                 r"MobileNotificationService;->\w+\(Landroid/content/Context;Ljava/lang/String;\)V", 0, "return-void")
     disable_components(root, what, "com.braze.", {
         "com.braze.ui.BrazeWebViewActivity", "com.braze.ui.activities.ContentCardsActivity", "com.braze.push.NotificationTrampolineActivity",
         "com.braze.push.BrazePushReceiver", "com.braze.BrazeFlushPushDeliveryReceiver"})
