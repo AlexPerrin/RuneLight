@@ -23,10 +23,10 @@ from this file). Tasks and blockers: `python3 ~/osrs-harness/hd.py status`. Last
 
 The mobile api-probe on the 243.3 build (logged in at spawn on the revision-243 live stack, one friend and one ignore on
 the account, items carried and worn) is 94.5% (1183/1252); report in evidence/client-mobile-243-wield-no-effect/api-probe.tsv, and
-the same in the goblin field east of Lumbridge, among NPCs and ambient sounds: evidence/client-actor-server-tile/api-probe.tsv.
+the same in the goblin field east of Lumbridge with one item carried: evidence/client-actor-server-tile/api-probe.tsv.
 Rows that depend on the set-up: the three that need a listed friend (`Nameable.getName`, `getPrevName`, `ChatPlayer.getWorld`), the
 eight of `ItemContainer`, which need an item, and the three world map icon rows (`WorldMapIcon.getCoordinate`, `getType`,
-`WorldMapRegion.getMapIcons`), unreached in this report and passing in
+`WorldMapRegion.getMapIcons`), unreached in both reports and passing in
 evidence/client-android-243-mobile-gameframe-live/api-probe.tsv. The client plays in the
 mobile gameframe (601, orbs_osm 897, osm_hotkeys 892); the RL and Shift buttons sit between its chat buttons and its hotkeys. The probe
 never calls what changes the session: `Client.setGameState`, `openWorldHopper`, `hopToWorld` and `stopNow` are skipped,
