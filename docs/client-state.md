@@ -305,9 +305,9 @@ game, is held and read back as the sprites will take it; the GraphicsObject and 
   scene); tap the Yes component's canvas centre scaled by 1920/894 (`dump_interface 584`, Yes = 584:1).
 - **Network QA** of the v0.1.0 gate build, and of gen 46 for Drop Sounds, saw only expected hosts (`dns.google` is an
   expected system lookup); the one GitHub socket was an approved raw.githubusercontent.com sound GET. No GE digest fetch
-  captured yet (task netqa-ge-digest). The 243.3 build of 875b016, on a mobile of the test stack, had sockets only to
-  `127.0.0.1:43594`, `127.0.0.1:8443` and the relay at `10.0.2.2:443`; beside the two runelite.net hosts it looked up
-  `firebaseinstallations.googleapis.com`, `mobile-data.onetrust.io` and `sdk.fra-01.braze.eu`.
+  captured yet (task netqa-ge-digest). The 243.3 build, on a mobile of the test stack, looks up no name but `api.runelite.net` and
+  `static.runelite.net`, on a new install and over an earlier build's data; its sockets go only to the test server and
+  the devtools on the mobile's loopback and to the relay at `10.0.2.2:443` (app-telemetry.md, Network QA of 2026-12-26).
 
 ## Open gaps (client)
 
