@@ -13,8 +13,8 @@
 # The state the rows need is set up here, no human step:
 #  - a friend whose presence changes while the probe waits (PendingLogin; Nameable/ChatPlayer from the list): a
 #    RuneLite desktop on the live stack (the harness's fork track live-desktop, $HD_ROOT/tracks/fork/track.sh, as
-#    SLUG's own account N=1), added to the mobile's list; its private chat starts at "Friends" (the mobile is not on its
-#    list, so the server shows it offline) and is set to "Show all" once the probe waits: a login notice
+#    SLUG's own account N=1), added to the mobile's list; its private chat is set to "Show friends" (the mobile is not on
+#    its list, so the server shows it offline) and is set to "Show all" once the probe waits: a login notice
 #  - a teleport to Lumbridge's courtyard, open ground wherever the account last logged out
 #  - a fight (Hitsplat, GraphicsObject, HealthBarConfig): `::item scythe_of_vitur` (ItemContainer), the levels to wield
 #    it (::setxp), wielded, and `::npc 6000 poh_combat_dummy_npc` attacked under an overhead camera: a hitsplat and the scythe's map spotanim per swing
@@ -65,6 +65,8 @@ desk() {  # desk <tool> [json arguments]: one osrs-devtools call on the desktop 
   python3 -c 'import json, sys; sys.path.insert(0, sys.argv[1]); import desktop_login as d; print(d.call(sys.argv[2], sys.argv[3], **json.loads(sys.argv[4])))' \
     "$HD/tracks/fork/server" "$port" "$1" "$a"
 }
+private() {  # private <Show all|Show friends>: the desktop's chatbox private filter (162:15); its account keeps it between logins
+  local o; o=$(desk widget_action "{\"componentId\":10616847,\"option\":\"$1\"}") && [[ $o != *Error* && $o != *"No menu entry"* ]] || { echo "api-probe: the desktop's private filter not set to $1: $o" >&2; return 1; }; }
 chat() { dt type_chat "{\"text\":\"$1\"}" >/dev/null; }
 has() { dt get_inventory "{\"inventoryId\":$1}" 2>/dev/null | grep -q "\"itemId\":$SCYTHE\\b"; }   # the scythe in container 93 (held) or 94 (worn); an empty one is not loaded
 fighting() { dt list_players | python3 -c 'import json,sys; print(next((p.get("interacting") or "") for p in json.load(sys.stdin)["players"] if p.get("isLocal")))'; }
@@ -125,6 +127,7 @@ undo() {  # the set-up undone while the mobile plays, each step tried whether or
     [ -z "${cam0:-}" ] || camera $cam0 || bad=1
     if [ -n "${friend:-}" ] && listed; then { tab $FRIENDS_TAB 429 && dt click_component "{\"componentId\":$DEL_FRIEND}" >/dev/null && dt enter_input "{\"text\":\"$friend\"}" >/dev/null && within "$friend deleted from the friends list" gone listed; } || bad=1; fi
   fi
+  [ -z "$port" ] || private "Show friends" || bad=1
   [ -z "$port$desktop" ] || "$FORK" live-desktop-down "$SLUG" >&2 || bad=1
   [ -z "$bad" ] && echo "api-probe: the set-up is undone"
 }
@@ -145,6 +148,7 @@ tab $INV_TAB 149; within "the scythe wielded" wielded
 # the friend: the desktop logged in (it idles out after 5 minutes too: the probe starts at once), added to the mobile's list
 desktop=1; d=$("$FORK" live-desktop "$SLUG" | tail -1); [[ $d == LIVE_DESKTOP* ]] || { echo "api-probe: no live desktop for the friend: $d"; exit 1; }
 port=$(cut -d' ' -f2 <<< "$d")
+private "Show friends"   # the mobile is not on its list: added, it is offline
 friend=$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["accounts"].split()[0])' "$HD/state/$SLUG/up.json")
 tab $FRIENDS_TAB 429; dt click_component "{\"componentId\":$ADD_FRIEND}" >/dev/null; dt enter_input "{\"text\":\"$friend\"}" >/dev/null
 within "$friend on the friends list (the server's list update, before the probe reads Nameable/ChatPlayer)" listed || {
@@ -170,7 +174,7 @@ until adb shell ls $F/api-probe.tsv >/dev/null 2>&1; do
     [[ $(dt get_client_state 2>/dev/null) != *'"LOGIN_SCREEN"'* ]] || { echo "api-probe: logged out during the probe, which runs in game only; its last line: $line"; exit 1; }
     if [ -z "$waited" ] && [ -n "$(plog 'waiting for')" ]; then   # the rows that need no waited instance are done
         waited=1; tab $SKILLS_TAB 320
-        desk widget_action '{"componentId":10616847,"option":"Show all"}' >/dev/null   # chatbox private filter (162:15): a login notice on the mobile
+        private "Show all"   # the friend comes online for the mobile: a login notice
         within "every waited instance seen (${WAIT%,modal})" waits_modal; since=
     fi
     if [ -z "$modal" ] && [ -n "$(plog 'closeInterface waits')" ]; then
