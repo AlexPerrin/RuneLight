@@ -143,8 +143,8 @@ def _reach(command):
                 except queue.Empty:
                     break
                 if call.pid():
-                    if len(calls) > 1:
-                        log(f"adb call lost before {SERIAL}: call {calls.index(call) + 1} of {len(calls)} reached it first")
+                    if n := calls.index(call):
+                        log(f"adb call lost before {SERIAL}: call {n + 1} of {len(calls)} reached it first")
                     calls.remove(call)
                     return call
                 if what == "ended":
