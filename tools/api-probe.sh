@@ -133,7 +133,7 @@ clear_device() {  # the probe's jar, reports and props off the device
 declare -A xp0
 trap 'undo || true; clear_device' EXIT
 
-# the mobile: on open ground, the fight, the world map
+# the mobile: on open ground, armed
 s=$(dt get_client_state); cam0="$(field cameraPitch <<< "$s") $(field cameraYaw <<< "$s")"
 chat "::tele $SPOT"; within "teleported to $SPOT" at $SPOT
 chat "::item scythe_of_vitur"; within "::item gave the scythe" has 93
@@ -141,11 +141,6 @@ for s in attack:1986068 strength:5346332 hitpoints:13034431; do   # 80 and 90 wi
   xp0[${s%:*}]=$(xp "${s%:*}"); chat "::setxp ${s%:*} ${s#*:}"; within "::setxp ${s%:*}" xp_is "${s%:*}" "${s#*:}"
 done
 tab $INV_TAB 149; within "the scythe wielded" wielded
-chat "::npc 6000 poh_combat_dummy_npc"; within "::npc spawned the combat dummy" dummy
-camera 3064 0; within "the camera overhead" overhead   # the Attack is the menu entry under the dummy: from a low camera walls and trees hide it
-dt interact_npc "{\"npcIndex\":$npc,\"option\":\"Attack\"}" >/dev/null; within "the player hits the dummy" hits
-camera 2048 0   # half way: the probe drags the camera both ways
-shown 595 || dt click_component "{\"componentId\":$MAP_ORB}" >/dev/null; within "the world map opened by its orb" shown 595
 
 # the friend: the desktop logged in (it idles out after 5 minutes too: the probe starts at once), added to the mobile's list
 desktop=1; d=$("$FORK" live-desktop "$SLUG" | tail -1); [[ $d == LIVE_DESKTOP* ]] || { echo "api-probe: no live desktop for the friend: $d"; exit 1; }
@@ -154,6 +149,13 @@ friend=$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["accoun
 tab $FRIENDS_TAB 429; dt click_component "{\"componentId\":$ADD_FRIEND}" >/dev/null; dt enter_input "{\"text\":\"$friend\"}" >/dev/null
 within "$friend on the friends list (the server's list update, before the probe reads Nameable/ChatPlayer)" listed || {
     dt get_chat_history | grep -oE "Unable to [^\"]*|That player is already on your friend list|You can't perform[^\"]*|Your list is full|Social is not available[^\"]*" | tail -1 | sed 's/^/api-probe: the server answered: /'; exit 1; }
+
+# the fight, begun once the desktop is up (begun before it, one had ended 480 ticks later, before a slow desktop was in game), and the world map
+chat "::npc 6000 poh_combat_dummy_npc"; within "::npc spawned the combat dummy" dummy
+camera 3064 0; within "the camera overhead" overhead   # the Attack is the menu entry under the dummy: from a low camera walls and trees hide it
+dt interact_npc "{\"npcIndex\":$npc,\"option\":\"Attack\"}" >/dev/null; within "the player hits the dummy" hits
+camera 2048 0   # half way: the probe drags the camera both ways
+shown 595 || dt click_component "{\"componentId\":$MAP_ORB}" >/dev/null; within "the world map opened by its orb" shown 595
 
 mark=$(adb shell date +%s.000 | tr -d '\r')
 adb push "$(wslpath -w "$ROOT/re/host/plugins-extra/api-probe.jar")" $F/plugins/api-probe.jar >/dev/null 2>&1
