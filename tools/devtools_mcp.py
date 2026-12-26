@@ -8,14 +8,17 @@ the response is written to stdout as one line. Notifications (202, no body) prin
 
 An adb call can be lost on its way: under WSL the Linux adb's connect to the Windows adb server (127.0.0.1:5037) now and
 then gets no answer, and adb waits on it for two minutes. So nothing is sent until the mobile has answered: the remote shell
-prints its pid and waits, and only then gets the request. A call that a later one overtakes is lost, with nothing sent; a call
-the mobile answered is never sent again, and ends early only when its process on the mobile is seen gone without a reply.
+prints its pid, waits for the whole request and only then starts the command. A call that a later one overtakes is lost, with
+nothing sent. When a call the mobile answered goes silent, its process there is looked at: a shell still waiting did not get the
+request, so it is ended there and the request sent again; a command that started is never sent again, and is waited for while
+it runs.
 
 Enable on the device first: push the devtools plugin jar, `adb shell setprop debug.osrsrl.devtools 1`,
 restart the game (docs/plugin-host.md). Env: ADB, ANDROID_SERIAL (required, as tools/agent.py).
   tools/devtools-mcp.sh                       # MCP stdio server (registered in the harness repo's .mcp.json)
   tools/devtools_mcp.py --call tools/list     # one request, for testing
 """
+import base64
 import json
 import os
 import queue
@@ -54,18 +57,18 @@ PORT = os.environ.get("DEVTOOLS_PORT", "7780")
 
 
 BESIDE = 3   # seconds an adb call has not reached the mobile before another is started beside it
-CALLS = 5    # adb calls started for one request; when none of them reaches the mobile, the request fails, unsent
+CALLS = 5    # adb calls that may be lost at one step (reaching the mobile, bringing it the request, a look) before it fails
 LOOK = 10    # seconds without output from a call that reached the mobile before a look at its process there
 
 
 class Adb:
-    """One `adb shell` of a command that starts on the mobile only when told to: the remote shell prints its pid, then
-    waits for a line. Its events go to a queue, from a thread: starting a Windows adb.exe can itself hang."""
+    """One `adb shell` whose remote shell prints its pid, then runs the script. Its events go to a queue, from a thread:
+    starting a Windows adb.exe can itself hang."""
 
-    def __init__(self, command, events):
+    def __init__(self, script, events):
         self.events, self.out, self.err, self.proc, self.dropped = events, b"", b"", None, False
         self.lock = threading.Lock()
-        threading.Thread(target=self._run, args=(f"echo $$; read -r go && exec {command}",), daemon=True).start()
+        threading.Thread(target=self._run, args=(f"echo $$; {script}",), daemon=True).start()
 
     def _run(self, remote):
         try:
@@ -87,7 +90,7 @@ class Adb:
         self.events.put((self, "ended"))
 
     def pid(self):
-        """The command's pid on the mobile, None until the mobile has answered."""
+        """The remote shell's pid on the mobile, None until the mobile has answered."""
         line, end, _ = self.out.partition(b"\n")
         return int(line) if end and line.strip().isdigit() else None
 
@@ -97,10 +100,11 @@ class Adb:
         return out.replace(b"\r\n", b"\n") if ADB.lower().endswith(".exe") else out
 
     def send(self, data):
+        """The input of a WAITS script, as the one line it waits for."""
         def write():
             try:
                 with self.proc.stdin as f:
-                    left = b"go\n" + data
+                    left = base64.b64encode(data) + b"\n"
                     while left:
                         left = left[f.write(left):]
             except OSError:
@@ -126,14 +130,26 @@ class Adb:
                 self.proc.kill()
 
 
-def _reach(command):
+WAITS = 'read -r r && echo "$r" | base64 -d | '   # before a command: it starts once the whole of its input is on the mobile
+
+# What became of the WAITS script of shell PID: `unsent`, its input had not arrived, and the shell is ended so that it never starts;
+# `runs`; or `gone`. The shell is stopped before it is judged, so it cannot start the command between the look and its end.
+FATE = """cmd() { tr '\\0' ' ' </proc/PID/cmdline; } 2>/dev/null
+waits() { case "$(cmd)" in *'read -r r'*) [ -z "$(pgrep -P PID)" ];; *) false;; esac; }
+if waits; then kill -STOP PID; while grep -q '^State:.[RSD]' /proc/PID/status; do :; done; fi 2>/dev/null
+if waits; then kill -KILL PID; echo unsent; exit; fi
+kill -CONT PID 2>/dev/null
+case "$(cmd)" in *'COMMAND'*) echo runs;; *) echo gone;; esac"""
+
+
+def _reach(script):
     """An Adb whose remote shell has answered. While none has, another is started beside it: the first to answer is taken and
     the ones it overtook are ended. Nothing was sent to them, and their remote shells end at the end of their input."""
     events, calls = queue.Queue(), []
     try:
         while True:
             if len(calls) < CALLS:
-                calls.append(Adb(command, events))
+                calls.append(Adb(script, events))
                 more = time.monotonic() + BESIDE
             elif time.monotonic() >= more:
                 raise RuntimeError(f"adb call lost: none of {CALLS} adb calls reached {SERIAL}, so nothing was sent to it ({ADB})")
@@ -157,39 +173,49 @@ def _reach(command):
             c.drop()
 
 
-def _running(pid, command):
-    """Whether the mobile still runs that command, asked through a call of its own; None when that one brings no answer."""
-    call = _reach(f"cat /proc/{pid}/cmdline")
-    try:
-        call.send(b"")
-        while what := call.wait():
-            if what == "ended":
-                return command.split()[0].encode() in call.reply()
-    finally:
-        call.drop()
+def _fate(pid, command):
+    """What the mobile says became of that command (FATE), asked through calls of their own, which need no input there."""
+    for _ in range(CALLS):
+        call = _reach(FATE.replace("PID", str(pid)).replace("COMMAND", command))
+        try:
+            while what := call.wait():
+                if what == "ended":
+                    break
+            if (said := call.reply().decode("utf-8", "replace").strip()) in ("unsent", "runs", "gone"):
+                return said
+        finally:
+            call.drop()
+    raise RuntimeError(f"adb call lost: {CALLS} looks reached {SERIAL} and brought no answer")
 
 
 def _adb(command, data=b""):
-    """(stdout, stderr) of a command on the mobile, sent once. It may take as long as it runs there; when its process there
+    """(stdout, stderr) of a command on the mobile, started once. It may take as long as it runs there; when its process there
     is seen gone and its adb call brings nothing more after that, its reply is lost."""
-    call, gone = _reach(command), False
-    try:
-        call.send(data)
-        while (what := call.wait()) != "ended":
-            if what == "output":
-                gone = False
-            elif gone:
-                raise RuntimeError(f"adb call lost: `{command}` ran on {SERIAL} and ended there, but its reply did not come "
-                                   "back; not sent again, as it may have acted")
+    for n in range(1, CALLS + 1):
+        call, fate = _reach(WAITS + command), None
+        try:
+            call.send(data)
+            while (what := call.wait()) != "ended":
+                if what == "output":
+                    fate = None
+                elif fate == "gone":
+                    raise RuntimeError(f"adb call lost: `{command}` is gone from {SERIAL} and its reply did not come back; not "
+                                       "sent again, as it may have acted")
+                else:
+                    try:
+                        fate = _fate(call.pid(), command)
+                    except RuntimeError as e:
+                        raise RuntimeError(f"adb call lost: `{command}` was sent to {SERIAL}, which answers neither it nor a look "
+                                           f"at it; not sent again, as it may have acted. The look: {e}")
+                    if fate == "unsent":
+                        log(f"adb call lost: the request of call {n} had not arrived on {SERIAL}; its shell there is ended")
+                        break
             else:
-                try:
-                    gone = _running(call.pid(), command) is False
-                except RuntimeError as e:
-                    raise RuntimeError(f"adb call lost: `{command}` was sent to {SERIAL}, which answers neither it nor a look at "
-                                       f"it; not sent again, as it may have acted. The look: {e}")
-        return call.reply(), call.err
-    finally:
-        call.drop()
+                return call.reply(), call.err
+        finally:
+            call.drop()
+    raise RuntimeError(f"adb call lost: {CALLS} calls reached {SERIAL}, but the request arrived with none of them, so "
+                       f"`{command}` never started")
 
 
 def _from_logcat():

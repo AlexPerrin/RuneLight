@@ -3,7 +3,8 @@
 The adb is a script at ~/Android/Sdk/platform-tools/adb, where the front finds the Linux adb. It runs the remote command in a local
 shell, whose `nc` and `logcat` are scripts too, against an HTTP server that counts the requests it receives. `plan` holds a word
 per adb call: `lost` (never reaches the mobile, neither fails nor ends), `mute` (runs, its reply lost, never ends), `cut` (runs, its
-reply lost, ends), `down` (fails at once); past the last word every call is sound."""
+reply lost, ends), `unsent` (its shell starts, no input reaches it), `part` (only the start of its input does), `late` (its input
+does after a while), `down` (fails at once); past the last word every call is sound."""
 import json
 import os
 import subprocess
@@ -36,7 +37,15 @@ if how in ("mute", "cut"):   # the pid line passes, what follows is lost
     p.stdout.read(); p.wait()
     if how == "mute": time.sleep(600)
     sys.exit(0)
-sys.exit(subprocess.run(["sh", "-c", command]).returncode)
+if how in ("unsent", "part", "late"):
+    p = subprocess.Popen(["sh", "-c", command], stdin=subprocess.PIPE)
+    if how == "late": time.sleep(2)
+    if how != "unsent":
+        data = sys.stdin.buffer.read()
+        try: os.write(p.stdin.fileno(), data[:60] if how == "part" else data)
+        except BrokenPipeError: pass
+    if "read -r r &&" in command: time.sleep(600)
+sys.exit(subprocess.run(["sh", "-c", command]).returncode if how == "sound" else p.wait())
 """
 NC = """#!{python} -I
 import socket, sys
@@ -130,6 +139,20 @@ class Front(unittest.TestCase):
         s.assertEqual(s.received, ["click"])
         s.assertIn("no HTTP response", s.call("cut")["error"]["message"])
         s.assertEqual(s.received, ["click", "click"])
+
+    def test_a_request_that_did_not_arrive_is_sent_again(s):
+        for how in ("unsent", "part", "late"):   # late: it arrives after the look that ended its shell
+            s.received.clear()
+            s.assertEqual(s.call(how)["result"], "done", how)
+            time.sleep(2 if how == "late" else 0)
+            s.assertEqual(s.received, ["click"], how)
+        s.received.clear()
+        s.assertIn("never started", s.call("unsent " * 20)["error"]["message"])
+        s.assertEqual(s.received, [])
+
+    def test_looks_without_an_answer_end_the_call(s):
+        s.assertIn("nor a look at it", s.call("mute " * 20)["error"]["message"])
+        s.assertEqual(s.received, ["click"])
 
     def test_a_slow_call_is_left_alone(s):
         s.slow = 4   # several looks long, the first of them lost

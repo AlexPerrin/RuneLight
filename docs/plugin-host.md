@@ -433,7 +433,7 @@ in the host so agents can drive device tests. Off by default and never in the de
 - Use: `tools/devtools-mcp.sh` is an MCP stdio server that forwards each JSON-RPC line to the device
   through `adb shell -T nc 127.0.0.1 7780` (Windows adb from WSL; its LF to CRLF translation is
   undone). One-off: `tools/devtools_mcp.py --call tools/list`. A request is sent once the mobile has answered its
-  adb call, and never twice: a call lost on its way is run again, a lost reply is an error naming it
+  adb call and runs at most once: one that did not arrive there is sent again, a lost reply is an error naming it
   (`python3 -m unittest discover -s tools -p test_devtools_mcp.py`).
 - Security: the host's `com.sun.net.httpserver` (not on Android) always binds 127.0.0.1, refuses to
   start unless `debug.osrsrl.devtools=1`, and requires `Authorization: Bearer <token>` on every request.
