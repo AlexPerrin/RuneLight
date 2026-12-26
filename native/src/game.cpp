@@ -4,7 +4,9 @@
 #include <link.h>
 
 #include <atomic>
+#include <chrono>
 #include <mutex>
+#include <thread>
 #include <unordered_map>
 #include <unordered_set>
 #include <sys/mman.h>
@@ -3624,13 +3626,51 @@ bool read_mesh(uintptr_t renderable, std::vector<int32_t>& out) {
 }  // namespace
 
 namespace {
+// A group the app's disk cache holds is read in the call that asks for it (js5 manager vtable slot 10, 0x69e47c). One it
+// lacks (the first login of an install) is queued, and the call gives null: the manager's poll (slot 0, 0x69d9d4, which
+// doCycle runs once a cycle on this thread) sends it to the content server and stores the answer the net thread took in.
+// The plugins ask once, so the poll runs here until the group is in. It ends without it when the content connection is not
+// up (the game reconnects, and shows a refusal, in its own poll), or when the server has not sent it in kContentWait: the
+// game's socket has no timeout. After such a silence no model is waited for until the unanswered one is in.
+constexpr uint32_t kArchiveJs5 = 0x8;    // Archive: its js5 manager
+constexpr uint32_t kGroupPacked = 0x30;  // Archive group: its packed bytes, null until read or received
+constexpr uint32_t kJs5State = 0x5ee8;   // js5 manager: 0 down, 1 connecting, 2 up
+constexpr auto kContentWait = std::chrono::seconds(5);
+
+bool fetch_group(uintptr_t archive, int group) {
+    static int unanswered = -1;
+    auto lacks = [archive](int id) {
+        uintptr_t g = archive_group(archive, id);
+        return g && !read_at<uintptr_t>(g + kGroupPacked);
+    };
+    uintptr_t js5 = read_at<uint32_t>(archive + 0x18) ? read_at<uintptr_t>(archive + kArchiveJs5) : 0;
+    if (!js5 || !lacks(group) || (unanswered >= 0 && lacks(unanswered)) || read_at<int32_t>(js5 + kJs5State) != 2) return false;
+    unanswered = -1;
+    auto poll = reinterpret_cast<int8_t (*)(uintptr_t)>(read_at<uintptr_t>(read_at<uintptr_t>(js5)));
+    auto start = std::chrono::steady_clock::now();
+    auto waited = [start] { return std::chrono::steady_clock::now() - start; };
+    while (read_at<int32_t>(js5 + kJs5State) == 2) {
+        poll(js5);
+        if (!lacks(group)) break;
+        if (waited() > kContentWait) { unanswered = group; break; }
+        std::this_thread::sleep_for(std::chrono::milliseconds(1));
+    }
+    bool in = !lacks(group);
+    LOGI("game: model %d is not in the app's cache: %s after %lld ms (content connection %d)", group, in ? "received" : "not received",
+         static_cast<long long>(std::chrono::duration_cast<std::chrono::milliseconds>(waited()).count()), read_at<int32_t>(js5 + kJs5State));
+    return in;
+}
+
 ModelSp load_model_data(int id) {
     ModelSp none{0, 0};
     if (!g_build || !g_build->model_store || id < 0 || id > 0xffff) return none;
     uintptr_t got = read_at<uintptr_t>(g_base + g_build->model_store_got);
     uintptr_t holder = got ? read_at<uintptr_t>(got) : 0;
     if (!holder) return none;
-    return reinterpret_cast<ModelSp (*)(uintptr_t, int, int)>(g_base + g_build->model_store)(holder, id, 0);
+    auto load = reinterpret_cast<ModelSp (*)(uintptr_t, int, int)>(g_base + g_build->model_store);
+    ModelSp md = load(holder, id, 0);
+    uintptr_t archive = read_at<uintptr_t>(holder);
+    return !md.obj && archive && fetch_group(archive, id) ? load(holder, id, 0) : md;
 }
 
 // A classic-frame SeqType (+4 skeletal id < 0) with `frame` inside its frame ids (plain array: count +0x48,
@@ -3689,6 +3729,7 @@ bool model_data(int id, std::vector<int32_t>& out) {
     out.clear();
     ModelSp r = load_model_data(id);
     bool ok = r.obj && pack_mesh(r.obj, kModelData, out);
+    release_shared(r.ctrl);
     return ok;
 }
 

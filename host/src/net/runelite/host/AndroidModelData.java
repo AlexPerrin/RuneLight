@@ -21,7 +21,7 @@ final class AndroidModelData implements ModelData {
     int id = -1;  // the model store id while the vertex and face counts are the store's (applyTransformations)
     private int height;
 
-    /** Model id's ModelData, or null when the game hasn't the model loaded (or off the game thread). */
+    /** Model id's ModelData, or null when the game can't have it (game::model_data) or off the game thread. */
     static AndroidModelData load(int id) {
         int[] m = Native.modelData(id);
         if (m == null || m.length < 7) return null;
