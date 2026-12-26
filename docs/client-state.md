@@ -24,7 +24,8 @@ from this file). Tasks and blockers: `python3 ~/osrs-harness/hd.py status`. Last
 The mobile api-probe on the 243.3 build (logged in at spawn on the revision-243 live stack, one friend and one ignore on
 the account, items carried and worn) is 94.5% (1183/1252); report in evidence/client-mobile-243-wield-no-effect/api-probe.tsv, and
 the same in the goblin field east of Lumbridge with one item carried: evidence/client-actor-server-tile/api-probe.tsv.
-With no item it is 94.1% (1178/1252): evidence/client-mobile-worldmap-close-walks/api-probe.tsv.
+With no item it is 94.1% (1178/1252): evidence/client-mobile-worldmap-close-walks/api-probe.tsv, and
+93.8% (1175/1252) with the map icon rows unreached too: evidence/client-devtools-front-lost-adb-call/api-probe.tsv.
 Rows that depend on the set-up: the three that need a listed friend (`Nameable.getName`, `getPrevName`, `ChatPlayer.getWorld`), the
 eight of `ItemContainer`, which need an item, and the three world map icon rows (`WorldMapIcon.getCoordinate`, `getType`,
 `WorldMapRegion.getMapIcons`), unreached in the first two reports and passing in
