@@ -29,6 +29,10 @@ import java.util.concurrent.Executors;
  * Window.Callback on the main thread, the path a real touch or key takes (Instrumentation injection
  * needs INJECT_EVENTS on current Android), so the caller (often the game thread, via
  * SwingUtilities.invokeAndWait) never blocks on the UI thread.
+ * <p>
+ * Every touch down sent is followed by its touch up, whatever the game state by then: the game's tap
+ * handler (MenuManager +0x8b8) counts fingers, and after one missing up it takes each later tap or
+ * long-press for a second finger and ignores it.
  */
 final class DevInput {
     private DevInput() {}
@@ -65,6 +69,8 @@ final class DevInput {
     private static volatile long mouseMillis;
     private static volatile long downTime;
     private static volatile boolean longPress;
+    private static final java.util.Set<Integer> keysDown = java.util.concurrent.ConcurrentHashMap.newKeySet();  // AWT codes pressed: a release is sent only, and always, for these
+    private static float[] held;  // screen point of the CANVAS press whose touch up is still to be sent, else null
 
     static final java.awt.Canvas CANVAS = new java.awt.Canvas() {
         @Override public void dispatchEvent(AWTEvent e) { DevInput.dispatch(e); }
@@ -110,19 +116,27 @@ final class DevInput {
             java.awt.event.MouseEvent m = (java.awt.event.MouseEvent) e;
             boolean move = m.getID() == java.awt.event.MouseEvent.MOUSE_MOVED || m.getID() == java.awt.event.MouseEvent.MOUSE_ENTERED
                     || m.getID() == java.awt.event.MouseEvent.MOUSE_EXITED || m.getID() == java.awt.event.MouseEvent.MOUSE_CLICKED;
-            if (move || inputAllowed()) mouse(m);
+            // A release or drag belongs to its press: a map load or logout in between refuses only new presses.
+            boolean gesture = m.getID() == java.awt.event.MouseEvent.MOUSE_RELEASED || m.getID() == java.awt.event.MouseEvent.MOUSE_DRAGGED;
+            if (move || gesture || inputAllowed()) mouse(m);
         } else if (e instanceof java.awt.event.KeyEvent) {
-            if (inputAllowed()) key((java.awt.event.KeyEvent) e);
+            java.awt.event.KeyEvent k = (java.awt.event.KeyEvent) e;
+            if (k.getID() == java.awt.event.KeyEvent.KEY_RELEASED ? keysDown.contains(k.getKeyCode()) : inputAllowed()) key(k);
         }
     }
 
-    private static void mouse(java.awt.event.MouseEvent e) {
+    private static synchronized void mouse(java.awt.event.MouseEvent e) {
         int x = e.getX(), y = e.getY();
         setVirtualMouse(x, y);
-        final float[] p = toScreen(x, y);
+        final float[] at = toScreen(x, y), p = at != null ? at : held;  // no canvas size: a release lifts where it pressed
         if (p == null) return;
         switch (e.getID()) {
             case java.awt.event.MouseEvent.MOUSE_PRESSED: {
+                if (held != null) {  // the last press was never released: lift it first
+                    final float[] last = held;
+                    INPUT.execute(() -> touch(MotionEvent.ACTION_UP, downTime, last));
+                }
+                held = p;
                 longPress = e.getButton() == java.awt.event.MouseEvent.BUTTON3;
                 INPUT.execute(() -> {
                     downTime = SystemClock.uptimeMillis();
@@ -131,9 +145,12 @@ final class DevInput {
                 break;
             }
             case java.awt.event.MouseEvent.MOUSE_DRAGGED:
+                if (held == null) break;
                 INPUT.execute(() -> touch(MotionEvent.ACTION_MOVE, downTime, p));
                 break;
             case java.awt.event.MouseEvent.MOUSE_RELEASED: {
+                if (held == null) break;  // its press was refused
+                held = null;
                 final boolean hold = longPress;
                 INPUT.execute(() -> {
                     if (hold) {
@@ -217,6 +234,8 @@ final class DevInput {
         int code = androidKey(e.getKeyCode());
         if (code == KeyEvent.KEYCODE_UNKNOWN) return;  // printable keys arrive as KEY_TYPED
         final int action = id == java.awt.event.KeyEvent.KEY_PRESSED ? KeyEvent.ACTION_DOWN : KeyEvent.ACTION_UP;
+        if (action == KeyEvent.ACTION_DOWN) keysDown.add(e.getKeyCode());
+        else keysDown.remove(e.getKeyCode());
         INPUT.execute(() -> send(new KeyEvent(action, code)));
     }
 

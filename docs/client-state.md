@@ -22,10 +22,14 @@ from this file). Tasks and blockers: `python3 ~/osrs-harness/hd.py status`. Last
 ## API probe at build 243.3
 
 The mobile api-probe on the 243.3 build (logged in at spawn on the revision-243 live stack, one friend and one ignore on
-the account) is 94.1% (1178/1252); report in evidence/client-port-243/api-probe.tsv. Without a listed friend the three
-rows that need one (`Nameable.getName`, `getPrevName`, `ChatPlayer.getWorld`) are unreached: 93.8% (1175/1252). In the goblin field
-east of Lumbridge, among NPCs and ambient sounds, it is 94.5% (1183/1252); report in
-evidence/client-actor-server-tile/api-probe.tsv. The probe never calls what changes the session: `Client.setGameState`, `openWorldHopper`, `hopToWorld` and `stopNow` are skipped,
+the account, items carried and worn) is 94.5% (1183/1252); report in evidence/client-mobile-243-wield-no-effect/api-probe.tsv, and
+the same in the goblin field east of Lumbridge, among NPCs and ambient sounds: evidence/client-actor-server-tile/api-probe.tsv.
+Rows that depend on the set-up: the three that need a listed friend (`Nameable.getName`, `getPrevName`, `ChatPlayer.getWorld`), the
+eight of `ItemContainer`, which need an item, and the three world map icon rows (`WorldMapIcon.getCoordinate`, `getType`,
+`WorldMapRegion.getMapIcons`), unreached in this report and passing in
+evidence/client-android-243-mobile-gameframe-live/api-probe.tsv. The client plays in the
+mobile gameframe (601, orbs_osm 897, osm_hotkeys 892); the RL and Shift buttons sit between its chat buttons and its hotkeys. The probe
+never calls what changes the session: `Client.setGameState`, `openWorldHopper`, `hopToWorld` and `stopNow` are skipped,
 each row saying what the call would do, so it stays logged in on its world and writes its report on mobile and desktop.
 A reconnect needs a server on RSProt 1.0.0-ALPHA-20261211.96 or later: older Android modules do not send the first
 packets of a reconnect, so the NPC list is stale after one and the game can crash.

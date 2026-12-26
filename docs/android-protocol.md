@@ -451,6 +451,13 @@ previous session's XTEA seed, the server resets player/npc/world-entity info and
 the gpi init block. The test server keeps a dropped player for 60 s; `::drop` closes the
 connection without logging out to exercise it.
 
+The first tick after a resume arrives as one PACKET_GROUP_START (revision 243: opcode 4, length `p2`): rebuild, world
+entity info, player info, NPC info and zones, applied together. The server has reset its NPC list by then, so that
+NPC_INFO opens with high-res count 0 and adds every NPC again. If the group never arrives, the client keeps its old list
+and reads every later NPC_INFO out of step (its first count is not 0): ghost NPCs, then a SIGSEGV. Check it with
+`setprop debug.osrsrl.npcprobe 1` before the app starts: the first `npcprobe large` line after the resumed LOGGED_IN
+starts `part 0 00`, and its `end` equals its `len`.
+
 ## NPC info
 
 New (low-resolution → high-resolution) NPCs are written in this order on Android: index (16),
