@@ -15,7 +15,7 @@
 #                                 jav_config for that; tools/openrune/patch_port.py)
 #   DEBUGGABLE=1 ... tools/repack.sh
 #                              -> also marks the app android:debuggable (run-as reaches its data): the agents'
-#                                 dev builds only; tools/release-dev.sh refuses a debuggable APK
+#                                 dev builds only; `./check --release` refuses a debuggable APK
 #   OPENRUNE=1 LOCAL_AUTH=1 tools/repack.sh
 #                            -> the build for OpenRune ($SERVER_TOOLS, the fork's local/server-tools):
 #                                 SERVER=10.0.2.2:8080 (its jav_config sidecar), GAME_PORT=43594 and

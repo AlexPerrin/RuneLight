@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # tools/not-debuggable.sh <apk>: reads the APK's manifest. exit 0: it is not android:debuggable="true". 1: it is.
 # Any other exit: the manifest could not be read (no such APK, no apktool, java failed), which says nothing of the APK.
-# `./check --release` and release-dev.sh refuse a debuggable APK (DEBUGGABLE=1 repacks are the agents' dev builds only).
+# `./check --release` refuses a debuggable APK (DEBUGGABLE=1 repacks are the agents' dev builds only).
 unread() { echo "$1" >&2; exit 2; }   # no `set -e`: a command that fails would exit 1, which is the answer "debuggable"
 [[ -f ${1:-} ]] || unread "usage: tools/not-debuggable.sh <apk>"
 d=$(mktemp -d) || unread "$1: no temporary directory"
