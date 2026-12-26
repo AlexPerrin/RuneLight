@@ -21,18 +21,19 @@ from this file). Tasks and blockers: `python3 ~/osrs-harness/hd.py status`. Last
 
 ## API probe at build 243.3
 
-The mobile api-probe on the 243.3 build (logged in at spawn on the revision-243 live stack, one friend and one ignore on
-the account, items carried and worn) is 94.5% (1183/1252); report in evidence/client-mobile-243-wield-no-effect/api-probe.tsv, and
-the same in the goblin field east of Lumbridge with one item carried: evidence/client-actor-server-tile/api-probe.tsv.
-Rows that depend on the set-up: the three that need a listed friend (`Nameable.getName`, `getPrevName`, `ChatPlayer.getWorld`), the
-eight of `ItemContainer`, which need an item, and the three world map icon rows (`WorldMapIcon.getCoordinate`, `getType`,
-`WorldMapRegion.getMapIcons`), unreached in both reports and passing in
-evidence/client-android-243-mobile-gameframe-live/api-probe.tsv. The client plays in the
+The mobile api-probe on the 243.3 build, on the revision-243 live stack, is 96.7% (1211/1252); report in
+evidence/client-api-probe-self-setup/api-probe.tsv. `tools/api-probe.sh` builds the state the rows need by itself on any
+logged-in account, fresh or not (its header lists each step: a scythe, levels, a friend on a second client, a fight, the world map,
+the skills tab, a modal), and undoes it; the unreached rows need a friends chat, a clan, a world entity or NPC overrides. A step the game does not answer
+within 100 game ticks ends the run with that step's name. An NPC's op through devtools runs only where the NPC can be picked on screen: from a
+low camera a wall or a tree hides it (`menuAction: no entry`), and `set_camera` takes the mobile's units (pitch 1024 lowest, 3064 overhead).
+The client plays in the
 mobile gameframe (601, orbs_osm 897, osm_hotkeys 892); the RL and Shift buttons sit between its chat buttons and its hotkeys.
 The hotkeys (601:40) and the XP orb (897:2) show from the login on: they need varp 281 or 2686 at 1000, which the server
 sends at every login (fork-login-tutorial-varp-1000; evidence/client-login-tutorial-varp-live/). The probe
-never calls what changes the session: `Client.setGameState`, `openWorldHopper`, `hopToWorld` and `stopNow` are skipped,
+never calls what changes the session: `Client.setGameState`, `openWorldHopper` and `hopToWorld` are skipped,
 each row saying what the call would do, so it stays logged in on its world and writes its report on mobile and desktop.
+`Client.stopNow` is called last, after the report: the app process ends, which api-probe.sh records as the row's result.
 A reconnect needs a server on RSProt 1.0.0-ALPHA-20261211.96 or later: older Android modules do not send the first
 packets of a reconnect, so the NPC list is stale after one and the game can crash.
 The port's 243.3 layout changes the probe found: the crosses/mapscenes sprite array pointers at Client +0x2560/+0x2508
@@ -75,7 +76,7 @@ rows pass: the positional forms queue an area sound (AreaSoundEffectPlayed at th
 (id, volume) plays at the sound-effect setting, or the given volume when muted, raising no event, as desktop; the
 login-screen setters pass: setUsername/setPassword/setOtp write the game's own login strings (getUsername reads the
 username field), setShouldRenderLoginScreenFire gates the fire's draw, and setLoginScreen, with the title sprites freed in
-game, is held and read back as the sprites will take it; the GraphicsObject and fight-dependent rows are unreached without the run set-up below.
+game, is held and read back as the sprites will take it; the GraphicsObject and fight-dependent rows are reached by the set-up of tools/api-probe.sh.
 
 ## Releases and tooling
 
@@ -215,8 +216,8 @@ game, is held and read back as the sprites will take it; the GraphicsObject and 
   widget_action reaches item slots and worn-equipment slots only (hover menus for other widgets: use
   invoke_menu_action CC_OP with the widget id). Every devtools touch also sets the virtual mouse for 3 s
   (`VIRTUAL_MOUSE_MS`), and `client.menuAction` WALK takes the Walk here under a fresh virtual mouse (the hovered tile,
-  as on desktop): in the api-probe set-up, open equipment stats with `adb shell input tap` (canvas x 2.07 on
-  Agent_Phone), not a devtools click, or the menuAction walk row reads mismatch.
+  as on desktop): tools/api-probe.sh opens equipment stats with
+  a chat command (`::interface 84`), not a devtools click, or the menuAction walk row reads mismatch.
 - **Soft keyboard Enter** (`PromptEnter`): the IME's Done is an editor action on the game's hidden EditText, not a key
   event; with KeyListeners registered the host sends VK_ENTER through KeyManager first, then the game's submit once.
 - **Projectiles** (Projectiles.java, offsets.md "Projectiles"): `Client.createProjectile` (and the deprecated
