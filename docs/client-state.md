@@ -36,7 +36,9 @@ The hotkeys (601:40) and the XP orb (897:2) show from the login on: they need va
 sends at every login (fork-login-tutorial-varp-1000; evidence/client-login-tutorial-varp-live/). The hotkey
 settings panel (891, the master toggle's Customise) and the toggle's Swap-to Loadout and Lock ops set the hotkey varbits on
 client and server alike, kept over a relogin; an action row dragged onto a slot by the devtools `drag` (20 steps of 40 ms)
-does not take every time, so read the slot's varbit after it (evidence/client-hotkey-settings-ops-live/live.md). The probe
+does not take every time, so read the slot's varbit after it (evidence/client-hotkey-settings-ops-live/live.md). The Tile highlights,
+Disable walk and Disable entity options hotkeys, put on the bar in the settings panel (891), and Clear slot of the last two
+keep client and server alike (fork-hotkey-settings-ops; evidence/client-hotkey-filter-ops-live/). The probe
 never calls what changes the session: `Client.setGameState`, `openWorldHopper`, `hopToWorld` and `stopNow` are skipped,
 each row saying what the call would do, so it stays logged in on its world and writes its report on mobile and desktop.
 A reconnect needs a server on RSProt 1.0.0-ALPHA-20261211.96 or later: older Android modules do not send the first
