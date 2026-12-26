@@ -1,8 +1,19 @@
 diff --git a/src/main/java/com/openrune/devtools/McpTools.java b/src/main/java/com/openrune/devtools/McpTools.java
-index 76c7909..e76fb17 100644
+index 76c7909..4e17148 100644
 --- a/src/main/java/com/openrune/devtools/McpTools.java
 +++ b/src/main/java/com/openrune/devtools/McpTools.java
-@@ -5074,7 +5074,8 @@ class McpTools
+@@ -189,7 +189,9 @@ class McpTools
+ 				}
+ 			}
+ 		}
+-		return def.handler.run(args);
++		// An MCP answer is its content: a handler that returns its bare result has it wrapped here.
++		JsonObject result = def.handler.run(args);
++		return result.has("content") ? result : textResult(result);
+ 	}
+ 
+ 	/** Registered tool names, for the dashboard filter. */
+@@ -5074,7 +5076,8 @@ class McpTools
  			throw new IllegalArgumentException(
  				"Provide a target: npcIndex|npcName, objectId+x+y, playerName or targetItemId|targetItemName");
  		}
@@ -12,7 +23,7 @@ index 76c7909..e76fb17 100644
  		JsonObject used = onClientThread(() ->
  		{
  			Widget inventory = client.getWidget(InterfaceID.Inventory.ITEMS);
-@@ -5088,23 +5089,30 @@ class McpTools
+@@ -5088,23 +5091,30 @@ class McpTools
  				throw new IllegalArgumentException("Item not found in inventory: "
  					+ (itemId != null ? "id " + itemId : itemName));
  			}
