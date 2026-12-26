@@ -33,7 +33,9 @@ mobile gameframe (601, orbs_osm 897, osm_hotkeys 892); the RL and Shift buttons 
 on a widget with no-click-through drawn over the minimap is not also a minimap click (game.cpp `hook_minimap_click`; the stock client
 walks there): closing the world map (595:38) leaves the player where it stood.
 The hotkeys (601:40) and the XP orb (897:2) show from the login on: they need varp 281 or 2686 at 1000, which the server
-sends at every login (fork-login-tutorial-varp-1000; evidence/client-login-tutorial-varp-live/). The probe
+sends at every login (fork-login-tutorial-varp-1000; evidence/client-login-tutorial-varp-live/). The Tile highlights,
+Disable walk and Disable entity options hotkeys, put on the bar in the settings panel (891), and Clear slot of the last two
+keep client and server alike (fork-hotkey-settings-ops; evidence/client-hotkey-filter-ops-live/). The probe
 never calls what changes the session: `Client.setGameState`, `openWorldHopper`, `hopToWorld` and `stopNow` are skipped,
 each row saying what the call would do, so it stays logged in on its world and writes its report on mobile and desktop.
 A reconnect needs a server on RSProt 1.0.0-ALPHA-20261211.96 or later: older Android modules do not send the first
