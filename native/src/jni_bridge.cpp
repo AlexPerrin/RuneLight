@@ -358,7 +358,7 @@ jintArray n_actor_mesh(JNIEnv* env, jclass, jboolean player, jint index) {
     env->SetIntArrayRegion(arr, 0, static_cast<jsize>(mesh.size()), mesh.data());
     return arr;
 }
-// Model id's ModelData from the game's model store (layout: game.cpp pack_mesh); null if not loaded.
+// Model id's ModelData from the game's model store (layout: game.cpp pack_mesh); null if it can't be had (game::model_data).
 jintArray n_model_data(JNIEnv* env, jclass, jint id) {
     if (!client_thread::on_client_thread()) return nullptr;
     std::vector<int32_t> mesh;

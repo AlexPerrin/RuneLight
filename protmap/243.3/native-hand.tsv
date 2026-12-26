@@ -60,3 +60,6 @@ game.cpp	kMinimapClickCode	code	{0xd10443ff, 0xfd0053e8, 0xa90b7bfd, 0xa90c6ffc}
 game.cpp	kMenuBuiltCode	code	{0xf9415c08, 0xf9415809, 0xeb09011f, 0x1a9f07e0}	the first four words of kMenuBuilt in the pinned library
 game.cpp	kMessageCtorCode	code	{0xd102c3ff, 0xa9067bfd, 0xf9003bf9, 0xa9085ff8}	the first four words of message_ctor (0x3f8768) in the pinned library
 jni_bridge.cpp	kGameNew	text	0xa10050	Ghidra (ELF + 0x100000), read back: function 0xb10050, the allocator (it passes the size and an alignment of 16 to 0xb0fe18); 242.3 0xa025f4, as row jni_bridge.cpp:1037
+game.cpp	kArchiveJs5	off	0x8	Ghidra (ELF + 0x100000), read back: getFile 0x7d9934 takes the archive's js5 manager from archive +8 (0x6d9a98 ldr x8, [x22, #8]) and calls its request slot 5 (0x7db1d0)
+game.cpp	kGroupPacked	off	0x30	Ghidra, read back: unpack 0x7d8b50 returns not ready while group +0x30 is null (0x6d8b74 ldr x20, [x1, #48])
+game.cpp	kJs5State	off	0x5ee8	Ghidra, read back: the manager's poll 0x79d9d4 (vtable 0xa914e8 slot 0) keeps the content connection's state there: 0x69dcf4 str 2 on the connect answer, 0x69dd14 str 0 on a loss, 0x69e2d0 str 1 as it connects (x25 = manager + 0x5000, #3816)

@@ -169,7 +169,10 @@ game, is held and read back as the sprites will take it; the GraphicsObject and 
 ## Host behaviour worth knowing (details in docs/plugin-host.md rows)
 
 - **Models**: `Client.loadModelData` decodes through the game's model store (`game::model_data`, a fresh ModelData per
-  call, null if the model isn't loaded); `AndroidModelData.light` runs the game's normal and colour passes in Java;
+  call). A model the app's disk cache lacks (the first login of an install) is received from the server in that call:
+  the game thread runs the game's own js5 poll until it is in (`game.cpp fetch_group`, one log line each). Null for a
+  model that does not exist, when the content connection is lost, or when the server has not sent it in 5 s.
+  `AndroidModelData.light` runs the game's normal and colour passes in Java;
   `loadModel` = loadModelData + recolours + light(64, 768, -50, -10, -50). Actor models (`NPC/Player.getModel`) are
   read from vtable slot 0 with alpha, textures, priorities and texture triangles (`game.cpp pack_mesh`). Bounds and
   `getAABB` use the game's formulas (diameter has the game's extra +1). `applyTransformations` re-lights the model id
