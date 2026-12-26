@@ -1,0 +1,95 @@
+#!/usr/bin/env bash
+# The client's checks of one tree. The harness runs it on every merge before it goes live; a clean clone runs it the same way.
+#   ./check [--base <commit>] [--release] [stage...]     stages: lint build privacy apk (default: all, in that order)
+# exit 0: passed. 1: the tree fails, a line each: FAIL <stage>/<rule> <what> -> <fix>. 75: could not run (the store, a tool, a download).
+# --base: the live commit the tree is compared with; lint reads the lines added since. --release: the APK is not debuggable.
+# OSRS_RE   the store of what git does not hold: the official APK pair store.sha256 pins, RuneLite's jars, the keystore, the
+#           devtools clone (default: the re/ of the main checkout)
+# KEY_PAIR  the directory of the test server's client.key, whose modulus the APK logs in with; or MODULUS, 256 hex digits
+# SERVER    where the APK reads jav_config (default 127.0.0.1:8443, the mobile's own loopback)
+# It leaves build/check/: client.apk, devtools.jar, devtools-desktop.jar and each step's log.
+set -uo pipefail
+cd "$(dirname "$(readlink -f "$0")")" || exit 75
+base=origin/main release=
+while :; do case ${1:-} in --base) base=$2; shift 2 ;; --release) release=1; shift ;; *) break ;; esac; done
+[ $# -gt 0 ] || set -- lint build privacy apk
+out=build/check; mkdir -p "$out"
+failed=0
+fail() { echo "FAIL $*"; failed=1; }
+cannot() { echo "could not run: $*"; exit 75; }
+server=${SERVER:-127.0.0.1:8443}
+modulus=${MODULUS:-$(sed -n 's/^Modulus: //p' "${KEY_PAIR:-/nonexistent}/client.key" 2>/dev/null)}
+apk=re/out/osrs-runelite.apk
+
+store() {  # re/: the store's inputs linked, what a build writes this checkout's own
+  local s=${OSRS_RE:-$(dirname "$(git rev-parse --path-format=absolute --git-common-dir)")/re} e n
+  [ -d re ] && [ ! -L re ] && [ -z "${OSRS_RE:-}" ] && [ "$(readlink -f re)" = "$(readlink -f "$s")" ] && return   # the main checkout: its re/ is the store
+  [ -d "$s/runelite" ] || cannot "no store at $s: set OSRS_RE"
+  mkdir -p re/host re/devtools-build
+  for e in "$s"/*; do n=${e##*/}; case $n in host|build|out|apk|devtools|devtools-build) ;; *) ln -sfn "$e" "re/$n" ;; esac; done
+  [ -d re/devtools/.git ] || git clone -q --shared "$s/devtools" re/devtools || cannot "the devtools clone of $s"
+  [ -e re/devtools-build/lombok-1.18.30.jar ] || ln -sfn "$s/devtools-build/lombok-1.18.30.jar" re/devtools-build/lombok-1.18.30.jar
+  [ -d re/host/plugins-extra ] || cp -a "$s/host/plugins-extra" re/host/ || cannot "the plugins of $s"
+}
+step() {  # step <name> <command>...: its log; 75 when a download or the host failed, not the tree
+  local log=$out/$1.log; shift
+  "$@" > "$log" 2>&1 && return 0
+  local why; why=$(grep -m1 -iE 'cannot allocate memory|no space left on device|could not resolve host|curl: \(|Connection (reset|refused|timed out)' "$log") && cannot "$why"
+  return 1
+}
+last() { grep -vE '^\s*$' "$out/$1.log" | tail -1 | cut -c1-300; }
+
+lint() {
+  local v; v=$(tr -d '[:space:]' < VERSION)
+  [[ $v =~ ^[0-9]+(\.[0-9]+){1,2}$ ]] || fail "lint/version VERSION '$v' is not our version -> 0.1, 0.1.1 or 1.0.1"
+  # no name, mail address or home path of ours on a line the change adds: the release would carry it
+  git diff -U0 --no-color "$base" HEAD -- . ':!check' | awk '/^\+\+\+ b\//{f=substr($0,7)} /^\+[^+]/{print f": "substr($0,2)}' \
+    | grep -nE 'alexperrin|Alex Perrin|@gmail\.com|C:\\Users|/home/[a-z]+/|/mnt/c/Users|PRIVATE KEY-----' | cut -c1-200 | while IFS= read -r l; do echo "FAIL lint/personal $l -> take it out"; done | tee "$out/personal"
+  [ ! -s "$out/personal" ] || failed=1
+}
+
+build() {
+  store
+  (cd re && sha256sum -c --quiet ../store.sha256) > /dev/null 2>&1 || cannot "the store lacks the official APK pair store.sha256 names"
+  [ ${#modulus} = 256 ] || cannot "no login modulus: set KEY_PAIR (a directory holding client.key) or MODULUS"
+  . tools/env.sh
+  local ndk=${ANDROID_NDK:-$(ls -d "$ANDROID_SDK"/ndk/*/ "$HOME"/Android/Sdk/ndk/*/ 2>/dev/null | sort -V | tail -1)}; ndk=${ndk%/}
+  [ -f re/build/build.ninja ] || cmake -S native -B re/build -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_TOOLCHAIN_FILE="$ndk/build/cmake/android.toolchain.cmake" \
+      -DANDROID_ABI=arm64-v8a -DANDROID_PLATFORM=android-26 > "$out/cmake.log" 2>&1 || cannot "cmake: $out/cmake.log"
+  step devtools host/plugins/devtools/build.sh || { fail "build/devtools $(last devtools) -> $out/devtools.log"; return; }
+  step host host/build.sh || { fail "build/host $(last host) -> $out/host.log"; return; }
+  step native ninja -C re/build || { fail "build/native $(grep -m1 -E 'error:' "$out/native.log" | cut -c1-300) -> $out/native.log"; return; }
+  rm -f "$apk"
+  local debug=(DEBUGGABLE=1); [ -z "$release" ] || debug=(-u DEBUGGABLE)
+  step repack env "${debug[@]}" MODULUS="$modulus" SERVER="$server" OPENRUNE=1 LOCAL_AUTH=1 tools/repack.sh || { fail "build/repack $(last repack) -> $out/repack.log"; return; }
+}
+
+privacy() {  # nothing of the official app's telemetry or sign-in is left, and it logs in to our server alone
+  local log=$out/repack.log n
+  [ -f "$apk" ] && [ -f "$log" ] || { fail "privacy/apk no APK was built -> the build stage"; return; }
+  n=$(grep -c '^telemetry:' "$log"); [ "$n" = 7 ] || fail "privacy/telemetry the repack patched $n of 7 telemetry switches -> tools/patch_telemetry.py"
+  grep -q '^patched RSA modulus' "$log" || fail "privacy/modulus the login modulus is not patched -> tools/repack.sh"
+  grep -q '^patched /jav_config\.ws' "$log" || fail "privacy/jav-config the jav_config URL is not patched -> tools/repack.sh"
+  grep -qE '^patched \S*/net/openid/appauth/' "$log" || fail "privacy/sign-in the sign-in is not the local one -> tools/patch_local_auth.py"
+  unzip -p "$apk" lib/arm64-v8a/liblibs.hal.system.osclient.so > "$out/game.so"
+  grep -aqF "$modulus" "$out/game.so" || fail "privacy/modulus the APK does not carry the server's modulus -> tools/repack.sh"
+  grep -aqF "http://$server/jav_config.ws" "$out/game.so" || fail "privacy/jav-config the APK does not read jav_config from $server -> tools/repack.sh"
+  rm -f "$out/game.so"
+}
+
+apk() {  # the one installable file a release attaches
+  [ -f "$apk" ] || { fail "apk/built no APK was built -> the build stage"; return; }
+  apksigner verify "$apk" > "$out/apksigner.log" 2>&1 || fail "apk/signature $(last apksigner) -> tools/repack.sh"
+  zipalign -c 4 "$apk" > "$out/zipalign.log" 2>&1 || fail "apk/alignment the APK is not aligned -> tools/repack.sh"
+  local abis; abis=$(unzip -Z1 "$apk" 'lib/*' | cut -d/ -f2 | sort -u | paste -sd' ')
+  [ "$abis" = arm64-v8a ] || fail "apk/abi the APK holds libraries for '$abis' -> arm64-v8a alone"
+  unzip -p "$apk" assets/THIRD_PARTY_NOTICES.md | cmp -s - THIRD_PARTY_NOTICES.md || fail "apk/notices the embedded notices are not THIRD_PARTY_NOTICES.md -> tools/repack.sh"
+  if [ -n "$release" ]; then tools/not-debuggable.sh "$apk" > "$out/debuggable.log" 2>&1 || fail "apk/debuggable a release is not debuggable -> ./check --release"; fi
+  [ $failed = 0 ] || return
+  cp "$apk" "$out/client.apk"; cp re/host/plugins-extra/devtools.jar "$out/devtools.jar"; cp re/devtools-build/devtools.jar "$out/devtools-desktop.jar"
+}
+
+for stage; do
+  case $stage in lint|build|privacy|apk) [ $failed = 0 ] && $stage ;; *) echo "stages: lint build privacy apk"; exit 75 ;; esac
+done
+exit $failed
