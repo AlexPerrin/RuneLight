@@ -64,7 +64,8 @@ print("patched", p, "debuggable")
 EOF
 fi
 # 1b. Telemetry off, every build (docs/app-telemetry.md): Singular never starts, the consent sync
-#     POST to account.jagex.com is disabled, Firebase Analytics deactivated, Crashlytics collection off.
+#     POST to account.jagex.com is disabled, OneTrust never starts, Firebase Messaging asks for no token, Braze is
+#     disabled, Firebase Analytics deactivated, Crashlytics collection off.
 python3 -I "$ROOT/tools/patch_telemetry.py" "$RE/apk/base"
 
 # 2. Load our library right after the game's.

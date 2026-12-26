@@ -8,7 +8,7 @@
 # release needs the maintainer's sign-off. The checks here are machine checks only:
 #   - master is clean and equal to origin/main (the build is of a pushed commit);
 #   - the APK is not debuggable (tools/not-debuggable.sh);
-#   - the repack log has all 7 `telemetry:` lines (patch_telemetry.py asserts exactly one match each);
+#   - the repack log has all 10 `telemetry:` lines (patch_telemetry.py asserts exactly one match each);
 #   - the APKs carry no secrets or personal data (private keys, the server's RSA private exponent, the
 #     user's name or email, home paths, keystores).
 # The release attaches the single universal repacked APK (re/out/osrs-runelite.apk; user's decisions 2026-10-19 and
@@ -51,7 +51,7 @@ MODULUS=${MODULUS:-$(sed -n 's/^Modulus: //p' "$pair/client.key" 2>/dev/null)}
 [[ ${#MODULUS} -eq 256 ]] || die "no login modulus: set MODULUS (256 hex digits) or KEY_PAIR (a directory holding client.key)"
 env -u DEBUGGABLE MODULUS=$MODULUS SERVER=${SERVER:-127.0.0.1:8443} OPENRUNE=1 LOCAL_AUTH=1 tools/repack.sh > "$work/repack.log" 2>&1 || { tail -20 "$work/repack.log"; die "repack failed"; }
 t=$(grep -c '^telemetry:' "$work/repack.log" || true)
-[[ $t -eq 7 ]] || die "expected 7 telemetry: lines in the repack log, found $t"
+[[ $t -eq 10 ]] || die "expected 10 telemetry: lines in the repack log, found $t"
 name=$(git tag -l | release_name re/apk/base/apktool.yml VERSION) || die "no release name"
 osrs=${name%-v*}
 n=$(( $(git tag -l "$name-dev.*" | wc -l) + 1 ))
@@ -115,8 +115,8 @@ present, no secrets in the APKs).
 **What it is.** The official Old School RuneScape Android app (build $osrs), repacked to load this repo's
 \`libosrsrl.so\` and RuneLite plugin host. It connects only to an OpenRune test server on the device's own
 \`127.0.0.1\` (game 43594, Central 8443: \`adb reverse tcp:43594 tcp:43594\` and \`adb reverse tcp:8443 tcp:8084\` map them
-to the server's machine) and signs in with its Central (LOCAL_AUTH); it cannot sign in to Jagex. It speaks game revision ${osrs%%.*}: it needs an OpenRune server of revision ${osrs%%.*}. The app's analytics (Singular, Firebase, Crashlytics) and the
-consent sync are patched out (docs/app-telemetry.md). Signed with the repo's debug key.
+to the server's machine) and signs in with its Central (LOCAL_AUTH); it cannot sign in to Jagex. It speaks game revision ${osrs%%.*}: it needs an OpenRune server of revision ${osrs%%.*}. The app's analytics, push and consent SDKs (Singular, Braze,
+Firebase, Crashlytics, OneTrust) and its consent sync are patched out (docs/app-telemetry.md). Signed with the repo's debug key.
 
 **Licences.** \`THIRD_PARTY_NOTICES.md\` (attached) lists the third-party code inside \`libosrsrl.so\` and its
 embedded plugin host (Dear ImGui, the RuneLite client subset and API, Guice, Guava, OkHttp, protobuf-javalite, ...)

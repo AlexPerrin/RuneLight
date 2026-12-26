@@ -152,7 +152,7 @@ game, is held and read back as the sprites will take it; the GraphicsObject and 
 
 - Build: client/hub-clue-steps-tier (master 3aca471's host and native, no code change: the change is the device
   check of the Clue Steps hub plugin against the live server), `OPENRUNE=1 LOCAL_AUTH=1 MODULUS=<openrune.sh modulus>
-  tools/repack.sh` (7 `telemetry:` lines), installed (then as the split pair with `adb install-multiple -r`; now `adb install -r` of the single APK; Windows adb.exe, `wslpath -w`
+  tools/repack.sh`, installed (then as the split pair with `adb install-multiple -r`; now `adb install -r` of the single APK; Windows adb.exe, `wslpath -w`
   paths; relative WSL paths fail). Building in a harness worktree: `re/` must point at the main checkout's `re/`
   (`re/harness/wt/<name>` has the symlink; a `.claude/worktrees/` one needs `ln -s /home/alex/osrs-plugins-reverse/re re`
   plus symlinks for `base.apk` and `split_config.arm64_v8a.apk`, which repack.sh reads from the repo root), then
@@ -385,6 +385,6 @@ game, is held and read back as the sprites will take it; the GraphicsObject and 
   and configure `re/build` with cmake from the worktree's native/ (NDK r27d toolchain, arm64-v8a, android-26, Ninja);
   the default plugin jars are in the main `re/host/plugins/`. repack still edits the shared `re/apk/base` smali (same
   idempotent patch). Any build container goes through
-  `tools/buildq.sh` (not gradle.lock). Every APK goes through `tools/repack.sh` (7 `telemetry:` lines).
+  `tools/buildq.sh` (not gradle.lock). Every APK goes through `tools/repack.sh` (10 `telemetry:` lines).
 - Network QA only when a build can change network behaviour (list in app-telemetry.md); any new outbound host: stop and
   report at once.
