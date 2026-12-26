@@ -20,6 +20,15 @@ evidence, are in `native-hand.tsv`.
   dz, spawn clock flag (2-bit size {18,19,20,32}), extended info; `host/tools/npc_info_decode.py` decodes the
   `debug.osrsrl.npcprobe` lines in this order. A count above the client's list length reads updates for NPCs it does not
   hold: a server that skips the count-0 packet of a reconnect leaves the lists out of step, and the game can crash.
+- **Interface pass** `0x453518(client, widgets, first, last, ...)` (241.4 `0x44ae24`), called by the cycle at `0x42809c` with
+  the top level's root and by itself for every layer and open interface, in drawing order. The minimap (content type
+  1338) runs its click handler `0x556974(minimap, shared_ptr<Widget>*, x, y, over)` (241.4 `0x58d438`) as it is reached:
+  in touch state (`+0x40e9d8`) 1, 0xb or 0xe (a finger lifted without a drag; its point `+0x413258/+0x41325c`) it sends
+  MOVE_MINIMAPCLICK at once. A no-click-through widget (`+0xb98`) under the finger drops the clicks queued below it,
+  too late for that walk: the stock client walks when the world map 595 is closed over the minimap of 601. For each such
+  widget the pass asks `0x55be7c` (a menu is built) at `0x4544a4`; it clears the touch's menu (`0x3f99dc`) only when none
+  was built while the finger was held. `hook_minimap_click` (game.cpp) keeps the
+  tap until the pass ends and gives it to the minimap only when no such widget covered it.
 
 ## Build 242.3 (GNU build id `fd48d175738b53127a4859bf54cd6498929c6205`), the previous build
 
