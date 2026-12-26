@@ -2,7 +2,10 @@
 # The client's checks of one tree. The harness runs it on every merge before it goes live; a clean clone runs it the same way.
 #   ./check [--base <commit>] [--release] [stage...]     stages: lint native build privacy apk (default: all, in that order)
 # exit 0: passed. 1: the tree fails, a line each: FAIL <stage>/<rule> <what> -> <fix>. 75: could not run (the store, a tool, a download, a script).
-# --base: the live commit the tree is compared with; lint reads the lines added since. --release: the APK is not debuggable.
+# --base: the live commit the tree is compared with; lint reads the lines added since.
+# --release: refuses an APK that is debuggable, or that carries a key or personal data in a file we add or change, or in the
+#   plugin host's jar inside libosrsrl.so: a private key or key file, the private exponent of KEY_PAIR's game.key (looked for
+#   only when game.key is there), our name, a gmail address THIRD_PARTY_NOTICES.md does not credit, a home path.
 # OSRS_RE   the store of what git does not hold: the official APK pair store.sha256 pins, RuneLite's jars, the keystore, the
 #           devtools clone (default: the re/ of the main checkout)
 # KEY_PAIR  the directory of the test server's client.key, whose modulus the APK logs in with; or MODULUS, 256 hex digits
@@ -38,6 +41,7 @@ step() {  # step <name> <command>...: its log; 75 when a download or the host fa
   local why; why=$(grep -m1 -iE 'cannot allocate memory|no space left on device|could not resolve host|curl: \(|Connection (reset|refused|timed out)' "$log") && cannot "$why"
   return 1
 }
+pair() { (cd re && sha256sum -c --quiet ../store.sha256) > /dev/null 2>&1 || cannot "the store lacks the official APK pair store.sha256 names"; }
 last() { grep -vE '^\s*$' "$out/$1.log" | tail -1 | cut -c1-300; }
 
 lint() {
@@ -65,7 +69,7 @@ native() {  # every address and offset native/ uses is a row of protmap/, and ea
 
 build() {
   store
-  (cd re && sha256sum -c --quiet ../store.sha256) > /dev/null 2>&1 || cannot "the store lacks the official APK pair store.sha256 names"
+  pair
   [ ${#modulus} = 256 ] || cannot "no login modulus: set KEY_PAIR (a directory holding client.key) or MODULUS"
   . tools/env.sh
   local ndk=${ANDROID_NDK:-$(ls -d "$ANDROID_SDK"/ndk/*/ "$HOME"/Android/Sdk/ndk/*/ 2>/dev/null | sort -V | tail -1)}; ndk=${ndk%/}
@@ -102,6 +106,15 @@ apk() {  # the one installable file a release attaches
   if [ -n "$release" ]; then
     local rc=0; tools/not-debuggable.sh "$apk" > "$out/debuggable.log" 2>&1 || rc=$?
     case $rc in 0) ;; 1) fail "apk/debuggable a release is not debuggable -> ./check --release" ;; *) cannot "tools/not-debuggable.sh: exit $rc: $(last debuggable)" ;; esac
+    pair
+    local official l key=${KEY_PAIR:+$KEY_PAIR/game.key}; [ -e "$key" ] || key=
+    mapfile -t official < <(sed 's|^[0-9a-f]*  |re/|' store.sha256)
+    rc=0; python3 -I tools/apk_secrets.py "$apk" "${official[@]}" THIRD_PARTY_NOTICES.md ${key:+"$key"} > "$out/secrets.log" 2>&1 || rc=$?
+    case $rc in
+      0) ;;
+      1) while IFS= read -r l; do fail "apk/secrets $l -> take it out"; done < "$out/secrets.log" ;;
+      *) cannot "tools/apk_secrets.py: exit $rc: $(last secrets)" ;;
+    esac
   fi
   [ $failed = 0 ] || return
   cp "$apk" "$out/client.apk"; cp re/host/plugins-extra/devtools.jar "$out/devtools.jar"; cp re/devtools-build/devtools.jar "$out/devtools-desktop.jar"
