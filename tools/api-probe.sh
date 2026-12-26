@@ -3,7 +3,8 @@
 #   ANDROID_SERIAL=<your own instance> tools/api-probe.sh [out-dir]   (default re/out/api-probe)
 # The app must run this repo's build (host.jar carries osrsrl-build.txt and api-native.txt), be logged in on the test
 # server with an account of its own (it is given items, levels and a friend, and fights) and serve osrs-devtools
-# (tools/devtools_mcp.py: every set-up step below is one of its calls). Builds the probe jar (host/plugins/api-probe),
+# (tools/devtools_mcp.py: every set-up step below is one of its calls; each is waited for by what it changes, and fails
+# naming itself once the game has run 100 ticks without it). Builds the probe jar (host/plugins/api-probe),
 # pushes it to plugins/, has the running host load it (`debug.osrsrl.set 'load api-probe.jar <n>'`), waits for its
 # report, pulls it to <out-dir>/api-probe.tsv, removes the jar and the report from the device by name and prints one
 # line: pass / denominator. The denominator is every abstract method of every net.runelite.api interface in
@@ -14,9 +15,11 @@
 #    RuneLite desktop on the live stack (the harness's fork track live-desktop, $HD_ROOT/tracks/fork/track.sh, as
 #    SLUG's own account N=1), added to the mobile's list; its private chat starts at "Friends" (the mobile is not on its
 #    list, so the server shows it offline) and is set to "Show all" once the probe waits: a login notice
+#  - a teleport to Lumbridge's courtyard, open ground wherever the account last logged out
 #  - a fight (Hitsplat, GraphicsObject, HealthBarConfig): `::item scythe_of_vitur` (ItemContainer), the levels to wield
-#    it (::setxp), wielded, and `::npc 6000 poh_combat_dummy_npc` attacked: a hitsplat and the scythe's map spotanim per swing
-#  - the world map open (WorldMapRegion/Icon, setWorldMapPositionTarget); the skills tab opened once the probe waits (its
+#    it (::setxp), wielded, and `::npc 6000 poh_combat_dummy_npc` attacked under an overhead camera: a hitsplat and the scythe's map spotanim per swing
+#  - the world map open (WorldMapRegion/Icon, setWorldMapPositionTarget), closed before the last rows (they drag the camera
+#    on the scene under it); a song plays by itself at Lumbridge (MidiRequest); the skills tab opened once the probe waits (its
 #    "Total level" settext raises skillTabTotalLevel: Script)
 #  - a modal for closeInterface once it waits for one (logcat `closeInterface waits`): auto retaliate off and a
 #    teleport onto the player's own tile end the fight (the server closes modals during one), then `::interface 84`
@@ -39,8 +42,9 @@ SLUG=${SLUG:-$(basename "$OUT")}   # the desktop's account is this slug's (the h
 PKG=com.jagex.oldscape.android
 F=/sdcard/Android/data/$PKG/files
 WAIT=PendingLogin,Script,Hitsplat,GraphicsObject,HealthBarConfig,modal
+SPOT="3222 3218 0"   # Lumbridge's courtyard, open to the sky
 SCYTHE=22325; INV_TAB=39387233; WORN_TAB=39387234; SKILLS_TAB=39387207; FRIENDS_TAB=39387211   # 601: the mobile toplevel's side tabs
-ADD_FRIEND=28114958; DEL_FRIEND=28114960; MAP_ORB=10485809; WORN_WEAPON=25362450   # 429:14, 429:16, 160:49, 387:18
+ADD_FRIEND=28114958; DEL_FRIEND=28114960; MAP_ORB=58785842; MAP_CLOSE=38993958; WORN_WEAPON=25362450   # 429:14, 429:16, 897:50 (the mobile gameframe's), 595:38, 387:18
 adb() { "$ADB" -s "$ANDROID_SERIAL" "$@"; }
 alive() { adb shell pidof $PKG >/dev/null 2>&1 || adb shell pidof $PKG >/dev/null 2>&1; }  # adb.exe from WSL fails now and then
 dt() {  # dt <tool> [json arguments]: one osrs-devtools call on the mobile; its text, or fails naming the refusal
@@ -48,7 +52,7 @@ dt() {  # dt <tool> [json arguments]: one osrs-devtools call on the mobile; its 
   python3 "$ROOT/tools/devtools_mcp.py" --call tools/call "{\"name\":\"$1\",\"arguments\":$a}" | python3 -c '
 import json, sys
 m = json.load(sys.stdin); r = m.get("result") or {}
-t = "".join(c.get("text", "") for c in r.get("content", []))
+t = "".join(c.get("text", "") for c in r["content"]) if "content" in r else json.dumps(r)   # list_friends answers bare
 e = m.get("error") or (t if r.get("isError") or t.startswith("Error") else None)
 if e: sys.exit(f"api-probe: {sys.argv[1]}: {e}")
 print(t)' "$1"
@@ -62,13 +66,44 @@ desk() {  # desk <tool> [json arguments]: one osrs-devtools call on the desktop 
     "$HD/tracks/fork/server" "$port" "$1" "$a"
 }
 chat() { dt type_chat "{\"text\":\"$1\"}" >/dev/null; }
-worn() { dt get_inventory '{"inventoryId":94}' 2>/dev/null | python3 -c 'import json,sys; print(" ".join(str(i["itemId"]) for i in json.load(sys.stdin)["items"]))' || true; }
-held() { dt get_inventory '{"inventoryId":93}' | python3 -c 'import json,sys; print(" ".join(str(i["itemId"]) for i in json.load(sys.stdin)["items"]))'; }
+has() { dt get_inventory "{\"inventoryId\":$1}" 2>/dev/null | grep -q "\"itemId\":$SCYTHE\\b"; }   # the scythe in container 93 (held) or 94 (worn); an empty one is not loaded
 fighting() { dt list_players | python3 -c 'import json,sys; print(next((p.get("interacting") or "") for p in json.load(sys.stdin)["players"] if p.get("isLocal")))'; }
+idle() { [ -z "$(fighting)" ]; }
+hits() { dt get_combat_history '{"actorName":"Combat dummy"}' | grep -q '"actorType":"npc"'; }
+listed() { dt list_friends | grep -qiF "$friend"; }
+at() { [[ $(dt get_client_state) == *"\"worldX\":$1,\"worldY\":$2,\"plane\":$3,"* ]]; }
+overhead() { [ "$(dt get_client_state | field cameraPitch)" = 3064 ]; }
+camera() { dt set_camera "{\"pitch\":$1,\"yaw\":$2}" >/dev/null; }   # in the mobile's units: 1024 the lowest, 3064 overhead
 xp() { dt get_skills | python3 -c 'import json,sys; print(next(s["xp"] for s in json.load(sys.stdin)["skills"] if s["skill"].lower() == sys.argv[1]))' "$1"; }
 shown() { [[ $(dt get_widget "{\"componentId\":$(($1 << 16)),\"depth\":0}" 2>/dev/null) == *'"hidden":false'* ]]; }
+xp_is() { [ "$(xp "$1")" = "$2" ]; }
+tick() { dt get_status 2>/dev/null | field client tick 2>/dev/null; }   # the game tick; none while the mobile is not in game
+within() {  # within <what> <condition...>: until the condition holds; fails naming <what> once the game has run 100 ticks (it answers an action in the next few) or ten reads in a row found the mobile not in game
+  local what=$1 t0= t none=0; shift
+  until "$@"; do
+    if t=$(tick); then none=0; : "${t0:=$t}"; else t=$t0; none=$((none + 1)); fi
+    [ $none -lt 10 ] || { echo "api-probe: $what: the mobile is not in game any more" >&2; return 1; }
+    [ $((t - t0)) -le 100 ] || { echo "api-probe: $what: not so 100 game ticks later; the host's last menu action: $(adb logcat -d -v brief -s osrsrl-host 2>/dev/null | tr -d '\r' | grep -F menuAction | tail -1)" >&2; return 1; }
+    sleep 1
+  done
+}
 tab() {  # tab <side tab> <its interface>: shown (a click on the open tab closes it); its widgets exist once it is
-  shown "$2" && return; dt click_component "{\"componentId\":$1}" >/dev/null; until shown "$2"; do sleep 1; done; }
+  shown "$2" && return; dt click_component "{\"componentId\":$1}" >/dev/null; within "interface $2 opened by its tab" shown "$2"; }
+wielded() { ! has 94 || return 0; dt item_action "{\"itemId\":$SCYTHE,\"option\":\"Wield\"}" >/dev/null || true; return 1; }   # one try each time it is not worn yet
+removed() { has 94 || return 0; dt widget_action "{\"componentId\":$WORN_WEAPON,\"option\":\"Remove\"}" >/dev/null || true; return 1; }
+dropped() {  # one step on the screen it reads: Drop, the valuable prompt, "Put it down."
+  has 93 || return 0
+  case $(dt get_dialogue | field type) in
+    none) dt item_action "{\"itemId\":$SCYTHE,\"option\":\"Drop\"}" >/dev/null && dt wait_for '{"condition":"dialogue","timeoutMs":5000}' >/dev/null || true ;;
+    item) dt continue_dialogue >/dev/null || true ;;
+    options) dt select_option '{"option":1}' >/dev/null || true ;;
+  esac; return 1; }
+gone() { ! "$@"; }
+close_map() { ! shown 595 || { dt click_component "{\"componentId\":$MAP_CLOSE}" >/dev/null; within "the world map closed" gone shown 595; }; }
+dummy() { npc=$(dt list_npcs | python3 -c 'import json,sys; n=[n for n in json.load(sys.stdin)["npcs"] if "Combat dummy" in (n.get("name") or "") and n["distance"] <= 2]; n.sort(key=lambda n: n["distance"]); print(n[0]["index"])' 2>/dev/null); }   # the one spawned on the player's tile, not an earlier run's elsewhere
+stopped() { ! alive || [ -n "$(plog 'stopNow returned')" ]; }
+waits_modal() { [ -n "$(plog 'closeInterface waits')" ]; }   # the probe has every instance it waited for and is at its last rows
+took_modal() { [[ $(plog '' | tail -1) != *"closeInterface waits"* ]]; }   # it closes the modal the tick it sees it: too short to look for
 plog() { adb logcat -d -v brief -T "$mark" 2>/dev/null | tr -d '\r' | grep -F "api-probe: $1" || true; }
 
 alive || { echo "api-probe: $PKG is not running on $ANDROID_SERIAL (start it and log in first)"; exit 1; }
@@ -79,81 +114,81 @@ adb shell rm -f $F/api-probe.tsv $F/api-probe.tsv.part
 
 # the friend: a desktop on the live stack, logged in
 port=; desktop=; cleaned=
-undo() {  # the set-up undone while the mobile plays; the desktop stopped
-  [ -n "$cleaned" ] && return; cleaned=1
+undo() {  # the set-up undone while the mobile plays, each step tried whether or not the one before it held; the desktop stopped
+  [ -n "$cleaned" ] && return; cleaned=1; local bad=
   if alive && [ "$(dt get_client_state | field gameState)" = LOGGED_IN ]; then
-    ! shown 595 || dt click_component "{\"componentId\":$MAP_ORB}" >/dev/null || true
-    while [[ " $(worn) " == *" $SCYTHE "* ]]; do tab $WORN_TAB 387; dt widget_action "{\"componentId\":$WORN_WEAPON,\"option\":\"Remove\"}" >/dev/null || true; sleep 1; done
-    [[ " $(held) " != *" $SCYTHE "* ]] || tab $INV_TAB 149
-    while [[ " $(held) " == *" $SCYTHE "* ]]; do   # dropped, each step on the screen it reads: Drop, the valuable prompt, "Put it down."
-      case $(dt get_dialogue | field type) in
-        none) dt item_action "{\"itemId\":$SCYTHE,\"option\":\"Drop\"}" >/dev/null || true; dt wait_for '{"condition":"dialogue","timeoutMs":60000}' >/dev/null ;;
-        item) dt continue_dialogue >/dev/null ;;
-        options) dt select_option '{"option":1}' >/dev/null ;;
-      esac
-    done
-    for s in "${!xp0[@]}"; do chat "::setxp $s ${xp0[$s]}"; done
-    [ -z "${retaliate0:-}" ] || chat "::varp 172 $retaliate0"
-    if [ -n "${friend:-}" ]; then tab $FRIENDS_TAB 429; dt click_component "{\"componentId\":$DEL_FRIEND}" >/dev/null; dt enter_input "{\"text\":\"$friend\"}" >/dev/null; fi
+    close_map || bad=1
+    if has 94; then { tab $WORN_TAB 387 && within "the scythe taken off" removed; } || bad=1; fi
+    if has 93; then { tab $INV_TAB 149 && within "the scythe dropped" dropped; } || bad=1; fi
+    for s in "${!xp0[@]}"; do chat "::setxp $s ${xp0[$s]}" && within "$s xp restored" xp_is "$s" "${xp0[$s]}" || bad=1; done
+    [ -z "${retaliate0:-}" ] || chat "::varp 172 $retaliate0" || bad=1
+    [ -z "${cam0:-}" ] || camera $cam0 || bad=1
+    if [ -n "${friend:-}" ] && listed; then { tab $FRIENDS_TAB 429 && dt click_component "{\"componentId\":$DEL_FRIEND}" >/dev/null && dt enter_input "{\"text\":\"$friend\"}" >/dev/null && within "$friend deleted from the friends list" gone listed; } || bad=1; fi
   fi
-  [ -z "$port$desktop" ] || "$FORK" live-desktop-down "$SLUG" >&2
+  [ -z "$port$desktop" ] || "$FORK" live-desktop-down "$SLUG" >&2 || bad=1
+  [ -z "$bad" ] && echo "api-probe: the set-up is undone"
 }
+clear_device() {  # the probe's jar, reports and props off the device
+  adb shell rm -f $F/plugins/api-probe.jar $F/api-probe.tsv $F/api-probe.tsv.part; adb shell setprop debug.osrsrl.set "''"; adb shell setprop debug.osrsrl.probewait "''"; }
 declare -A xp0
-trap 'undo || true' EXIT
+trap 'undo || true; clear_device' EXIT
 
-# the mobile: the fight, the world map
-chat "::item scythe_of_vitur"; until [[ " $(held) " == *" $SCYTHE "* ]]; do sleep 1; done
+# the mobile: on open ground, the fight, the world map
+s=$(dt get_client_state); cam0="$(field cameraPitch <<< "$s") $(field cameraYaw <<< "$s")"
+chat "::tele $SPOT"; within "teleported to $SPOT" at $SPOT
+chat "::item scythe_of_vitur"; within "::item gave the scythe" has 93
 for s in attack:1986068 strength:5346332 hitpoints:13034431; do   # 80 and 90 wield it; 99 hitpoints outlast the dummy's hits
-  xp0[${s%:*}]=$(xp "${s%:*}"); chat "::setxp ${s%:*} ${s#*:}"; until [ "$(xp "${s%:*}")" = "${s#*:}" ]; do sleep 1; done
+  xp0[${s%:*}]=$(xp "${s%:*}"); chat "::setxp ${s%:*} ${s#*:}"; within "::setxp ${s%:*}" xp_is "${s%:*}" "${s#*:}"
 done
-tab $INV_TAB 149
-until [[ " $(worn) " == *" $SCYTHE "* ]]; do dt item_action "{\"itemId\":$SCYTHE,\"option\":\"Wield\"}" >/dev/null || true; sleep 1; done
-chat "::npc 6000 poh_combat_dummy_npc"
-until npc=$(dt list_npcs | python3 -c 'import json,sys; n=[n for n in json.load(sys.stdin)["npcs"] if "Combat dummy" in (n.get("name") or "")]; n.sort(key=lambda n: n["distance"]); print(n[0]["index"])' 2>/dev/null); do sleep 1; done
-dt interact_npc "{\"npcIndex\":$npc,\"option\":\"Attack\"}" >/dev/null
-until dt get_combat_history '{"windowMs":10000}' | grep -q '"actorType":"npc"'; do sleep 1; done   # the attack has settled the player and hits
-shown 595 || dt click_component "{\"componentId\":$MAP_ORB}" >/dev/null; dt wait_for '{"condition":"interface_open","interfaceId":595,"timeoutMs":60000}' >/dev/null
+tab $INV_TAB 149; within "the scythe wielded" wielded
+chat "::npc 6000 poh_combat_dummy_npc"; within "::npc spawned the combat dummy" dummy
+camera 3064 0; within "the camera overhead" overhead   # the Attack is the menu entry under the dummy: from a low camera walls and trees hide it
+dt interact_npc "{\"npcIndex\":$npc,\"option\":\"Attack\"}" >/dev/null; within "the player hits the dummy" hits
+camera 2048 0   # half way: the probe drags the camera both ways
+shown 595 || dt click_component "{\"componentId\":$MAP_ORB}" >/dev/null; within "the world map opened by its orb" shown 595
 
 # the friend: the desktop logged in (it idles out after 5 minutes too: the probe starts at once), added to the mobile's list
 desktop=1; d=$("$FORK" live-desktop "$SLUG" | tail -1); [[ $d == LIVE_DESKTOP* ]] || { echo "api-probe: no live desktop for the friend: $d"; exit 1; }
 port=$(cut -d' ' -f2 <<< "$d")
 friend=$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["accounts"].split()[0])' "$HD/state/$SLUG/up.json")
 tab $FRIENDS_TAB 429; dt click_component "{\"componentId\":$ADD_FRIEND}" >/dev/null; dt enter_input "{\"text\":\"$friend\"}" >/dev/null
-until dt list_friends | grep -qiF "$friend"; do   # the server's list update, before the probe reads Nameable/ChatPlayer
-    m=$(dt get_chat_history '{"windowMs":600000}' | grep -oE "Unable to [^\"]*|That player is already on your friend list|You can't perform[^\"]*|Your list is full|Social is not available[^\"]*" | tail -1)
-    [ -z "$m" ] || { echo "api-probe: adding $friend: the server answered \"$m\" and the mobile does not list it"; exit 1; }; sleep 1; done
+within "$friend on the friends list (the server's list update, before the probe reads Nameable/ChatPlayer)" listed || {
+    dt get_chat_history | grep -oE "Unable to [^\"]*|That player is already on your friend list|You can't perform[^\"]*|Your list is full|Social is not available[^\"]*" | tail -1 | sed 's/^/api-probe: the server answered: /'; exit 1; }
 
 mark=$(adb shell date +%s.000 | tr -d '\r')
 adb push "$(wslpath -w "$ROOT/re/host/plugins-extra/api-probe.jar")" $F/plugins/api-probe.jar >/dev/null 2>&1
 adb shell setprop debug.osrsrl.probewait $WAIT
 adb shell setprop debug.osrsrl.set "'load api-probe.jar $(date +%s%N)'"
-status=0; waited=; modal=
+waited=; modal=; line=; since=
 until adb shell ls $F/api-probe.tsv >/dev/null 2>&1; do
-    alive || { echo "api-probe: the app exited during the probe; the last row it started is in logcat (rl.ApiProbePlugin)"; status=1; break; }
+    alive || { echo "api-probe: the app exited during the probe; the last row it started is in logcat (rl.ApiProbePlugin)"; exit 1; }
+    l=$(plog '' | tail -1); t=$(tick) || t=
+    if [ "$l" != "$line" ]; then line=$l; since=$t; fi; : "${since:=$t}"   # the probe logs each row it starts
+    [ -z "$t" ] || [ $((t - since)) -le 100 ] || { echo "api-probe: no progress of the probe in 100 game ticks; its last line: $line"; exit 1; }
+    [[ $(dt get_client_state 2>/dev/null) != *'"LOGIN_SCREEN"'* ]] || { echo "api-probe: logged out during the probe, which runs in game only; its last line: $line"; exit 1; }
     if [ -z "$waited" ] && [ -n "$(plog 'waiting for')" ]; then   # the rows that need no waited instance are done
         waited=1; tab $SKILLS_TAB 320
         desk widget_action '{"componentId":10616847,"option":"Show all"}' >/dev/null   # chatbox private filter (162:15): a login notice on the mobile
+        within "every waited instance seen (${WAIT%,modal})" waits_modal; since=
     fi
     if [ -z "$modal" ] && [ -n "$(plog 'closeInterface waits')" ]; then
         modal=1; retaliate0=$(dt get_var '{"type":"varp","id":172}' | field value)
+        close_map   # its rows are done, and the last rows drag the camera on the scene under it
         chat "::varp 172 1"; at=$(dt get_client_state); chat "::tele $(field worldX <<< "$at") $(field worldY <<< "$at") $(field plane <<< "$at")"
-        until [ -z "$(fighting)" ]; do sleep 1; done   # the teleport ran (only it ends the attack): no later close of the modal
-        chat "::interface 84"
+        within "the teleport ended the fight" idle   # only it ends the attack: no later close of the modal
+        chat "::interface 84"; within "::interface opened equipment stats and the probe took it" took_modal; since=
     fi
     sleep 3
 done
-[[ $status == 0 ]] && adb exec-out cat $F/api-probe.tsv > "$OUT/api-probe.tsv"
+adb exec-out cat $F/api-probe.tsv > "$OUT/api-probe.tsv"
 adb shell rm $F/plugins/api-probe.jar
-adb shell rm -f $F/api-probe.tsv $F/api-probe.tsv.part
-adb shell setprop debug.osrsrl.set "''"
-[[ $status == 0 ]] || { adb shell setprop debug.osrsrl.probewait "''"; exit 1; }
 undo
 
 R=$OUT/api-probe.tsv
 ! grep '^# error' "$R" || exit 1
 if grep -qP '^net\.runelite\.api\.Client\tstopNow\(\)V\tcalled\t' "$R"; then   # the probe calls it now; its row is the app's end
     adb shell setprop debug.osrsrl.probewait stopNow
-    until ! alive || [ -n "$(plog 'stopNow returned')" ]; do sleep 1; done
+    within "the app ended or Client.stopNow returned" stopped
     if alive; then r=mismatch; e="the app process still runs: $(plog 'stopNow returned' | tail -1 | sed 's/.*api-probe: //')"; else r=pass; e="the app process ended (pidof $PKG empty) after the report was written"; fi
     python3 - "$R" "$r" "$e" <<'EOF'
 import collections, re, sys
