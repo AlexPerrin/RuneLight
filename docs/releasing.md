@@ -14,9 +14,12 @@ The OSRS build is the repacked `base.apk`'s `versionName`; its major number is t
 - `offsets.md` and `android-protocol.md`, the offset map and protocol spec for exactly this build.
 
 **Build and checks.** `./check --release` in a clean checkout of the commit to release builds `build/check/client.apk`, the
-APK to attach. It refuses one whose repack log lacks any of the 10 `telemetry:` lines, that is debuggable, or that does
-not carry the server's login modulus and `jav_config` address. It needs the server's public login modulus: `MODULUS`
-(256 hex digits) or `KEY_PAIR` (a directory with `client.key`); `SERVER` defaults to `127.0.0.1:8443`.
+APK to attach. It refuses one whose repack log lacks any of the 10 `telemetry:` lines, that is debuggable, that does
+not carry the server's login modulus and `jav_config` address, or that carries a key or personal data (a private key or
+key file, our name, a home path, a gmail address `THIRD_PARTY_NOTICES.md` does not credit) in a file we add or change or
+in the plugin host's jar inside `libosrsrl.so`. It needs the server's public login modulus: `MODULUS` (256 hex digits) or
+`KEY_PAIR` (a directory with `client.key`; when it also holds `game.key`, the APK is refused if it carries that key's
+private exponent); `SERVER` defaults to `127.0.0.1:8443`.
 
 **Gate.** Every official release is signed off by the maintainer after a device run (core and Hub plugins, network
 capture, sign-in) of the exact artifact. Dev builds are not published.
