@@ -259,6 +259,9 @@ game, is held and read back as the sprites will take it; the GraphicsObject and 
   slr.ws world list when the fetched list lacks it. The game rebuilds that list on the game thread whenever the
   login-screen world switcher opens, so off-thread `Native.worldEntry` returns a copy made in after_cycle
   (`client_thread::world_entry`; logcat `world list: N entries at 0x...` per reload). offsets.md "World list".
+  The host's WorldClient keeps every world of the fetched answer: a type or a region that RuneLite's WorldType or
+  WorldRegion does not name (HARDCORE_MAIN is one) is left out of its world, and the region is read by name. No world is
+  pinged: the host's `Ping` answers "not measured" without a lookup, a socket or JNA.
 - **Rendering surface** (`AndroidRender.java`, plugin-host.md row "Rendering surface"): the mobile game draws on the GPU,
   so `getBufferProvider` is a canvas-sized copy of the last captured frame (`getPixels` requests the next capture;
   HostDrawManager hands every captured frame to it), `getRasterizer` draws into that copy (not shown on screen), the
