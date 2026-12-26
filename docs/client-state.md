@@ -16,7 +16,7 @@ from this file). Tasks and blockers: `python3 ~/osrs-harness/hd.py status`. Last
   its server on the mobile's own loopback, which `adb reverse` maps to the host's ports: the game at `127.0.0.1:43594`, and
   Central's http at `127.0.0.1:8443` for jav_config and the LOCAL_AUTH sign-in (jav_config params 11, 20, 22 and 28:
   discovery, oauth2/auth in Chrome, oauth2/token, game-session sessions, accounts and tokens, then the login as the
-  signed-in account). `./check` and `tools/release-dev.sh` build for that address; `tools/repack.sh` run alone with
+  signed-in account). `./check` builds for that address; `tools/repack.sh` run alone with
   `OPENRUNE=1` defaults to `SERVER=10.0.2.2:8080`, so give it `SERVER=127.0.0.1:8443`. On a mobile of the test stack
   `10.0.2.2:443` is the allowlist relay to `api.runelite.net` and `static.runelite.net`, not the server.
 - API coverage and each plugin's status: docs/plugin-host.md. Addresses: docs/offsets.md (ELF; Ghidra = ELF + 0x100000).
@@ -92,7 +92,8 @@ game, is held and read back as the sprites will take it; the GraphicsObject and 
 
 ## Releases and tooling
 
-- The last published release is **v0.1.2** (2e7a849, 2026-10-25). `VERSION` holds the next version, 0.1.3.
+- The last published release is **v0.1.2** (2e7a849, 2026-10-25). The next ones are named by
+  docs/releasing.md: 243.3-v1 is the first of build 243.3.
 - Android Studio emulator (Windows SDK, AVD `Agent_Phone`, x86_64 API 37 image with arm64 translation) runs the single
   APK: `env -u HOME emulator.exe -avd Agent_Phone -read-only -gpu swiftshader_indirect -port <free even port>` (the first sign-in opens Chrome at
   `127.0.0.1:8443`: "Stay signed out"; close the "Your Privacy" dialog with its X; a
@@ -107,7 +108,7 @@ game, is held and read back as the sprites will take it; the GraphicsObject and 
   META-INF/services entries crashes at sign-in (kotlinx Main dispatcher), so only signature files are dropped. The split
   pair `re/out/{base,split}.apk` is still built (`--install-split`) but is not released. Failure modes: an installed
   official/Play copy (other signer) gives `INSTALL_FAILED_UPDATE_INCOMPATIBLE`: uninstall it first; a device with
-  no arm64 ABI cannot run the native libs. `tools/release-dev.sh` attaches the single APK and `THIRD_PARTY_NOTICES.md`.
+  no arm64 ABI cannot run the native libs. A release attaches the single APK and `THIRD_PARTY_NOTICES.md`.
   `./check --release` builds it without `DEBUGGABLE`, refuses one whose manifest says debuggable, and leaves it as
   `build/check/client.apk`; a manifest it could not read is exit 75, not a refusal.
   The release gate re-runs on this exact artifact.
@@ -141,7 +142,7 @@ game, is held and read back as the sprites will take it; the GraphicsObject and 
   that tile's underlay/overlay/shape, paint and model and the scene's draw distance, min level, tint and skybox.
 - `THIRD_PARTY_NOTICES.md` (repo root) covers everything third-party in libosrsrl.so and host.jar (Dear ImGui + stb +
   ProggyClean, the RuneLite client subset/API/http-api, host/build.sh's Maven jars, the client jar's shaders and
-  CC-licensed fonts); the rest of the APK is Jagex's app. Releases attach it (`tools/release-dev.sh`). **Update it when
+  CC-licensed fonts); the rest of the APK is Jagex's app. Releases attach it. **Update it when
   host/build.sh's jar list or `native/third_party` changes.**
 - Ghidra: `re/ghidra` is the re-analysed project (2026-10-18: auto-analysis, `tools/ghidra_scripts/FixSwitches.java` for
   unresolved jump tables, auto-analysis again; 24961 functions, 36 instructions outside functions; offsets.md's entries

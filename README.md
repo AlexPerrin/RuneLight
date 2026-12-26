@@ -8,7 +8,7 @@ RuneLite has never had a mobile client. RuneLight is an independent one. It hook
 a native library (`native/`) and embeds a Java plugin host (`host/`) that implements the RuneLite API on top of the game's
 own state, on Android's runtime. Plugins run as they do on desktop, with no per-plugin rewrites.
 
-> **Status: early (v0.1.x).** It works end to end against a private test server, and the API is largely implemented,
+> **Status: early.** It works end to end against a private test server, and the API is largely implemented,
 > but it is not a finished product. See [Progress](#progress).
 
 ## How it works
@@ -40,9 +40,9 @@ Requirements: an arm64 Android device or emulator, `adb`, and a server to play o
 **Install a release**
 
 ```sh
-# get osrs-runelite.apk from the latest GitHub release
+# get osrs-runelite-<tag>.apk from the latest GitHub release
 adb uninstall com.jagex.oldscape.android   # an installed official/Play copy has a different signer
-adb install osrs-runelite.apk
+adb install osrs-runelite-<tag>.apk
 ```
 
 The release is one universal APK (arm64-v8a only). The app is Jagex's; RuneLight's part is `libosrsrl.so`, which

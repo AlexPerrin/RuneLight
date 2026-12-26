@@ -41,8 +41,6 @@ step() {  # step <name> <command>...: its log; 75 when a download or the host fa
 last() { grep -vE '^\s*$' "$out/$1.log" | tail -1 | cut -c1-300; }
 
 lint() {
-  local v; v=$(tr -d '[:space:]' < VERSION)
-  [[ $v =~ ^[0-9]+(\.[0-9]+){1,2}$ ]] || fail "lint/version VERSION '$v' is not our version -> 0.1, 0.1.1 or 1.0.1"
   # no name, mail address or home path of ours on a line the change adds: the release would carry it
   git diff -U0 --no-color "$base" HEAD -- . ':!check' | awk '/^\+\+\+ b\//{f=substr($0,7)} /^\+[^+]/{print f": "substr($0,2)}' \
     | grep -nE 'alexperrin|Alex Perrin|@gmail\.com|C:\\Users|/home/[a-z]+/|/mnt/c/Users|PRIVATE KEY-----' | cut -c1-200 | while IFS= read -r l; do echo "FAIL lint/personal $l -> take it out"; done | tee "$out/personal"

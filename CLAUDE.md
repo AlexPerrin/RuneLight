@@ -18,7 +18,7 @@ probe result from it; to go when that criterion is retired). Task state, handoff
 - **Builds**: a clean clone runs `tools/setup.sh` once (toolchain check, jars from tools/deps.txt, cmake in re/build), then
   `host/build.sh`, `ninja -C re/build` and tools/repack.sh (10 `telemetry:` lines).
   Paths come from tools/env.sh (ANDROID_SDK, ADB, APKTOOL_JAR, ANDROID_NDK); no script hardcodes a home directory.
-- **Releases**: docs/releasing.md. Dev builds via tools/release-dev.sh, named `<OSRS build>-v<VERSION>-dev.N`; official
+- **Releases**: docs/releasing.md, named `<OSRS build>-v<n>` (243.3-v1). Dev builds are never published; official
   releases only after the release gate (kept in the harness) and the user's OK. Every release attaches the current
   docs/offsets.md and docs/android-protocol.md.
 - **Privacy**: no client ever contacts Jagex or RuneScape servers. Every APK goes through the telemetry patch
