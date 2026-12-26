@@ -285,7 +285,7 @@ VarbitChanged).
 | `ClientTick`, `getGameCycle()` | doCycle hook, cycle global |
 | `VarbitChanged` (varp id + value), `getVarpValue`, `getServerVarpValue` | per-cycle diff of the varp table |
 | `getVarbitValue(id)` | the game's own varbit function `0x5d0040` (client thread only) |
-| `getLocalPlayer().getWorldLocation()/getLocalLocation()`, `getPlane()` | WorldView scene base + player scene tile; plane from `Client+0xcb78` / `wv+0x18` |
+| `getWorldLocation()/getLocalLocation()` of NPCs and players, `getPlane()` | World location: WorldView scene base + path head (Actor `+0x3f0/+0x418`), the server's tile. Local location: the drawn position (`+0x1fc/+0x200`), behind it while the actor walks. Local player's plane from `Client+0xcb78` / `wv+0x18` |
 | `ChatMessage` (type, name, sender, text; `MessageNode` copy) | per-cycle poll of the game's next-message-id counter + by-id map |
 | `getWidget(group, child)`/`getWidget(id)` (text, hidden), `getTopLevelInterfaceId()`, `WidgetLoaded`/`WidgetClosed` | widget group table (loaded groups only); per-cycle diff of the root + open sub-interfaces |
 | `getWorld()` (verified: 1 old server, 255 OpenRune), `getWorldType()` from the world flags; `getDBTableField` (verified 2026-10-16 on OpenRune: rows 0-5 col 0 give 123, 133, "Oh Rats!", ...); null friends chat/clan getters, sprite override maps; `WorldService.getWorlds()` includes the current world (from the game's world list entry, else its id/flags/host fields) when the api list lacks it. The game rebuilds that list (new allocation, old one freed) every time the login-screen world switcher opens, on the game thread (parser `0x4320dc` callers: `0x412e78` and the login handler `0x41615c`, only under doCycle, and the CS2 world list ops `0x4c2544`; offsets.md "World list"); off the client thread (World Hopper's/WorldService's executors) `Native.worldEntry` returns the current world's entry copied on the game thread (`client_thread::world_entry`: re-read when the world id or list changes, else every 25 cycles), so nothing reads the list off-thread | `Client+0x3174` / `+0x2f64` (CS2 map_world / worldflags); db_getfield 7502 in `0x4cd7f4`; world list global `0xace6c0` (offsets.md "World list") |
@@ -448,7 +448,9 @@ in the host so agents can drive device tests. Off by default and never in the de
     injection needs INJECT_EVENTS on Android 14+ and is refused). Button 1 = tap, button 3 =
     long-press, keys = Android key events, typed characters through the virtual keyboard's key
     character map. Refused unless the game is
-    LOGGED_IN, so it never touches login or account screens.
+    LOGGED_IN, so it never touches login or account screens; a release is always sent when its press
+    was, also during a map load. The game's tap handler (MenuManager +0x8b8, finger count +0x24) takes
+    every tap after a missing release for a second finger and ignores it: no tap menu, no Wield.
   - Mouse moves set a virtual mouse: `getMouseCanvasPosition()` and the menu under it.
   - `client.menuAction` asks the game to ray-pick a point on the next frame (`0x72b758`, as a touch
     down does), then builds the long-press menu there without showing it (`0x58fa84`) and runs the

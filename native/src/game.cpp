@@ -721,6 +721,12 @@ static ActorState read_actor(uintptr_t a) {
     return st;
 }
 
+// The scene tile the server has an actor on (RuneLite's Actor.getWorldLocation): the head of its path, int[10] x +0x3f0
+// and y +0x418, newest first, +0x3ec steps still to walk. NPC_INFO writes the head as it reads a step, an add or a teleport
+// (243.3 ELF 0x474c84, 0x474d6c); the per-cycle movement walks the drawn position towards step +0x3ec - 1 (0x43e120).
+// It is the south-west tile of an actor larger than one, where the fine position is the centre.
+static Point path_head(uintptr_t actor) { return {read_at<int32_t>(actor + 0x3f0), read_at<int32_t>(actor + 0x418)}; }
+
 std::vector<Npc> read_npcs() {
     std::vector<Npc> out;
     uintptr_t c = client();
@@ -748,8 +754,9 @@ std::vector<Npc> read_npcs() {
             n.fine_x = read_at<int32_t>(npc + 0x268);
             n.fine_y = read_at<int32_t>(npc + 0x26c);
         }
-        n.world_x = base_x + (n.fine_x >> 7);
-        n.world_y = base_y + (n.fine_y >> 7);
+        Point head = path_head(npc);
+        n.world_x = base_x + head.x;
+        n.world_y = base_y + head.y;
         n.actor = read_actor(npc);
         out.push_back(std::move(n));
     }
@@ -937,8 +944,9 @@ std::vector<PlayerInfo> read_players() {
                 info.fine_x = read_at<int32_t>(p + 0x268);
                 info.fine_y = read_at<int32_t>(p + 0x26c);
             }
-            info.world_x = base_x + (info.fine_x >> 7);
-            info.world_y = base_y + (info.fine_y >> 7);
+            Point head = path_head(p);
+            info.world_x = base_x + head.x;
+            info.world_y = base_y + head.y;
             info.actor = read_actor(p);
             read_appearance(p, info);
             out.push_back(std::move(info));

@@ -22,8 +22,12 @@ from this file). Tasks and blockers: `python3 ~/osrs-harness/hd.py status`. Last
 ## API probe at build 243.3
 
 The mobile api-probe on the 243.3 build (logged in at spawn on the revision-243 live stack, one friend and one ignore on
-the account) is 94.1% (1178/1252); report in evidence/client-mobile-worldmap-close-walks/api-probe.tsv. Without a listed friend the three
-rows that need one (`Nameable.getName`, `getPrevName`, `ChatPlayer.getWorld`) are unreached: 93.8% (1175/1252). The client plays in the
+the account, items carried and worn) is 94.5% (1183/1252); report in evidence/client-mobile-243-wield-no-effect/api-probe.tsv, and
+the same in the goblin field east of Lumbridge with one item carried: evidence/client-actor-server-tile/api-probe.tsv.
+Rows that depend on the set-up: the three that need a listed friend (`Nameable.getName`, `getPrevName`, `ChatPlayer.getWorld`), the
+eight of `ItemContainer`, which need an item, and the three world map icon rows (`WorldMapIcon.getCoordinate`, `getType`,
+`WorldMapRegion.getMapIcons`), unreached in both reports and passing in
+evidence/client-android-243-mobile-gameframe-live/api-probe.tsv. The client plays in the
 mobile gameframe (601, orbs_osm 897, osm_hotkeys 892); the RL and Shift buttons sit between its chat buttons and its hotkeys. A tap
 on a widget with no-click-through drawn over the minimap is not also a minimap click (game.cpp `hook_minimap_click`; the stock client
 walks there): closing the world map (595:38) leaves the player where it stood. The probe
@@ -36,6 +40,12 @@ The port's 243.3 layout changes the probe found: the crosses/mapscenes sprite ar
 ambient sound vectors of 8-byte owning pointers, the world list's 16-byte entries (World* at +8) in the container
 0xb0b810, the camera block +0x10, the menu model's select slot (vtable slots 2/3). The core plugins (Ground Items,
 Opponent Information, Quest Helper) and the devtools plugin start on it. Network QA: evidence/client-port-243/netqa-b1a251f0.md.
+
+## Where an actor is
+
+`getWorldLocation` of NPCs and players is the server's tile, the head of the actor's path (docs/offsets.md, Actor), equal to
+a desktop's in the same tick and the south-west tile of a larger NPC; `getLocalLocation` is the drawn position, which
+trails it while the actor walks and which overlays, the minimap position and the canvas tile follow.
 
 ## Login screen pages
 
