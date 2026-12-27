@@ -136,14 +136,15 @@ WAITS = 'exec 9</dev/null; read -r r && exec 9<&- && echo "$r" | base64 -d | '
 
 # What became of the WAITS script of shell PID: `unsent`, its input had not arrived, and the shell is ended so that it never starts;
 # `runs`; or `gone`. Only a look at the stopped shell says `unsent`: it cannot start the command between that look and its end.
-FATE = """cmd() { tr '\\0' ' ' </proc/PID/cmdline; } 2>/dev/null
-waits() { case "$(cmd)" in *'read -r r'*) [ -e /proc/PID/fd/9 ];; *) false;; esac; }
+# The shell reads the command line itself: Android's tr never ends when the process it reads from does.
+FATE = """is() { c=; read -r c </proc/PID/cmdline; case "$c" in *"$1"*) ;; *) false;; esac; } 2>/dev/null
+waits() { is 'read -r r' && [ -e /proc/PID/fd/9 ]; }
 if waits; then
-  kill -STOP PID; while grep -q '^State:.[RSD]' /proc/PID/status; do :; done
+  while kill -STOP PID; grep -q '^State:.[RSD]' /proc/PID/status; do :; done
   if waits; then kill -KILL PID; echo unsent; exit; fi
   kill -CONT PID
 fi 2>/dev/null
-case "$(cmd)" in *'COMMAND'*) echo runs;; *) echo gone;; esac"""
+if is 'COMMAND'; then echo runs; else echo gone; fi"""
 
 
 def _reach(script):

@@ -22,7 +22,7 @@ TOKEN = "0123456789abcdef" * 2
 RUN = ("import sys, importlib.util as u; s = u.spec_from_file_location('front', sys.argv.pop(1)); m = u.module_from_spec(s); "
        "s.loader.exec_module(m); m.BESIDE, m.LOOK = 0.7, 0.7; m.main()")
 ADB = """#!{python} -I
-import fcntl, os, subprocess, sys, time
+import fcntl, os, re, subprocess, sys, time
 os.chdir({dir!r})
 with open("calls", "a+") as f:   # calls start side by side
     fcntl.flock(f, fcntl.LOCK_EX); f.seek(0); n = len(f.readlines()); f.write(str(os.getpid()) + "\\n")
@@ -48,6 +48,9 @@ if how in ("unsent", "part", "late"):
         try: os.write(p.stdin.fileno(), data[:60] if how == "part" else data)
         except BrokenPipeError: pass
     if "read -r r &&" in command: time.sleep(600)
+look = re.search("kill -STOP ([0-9]+)", command)
+if look and os.path.exists("hold"):
+    os.environ["PS4"] = "$(step " + look[1] + ")"; sys.exit(subprocess.run(["sh", "-xc", command]).returncode)
 sys.exit(subprocess.run(["sh", "-c", command]).returncode if how == "sound" else p.wait())
 """
 NC = """#!{python} -I
@@ -55,15 +58,13 @@ import socket, sys
 s = socket.create_connection((sys.argv[1], int(sys.argv[2]))); s.sendall(sys.stdin.buffer.read())
 while d := s.recv(65536): sys.stdout.buffer.write(d)
 """
-# the look reads a process with `tr`: its call number `hold` passes on what it read only once that process has ended
-TR = """#!{python} -I
-import fcntl, os, sys, time
-pid = os.readlink("/proc/self/fd/0").split("/")[2]; read = sys.stdin.buffer.read()
-with open({dir!r} + "/looks", "a+") as f:
-    fcntl.flock(f, fcntl.LOCK_EX); f.seek(0); n = len(f.readlines()) + 1; f.write("look\\n")
-if n == int(open({dir!r} + "/hold").read()):
-    while os.path.exists("/proc/" + pid): time.sleep(0.02)
-sys.stdout.buffer.write(read.replace(bytes(1), b" "))
+# run by the shell of a look before each of its commands: number `hold` starts only once the process looked at has ended
+STEP = """#!{python} -I
+import os, sys, time
+with open("steps", "a+") as f:
+    f.seek(0); n = len(f.readlines()) + 1; f.write("step\\n")
+if n == int(open("hold").read()):
+    while os.path.exists("/proc/" + sys.argv[1]): time.sleep(0.02)
 """
 LOGCAT = "#!/bin/sh\necho 'I osrsrl-host: httpserver token {token} port {port}'\n"
 
@@ -173,14 +174,16 @@ class Front(unittest.TestCase):
         s.assertEqual(s.received, ["click"])
 
     def test_a_command_that_ends_during_a_look_is_not_sent_again(s):
-        path = s.dir / "bin/tr"
-        path.write_text(TR.format(python=sys.executable, dir=str(s.dir))); path.chmod(0o755)
-        s.slow = 1.1   # it runs at the first look (0.7 s), and ends before that look is itself given up (1.4 s)
-        for hold in (1, 2, 3):
-            (s.dir / "looks").write_text(""); (s.dir / "hold").write_text(str(hold)); s.received.clear()
+        path = s.dir / "bin/step"
+        path.write_text(STEP.format(python=sys.executable)); path.chmod(0o755)
+        s.slow, hold, steps = 1.1, 0, 1   # it runs at the first look (0.7 s), and ends before that look is itself given up (1.4 s)
+        while hold < steps:
+            hold += 1
+            (s.dir / "steps").write_text(""); (s.dir / "hold").write_text(str(hold)); s.received.clear()
             s.assertEqual(s.call("sound")["result"], "done", hold)
             s.assertEqual(s.received, ["click"], hold)
-            s.assertTrue((s.dir / "looks").read_text(), "no look was made")
+            steps = len((s.dir / "steps").read_text().split())
+        s.assertGreater(hold, 3, "the look was not held at its commands")
 
     def test_a_shell_whose_command_has_ended_is_not_a_waiting_one(s):
         s.assertEqual(s.call("linger")["result"], "done")
