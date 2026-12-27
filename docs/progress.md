@@ -22,7 +22,7 @@ interfaces the plugin host backs (new interfaces raise the denominator, like Any
 | AndroidGameClientProt (not OP_n / UNKNOWN_*) | | | | |
 | **Zone sub-prots implemented** | 15 | 15 | 100.0% | `████████████████████` |
 | rows of docs/android-protocol.md's zone table with a payload layout | | | | |
-| **RuneLite API implemented** | 858 | 866 | 99.1% | `████████████████████` |
+| **RuneLite API implemented** | 857 | 866 | 99.0% | `████████████████████` |
 | abstract methods of the interfaces below | | | | |
 | **Plugins running on Android** | 89 | 90 | 98.9% | `████████████████████` |
 | rows marked `runs` in docs/plugin-host.md's Core plugin status table | | | | |
@@ -33,7 +33,6 @@ interfaces the plugin host backs (new interfaces raise the denominator, like Any
 
 | Interface | Implemented | Total | % |
 |---|---:|---:|---:|
-| `Client` | 325 | 325 | 100% |
 | `Player` | 80 | 80 | 100% |
 | `NPC` | 79 | 79 | 100% |
 | `WorldView` | 27 | 27 | 100% |
@@ -46,6 +45,7 @@ interfaces the plugin host backs (new interfaces raise the denominator, like Any
 | `MessageNode` | 15 | 15 | 100% |
 | `Menu` | 8 | 8 | 100% |
 | `MenuEntry` | 31 | 31 | 100% |
+| `Client` | 324 | 325 | 100% |
 | `Scene` | 28 | 36 | 78% |
 
 ## Unmapped opcodes

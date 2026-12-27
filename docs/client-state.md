@@ -23,7 +23,7 @@ from this file). Tasks and blockers: `python3 ~/osrs-harness/hd.py status`. Last
 
 The mobile api-probe on the 243.3 build, on the revision-243 live stack, is 96.7% (1211/1252); report in
 evidence/client-api-probe-self-setup/api-probe.tsv. `tools/api-probe.sh` builds the state the rows need by itself on any
-logged-in account, fresh or not (its header lists each step: a scythe, levels, a friend on a second client, a fight, the world map,
+logged-in account, fresh or not, with `HD_ROOT` the harness's checkout, whose `stack/desktop.py` starts the second client (its header lists each step: a scythe, levels, a friend on a second client, a fight, the world map,
 the skills tab, a modal), and undoes it; the unreached rows need a friends chat, a clan, a world entity or NPC overrides. A step the game does not answer
 within 100 game ticks ends the run with that step's name. An NPC's op through devtools runs only where the NPC can be picked on screen: from a
 low camera a wall or a tree hides it (`menuAction: no entry`), and `set_camera` takes the mobile's units (pitch 1024 lowest, 3064 overhead).
