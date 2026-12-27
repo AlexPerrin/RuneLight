@@ -130,15 +130,19 @@ class Adb:
                 self.proc.kill()
 
 
-WAITS = 'read -r r && echo "$r" | base64 -d | '   # before a command: it starts once the whole of its input is on the mobile
+# Before a command: it starts once the whole of its input is on the mobile. The shell holds fd 9 open only until then, so a shell
+# with it open has started nothing, and one that lost it never counts as waiting again, even once its command has ended.
+WAITS = 'exec 9</dev/null; read -r r && exec 9<&- && echo "$r" | base64 -d | '
 
 # What became of the WAITS script of shell PID: `unsent`, its input had not arrived, and the shell is ended so that it never starts;
-# `runs`; or `gone`. The shell is stopped before it is judged, so it cannot start the command between the look and its end.
+# `runs`; or `gone`. Only a look at the stopped shell says `unsent`: it cannot start the command between that look and its end.
 FATE = """cmd() { tr '\\0' ' ' </proc/PID/cmdline; } 2>/dev/null
-waits() { case "$(cmd)" in *'read -r r'*) [ -z "$(pgrep -P PID)" ];; *) false;; esac; }
-if waits; then kill -STOP PID; while grep -q '^State:.[RSD]' /proc/PID/status; do :; done; fi 2>/dev/null
-if waits; then kill -KILL PID; echo unsent; exit; fi
-kill -CONT PID 2>/dev/null
+waits() { case "$(cmd)" in *'read -r r'*) [ -e /proc/PID/fd/9 ];; *) false;; esac; }
+if waits; then
+  kill -STOP PID; while grep -q '^State:.[RSD]' /proc/PID/status; do :; done
+  if waits; then kill -KILL PID; echo unsent; exit; fi
+  kill -CONT PID
+fi 2>/dev/null
 case "$(cmd)" in *'COMMAND'*) echo runs;; *) echo gone;; esac"""
 
 

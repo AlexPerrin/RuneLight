@@ -4,7 +4,7 @@ The adb is a script at ~/Android/Sdk/platform-tools/adb, where the front finds t
 shell, whose `nc` and `logcat` are scripts too, against an HTTP server that counts the requests it receives. `plan` holds a word
 per adb call: `lost` (never reaches the mobile, neither fails nor ends), `mute` (runs, its reply lost, never ends), `cut` (runs, its
 reply lost, ends), `unsent` (its shell starts, no input reaches it), `part` (only the start of its input does), `late` (its input
-does after a while), `down` (fails at once); past the last word every call is sound."""
+does after a while), `linger` (its command ends, its shell only later), `down` (fails at once); past the last word every call is sound."""
 import json
 import os
 import subprocess
@@ -37,6 +37,9 @@ if how in ("mute", "cut"):   # the pid line passes, what follows is lost
     p.stdout.read(); p.wait()
     if how == "mute": time.sleep(600)
     sys.exit(0)
+if how == "linger":   # the shell waits in a builtin, so without a child
+    os.mkfifo("end"); p = subprocess.Popen(["sh", "-c", command + "; read -r x <end"]); time.sleep(3)
+    open("end", "w").close()
 if how in ("unsent", "part", "late"):
     p = subprocess.Popen(["sh", "-c", command], stdin=subprocess.PIPE)
     if how == "late": time.sleep(2)
@@ -51,6 +54,16 @@ NC = """#!{python} -I
 import socket, sys
 s = socket.create_connection((sys.argv[1], int(sys.argv[2]))); s.sendall(sys.stdin.buffer.read())
 while d := s.recv(65536): sys.stdout.buffer.write(d)
+"""
+# the look reads a process with `tr`: its call number `hold` passes on what it read only once that process has ended
+TR = """#!{python} -I
+import fcntl, os, sys, time
+pid = os.readlink("/proc/self/fd/0").split("/")[2]; read = sys.stdin.buffer.read()
+with open({dir!r} + "/looks", "a+") as f:
+    fcntl.flock(f, fcntl.LOCK_EX); f.seek(0); n = len(f.readlines()) + 1; f.write("look\\n")
+if n == int(open({dir!r} + "/hold").read()):
+    while os.path.exists("/proc/" + pid): time.sleep(0.02)
+sys.stdout.buffer.write(read.replace(bytes(1), b" "))
 """
 LOGCAT = "#!/bin/sh\necho 'I osrsrl-host: httpserver token {token} port {port}'\n"
 
@@ -157,6 +170,20 @@ class Front(unittest.TestCase):
     def test_a_slow_call_is_left_alone(s):
         s.slow = 4   # several looks long, the first of them lost
         s.assertEqual(s.call("sound lost")["result"], "done")
+        s.assertEqual(s.received, ["click"])
+
+    def test_a_command_that_ends_during_a_look_is_not_sent_again(s):
+        path = s.dir / "bin/tr"
+        path.write_text(TR.format(python=sys.executable, dir=str(s.dir))); path.chmod(0o755)
+        s.slow = 1.1   # it runs at the first look (0.7 s), and ends before that look is itself given up (1.4 s)
+        for hold in (1, 2, 3):
+            (s.dir / "looks").write_text(""); (s.dir / "hold").write_text(str(hold)); s.received.clear()
+            s.assertEqual(s.call("sound")["result"], "done", hold)
+            s.assertEqual(s.received, ["click"], hold)
+            s.assertTrue((s.dir / "looks").read_text(), "no look was made")
+
+    def test_a_shell_whose_command_has_ended_is_not_a_waiting_one(s):
+        s.assertEqual(s.call("linger")["result"], "done")
         s.assertEqual(s.received, ["click"])
 
     def test_the_server_answers_the_request_after_a_lost_one(s):
