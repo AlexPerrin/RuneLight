@@ -28,9 +28,7 @@ ORIG_MODULI = {  # Jagex's login modulus per official build (the one present is 
 MODULUS_LEN = 256
 URLS = {  # path -> the official URLs it replaces (one per build family; the one present is replaced)
     "/jav_config.ws?m=0": [b"https://oldschool.config.runescape.com/jav_config.ws?m=0"],
-    # the world list, under OpenRune's name for it: once a world was picked (LastWorldId saved) the next start asks for it
-    # and waits at "Loaded world map" until it has it
-    "/worldslist.ws?m=0": [
+    "/slr.ws?order=LPWM": [
         b"https://oldschool.config.runescape.com/slr.ws?order=LPWM",  # 242.3
         b"http://www.runescape.com/g=oldscape/slr.ws?order=LPWM",  # 243.3
     ],

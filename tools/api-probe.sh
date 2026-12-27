@@ -22,14 +22,15 @@
 #    on the scene under it); a song plays by itself at Lumbridge (MidiRequest); the skills tab opened once the probe waits (its
 #    "Total level" settext raises skillTabTotalLevel: Script)
 #  - a modal for closeInterface once it waits for one (logcat `closeInterface waits`): auto retaliate off and a
-#    teleport onto the player's own tile end the fight (the server closes modals during one), then `::interface 84`
-#    (equipment stats), opened by a chat command: no devtools touch moves the virtual mouse before the menuAction walk
+#    teleport out of the dummy's reach (the server closes a modal at a hit), then `::interface 84` (equipment stats),
+#    opened by a chat command: no devtools touch moves the virtual mouse before the menuAction walk
 # The game's idle logout is moved to 10 hours first (`debug.osrsrl.set 'afk 600 <n>'`): the desktop takes minutes to start.
 # The probe waits for each in `debug.osrsrl.probewait`. Last it writes its report with Client.stopNow "called"; the
 # set-up is undone (a teleport out of the dummy's reach, then the spawned scythe unwielded and dropped, one the account
-# came with kept, the xp, auto retaliate and idle logout restored, the friend deleted, that desktop stopped, no other; the dummy
+# came with kept, the xp and auto retaliate restored, the friend deleted, that desktop stopped, no other; the dummy
 # despawns after its 6000 ticks), "stopNow" in probewait has the probe call Client.stopNow, and the row is pass once the
-# app process ended (mismatch if the call returned). The app is started again, signed out, and must reach its login screen.
+# app process ended (mismatch if the call returned). However the run ends, the app gets the preferences file it had before
+# the run (it holds the idle logout, and the world changeWorld's row picked), is started again, signed out, and must reach its login screen.
 # The calls that change the session (setGameState, openWorldHopper, hopToWorld) are skipped, never called: the session and
 # world stay as they are through the report.
 set -euo pipefail
@@ -41,8 +42,9 @@ OUT=${1:-$ROOT/re/out/api-probe}
 PKG=com.jagex.oldscape.android
 F=/sdcard/Android/data/$PKG/files
 WAIT=PendingLogin,Script,Hitsplat,GraphicsObject,HealthBarConfig,modal
+PREFS="'files/Old School Runescape/preferences_client.dat'" PREFS0=files/preferences_client.before-probe   # the game saves the idle logout in it, and the world changeWorld's row picks
 SPOT="3222 3218 0"   # Lumbridge's courtyard, open to the sky
-AWAY="3213 3424 0"   # Varrock's square, out of every dummy's reach: its hits close the drop's dialogue, and hitting back earns xp
+AWAY="3213 3424 0"   # Varrock's square, out of every dummy's reach: its hits close a modal and the drop's dialogue, and hitting back earns xp
 SCYTHE=22325; INV_TAB=39387233; WORN_TAB=39387234; SKILLS_TAB=39387207; FRIENDS_TAB=39387211   # 601: the mobile toplevel's side tabs
 ADD_FRIEND=28114958; DEL_FRIEND=28114960; MAP_ORB=58785842; MAP_CLOSE=38993958; WORN_WEAPON=25362450   # 429:14, 429:16, 897:50 (the mobile gameframe's), 595:38, 387:18
 why=
@@ -100,7 +102,7 @@ camera() { dt set_camera "{\"pitch\":$1,\"yaw\":$2}" >/dev/null; }   # in the mo
 xp() { dt get_skills | python3 -c 'import json,sys; print(next(s["xp"] for s in json.load(sys.stdin)["skills"] if s["skill"].lower() == sys.argv[1]))' "$1"; }
 shown() { [[ $(dt get_widget "{\"componentId\":$(($1 << 16)),\"depth\":0}" 2>/dev/null) == *'"hidden":false'* ]]; }
 xp_is() { [ "$(xp "$1")" = "$2" ]; }
-tick() { dt get_status 2>/dev/null | field client tick 2>/dev/null; }   # the game tick; none while the mobile is not in game
+tick() { dt get_status 2>/dev/null | python3 -c 'import json,sys; c=json.load(sys.stdin)["client"]; print(c["tick"]) if c["loggedIn"] else sys.exit(1)' 2>/dev/null; }   # the game tick; fails while the mobile is not in game (its login screen reads tick 0)
 within() {  # within <what> <condition...>: until the condition holds; fails naming <what> once the game has run 100 ticks (it answers an action in the next few) or ten reads in a row found the mobile not in game
   local what=$1 t0= t none=0; shift
   until "$@"; do
@@ -121,6 +123,7 @@ dropped() {  # one step on the screen it reads: Drop, the valuable prompt, "Put 
     item) dt continue_dialogue >/dev/null || true ;;
     options) dt select_option '{"option":1}' >/dev/null || true ;;
   esac; return 1; }
+leave_fight() { chat "::tele $AWAY" && within "teleported away from the fight" at $AWAY; }
 gone() { ! "$@"; }
 close_map() { ! shown 595 || { dt click_component "{\"componentId\":$MAP_CLOSE}" >/dev/null; within "the world map closed" gone shown 595; }; }
 dummies() { dt list_npcs | python3 -c 'import json,sys; print(*[n["index"] for n in json.load(sys.stdin)["npcs"] if "Combat dummy" in (n.get("name") or "")])'; }
@@ -134,23 +137,22 @@ alive || { echo "api-probe: $PKG is not running on $ANDROID_SERIAL (start it and
 game=$(adb reverse --list | tr -d '\r' | sed -n 's/.*tcp:43594 tcp://p')
 server=$(docker ps --filter "label=hd.game=${game:-none}" --format '{{.Label "hd.stack"}}')
 [ -n "$server" ] || { echo "api-probe: no test server at the port the mobile plays on (adb reverse tcp:43594: ${game:-none})"; exit 1; }
-idle_logout() { adb shell setprop debug.osrsrl.set "'afk $1 $(date +%s%N)'"; }   # in minutes; the game saves it
-idle_is() { adb logcat -d -v brief -s osrsrl-host 2>/dev/null | tr -d '\r' | grep -F 'idle timeout: ' | tail -1 | grep -F -- "-> $1 min (set)"; }   # the host's line, with the minutes before
+no_idle_logout() { [[ $(adb logcat -d -v brief -s osrsrl-host 2>/dev/null | grep -F 'idle timeout: ' | tail -1) == *"-> 600 min (set)"* ]]; }
+in_app() { adb shell "run-as $PKG $*"; }   # a debuggable build, as ./check makes
 "$ROOT/host/plugins/api-probe/build.sh" >/dev/null
 mkdir -p "$OUT"
 adb shell rm -f $F/api-probe.tsv $F/api-probe.tsv.part
 
-port=; owner=; cleaned=
+port=; owner=; cleaned=; kept=
 undo() {  # the set-up undone while the mobile plays, each step tried whether or not the one before it held; the desktop stopped
   [ -n "$cleaned" ] && return; cleaned=1; local bad=
   if alive && [ "$(dt get_client_state | field gameState)" = LOGGED_IN ]; then
     close_map || bad=1
-    { chat "::tele $AWAY" && within "teleported away from the fight" at $AWAY; } || bad=1
+    leave_fight || bad=1
     if [ -n "${scythes0:-}" ] && [ "$worn0" = 0 ] && worn; then { tab $WORN_TAB 387 && within "the scythe taken off" removed; } || bad=1; fi
     if [ -n "${scythes0:-}" ] && over; then { tab $INV_TAB 149 && within "the scythe dropped" dropped; } || bad=1; fi
     for s in "${!xp0[@]}"; do chat "::setxp $s ${xp0[$s]}" && within "$s xp restored" xp_is "$s" "${xp0[$s]}" || bad=1; done
     [ -z "${retaliate0:-}" ] || chat "::varp 172 $retaliate0" || bad=1
-    [ -z "${idle0:-}" ] || { idle_logout "$idle0" && within "the idle logout back at $idle0 minutes" idle_is "$idle0" >/dev/null; } || bad=1
     [ -z "${cam0:-}" ] || camera $cam0 || bad=1
     if [ -n "${friend:-}" ] && listed; then { tab $FRIENDS_TAB 429 && dt click_component "{\"componentId\":$DEL_FRIEND}" >/dev/null && dt enter_input "{\"text\":\"$friend\"}" >/dev/null && within "$friend deleted from the friends list" gone listed; } || bad=1; fi
   fi
@@ -160,13 +162,25 @@ undo() {  # the set-up undone while the mobile plays, each step tried whether or
 }
 clear_device() {  # the probe's jar, reports and props off the device
   adb shell rm -f $F/plugins/api-probe.jar $F/api-probe.tsv $F/api-probe.tsv.part; adb shell setprop debug.osrsrl.set "''"; adb shell setprop debug.osrsrl.probewait "''"; }
+fresh_start() {  # the app started again, signed out, with the preferences it had before the run: it must reach its login screen
+  local started reads=0
+  adb shell am force-stop $PKG
+  in_app mv "$PREFS0" "$PREFS"; kept=
+  started=$(adb shell date +%s.000 | tr -d '\r')
+  adb shell monkey -p $PKG -c android.intent.category.LAUNCHER 1 >/dev/null 2>&1 || true
+  until adb logcat -d -v brief -T "$started" -s osrsrl-host 2>/dev/null | grep -F 'GameStateChanged LOGIN_SCREEN' >/dev/null; do
+    reads=$((reads + 1)); [ $reads -lt 180 ] || { fail "the app started again after the run does not reach its login screen"; return; }
+    sleep 1
+  done
+}
 declare -A xp0
-ended() { local rc=$? because=$why; undo || true; clear_device || true; [ $rc = 0 ] || echo "api-probe: failed: ${because:-its last step above}"; }   # its reason is the last line
+ended() { local rc=$? because=$why; undo || true; clear_device || true; [ -z "$kept" ] || fresh_start || true; [ $rc = 0 ] || echo "api-probe: failed: ${because:-its last step above}"; }   # its reason is the last line
 trap ended EXIT
+trap 'exit 143' TERM INT HUP   # a killed run cleans up too
 
 # the mobile: no idle logout while the desktop starts, on open ground, armed
-idle_logout 600; within "the idle logout after 10 hours" idle_is 600 >/dev/null
-idle0=$(idle_is 600 | sed 's/.*idle timeout: \(-\?[0-9]*\) ->.*/\1/'); [ "$idle0" != 600 ] || idle0=5   # left by a killed run: the game's default
+in_app cp "$PREFS" "$PREFS0"; kept=1
+adb shell setprop debug.osrsrl.set "'afk 600 $(date +%s%N)'"; within "the idle logout after 10 hours" no_idle_logout
 s=$(dt get_client_state); cam0="$(field cameraPitch <<< "$s") $(field cameraYaw <<< "$s")"
 chat "::tele $SPOT"; within "teleported to $SPOT" at $SPOT
 worn0=$(scythes 94); held0=$(scythes 93); scythes0=$((worn0 + held0))   # one it came with stays
@@ -199,13 +213,13 @@ mark=$(adb shell date +%s.000 | tr -d '\r')
 adb push "$(wslpath -w "$ROOT/re/host/plugins-extra/api-probe.jar")" $F/plugins/api-probe.jar >/dev/null 2>&1
 adb shell setprop debug.osrsrl.probewait $WAIT
 adb shell setprop debug.osrsrl.set "'load api-probe.jar $(date +%s%N)'"
-waited=; modal=; line=; since=
+waited=; modal=; line=; since=; out=0
 until adb shell ls $F/api-probe.tsv >/dev/null 2>&1; do
     alive || fail "the app exited during the probe; its last line: ${line:-none}"
-    l=$(plog '' | tail -1); t=$(tick) || t=
+    l=$(plog '' | tail -1)
+    if t=$(tick); then out=0; else out=$((out + 1)); [ $out -lt 10 ] || fail "the mobile is not in game any more, where alone the probe runs; its last line: $line"; fi
     if [ "$l" != "$line" ]; then line=$l; since=$t; fi; : "${since:=$t}"   # the probe logs each row it starts
     [ -z "$t" ] || [ $((t - since)) -le 100 ] || fail "no progress of the probe in 100 game ticks; its last line: $line"
-    [[ $(dt get_client_state 2>/dev/null) != *'"LOGIN_SCREEN"'* ]] || fail "logged out during the probe, which runs in game only; its last line: $line"
     if [ -z "$waited" ] && [ -n "$(plog 'waiting for')" ]; then   # the rows that need no waited instance are done
         waited=1; tab $SKILLS_TAB 320
         private "Show all"   # the friend comes online for the mobile: a login notice
@@ -214,8 +228,8 @@ until adb shell ls $F/api-probe.tsv >/dev/null 2>&1; do
     if [ -z "$modal" ] && [ -n "$(plog 'closeInterface waits')" ]; then
         modal=1; retaliate0=$(dt get_var '{"type":"varp","id":172}' | field value)
         close_map   # its rows are done, and the last rows drag the camera on the scene under it
-        chat "::varp 172 1"; at=$(dt get_client_state); chat "::tele $(field worldX <<< "$at") $(field worldY <<< "$at") $(field plane <<< "$at")"
-        within "the teleport ended the fight" idle   # only it ends the attack: no later close of the modal
+        chat "::varp 172 1"; leave_fight   # the server closes a modal at the dummy's next hit
+        within "the teleport ended the fight" idle
         chat "::interface 84"; within "::interface opened equipment stats and the probe took it" took_modal; since=
     fi
     sleep 3
@@ -244,14 +258,7 @@ for i, l in enumerate(lines):
     if l.startswith("# result: "): lines[i] = f"# result: pass {p} / {n} = {100 * p / n:.1f}%"
 open(path, "w", encoding="utf-8").write("\n".join(lines) + "\n")
 EOF
-    if ! alive; then   # started again for the caller: what the run left on the device must let the app reach its login screen
-        started=$(adb shell date +%s.000 | tr -d '\r'); reads=0
-        adb shell monkey -p $PKG -c android.intent.category.LAUNCHER 1 >/dev/null 2>&1 || true
-        until adb logcat -d -v brief -T "$started" -s osrsrl-host 2>/dev/null | grep -F 'GameStateChanged LOGIN_SCREEN' >/dev/null; do
-            reads=$((reads + 1)); [ $reads -lt 180 ] || fail "the app started again after the run does not reach its login screen"
-            sleep 1
-        done
-    fi
+    fresh_start
 fi
 adb shell setprop debug.osrsrl.probewait "''"
 denominator=$(sed -n 's/^# denominator: //p' "$R" | tr -d '\r')
