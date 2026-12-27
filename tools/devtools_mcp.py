@@ -32,10 +32,10 @@ import time
 def _find_adb():
     # ANDROID_SDK / ANDROID_HOME / ~/Android/Sdk / the Windows SDK under WSL, as tools/env.sh
     import glob, shutil
-    def sdks():
-        yield from (os.environ.get("ANDROID_SDK"), os.environ.get("ANDROID_HOME"), os.path.expanduser("~/Android/Sdk"))
-        yield from glob.glob("/mnt/c/Users/*/AppData/Local/Android/Sdk")   # the Windows drive is read only when no other has adb
-    for d in sdks():
+    linux = os.path.expanduser("~/Android/Sdk/platform-tools/adb")
+    if not (os.environ.get("ANDROID_SDK") or os.environ.get("ANDROID_HOME")) and os.access(linux, os.X_OK):
+        return linux   # without reading the Windows drive, which can itself hang
+    for d in [os.environ.get("ANDROID_SDK"), os.environ.get("ANDROID_HOME"), os.path.expanduser("~/Android/Sdk")] + glob.glob("/mnt/c/Users/*/AppData/Local/Android/Sdk"):
         for n in ("adb.exe", "adb"):
             p = os.path.join(d or "", "platform-tools", n)
             if d and os.access(p, os.X_OK):
