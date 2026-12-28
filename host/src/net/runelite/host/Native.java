@@ -255,6 +255,8 @@ final class Native {
     static native boolean changeWorld(int id, int flags, String host);
     /** A widget op (1-based) as desktop's CC_OP menuAction: the onOp listener, then IF_BUTTONX if the op is transmitted. Client thread only. */
     static native boolean widgetOp(int component, int sub, int op);
+    /** The game's own "Walk here" on a world tile: MOVE_GAMECLICK and the map flag, within the call. Client thread only. */
+    static native boolean walk(int plane, int worldX, int worldY);
     /** Renderable draw listeners: these NPC / player indices are not drawn (or picked) until the next call. Client thread only. */
     static native void setHiddenActors(int[] npcs, int[] players);
     /** GE item search results: ids (null = keep), count / index (Integer.MIN_VALUE = keep). Client thread only. */

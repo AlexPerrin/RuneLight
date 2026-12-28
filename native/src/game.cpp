@@ -5440,4 +5440,13 @@ bool widget_op(int component, int sub, int op) {
     reinterpret_cast<void (*)(uintptr_t, uint32_t, int, int, int, int, uint8_t)>(g_base + 0x4d9674)(c, component, sub, op, 0, widget_item(read_at<uintptr_t>(slot + 8)).id, 0);
     return true;
 }
+// The "Walk here" entry's callback (its bound state, unread; {plane, world x, world y}): it sends MOVE_GAMECLICK and
+// sets the map flag to the tile.
+constexpr uintptr_t kWalkHere = 0x5747d0;
+bool walk(int plane, int x, int y) {
+    if (!g_build || !client()) return false;
+    const int32_t tile[3] = {plane, x, y};
+    reinterpret_cast<void (*)(const void*, const int32_t*)>(g_base + kWalkHere)(nullptr, tile);
+    return true;
+}
 }  // namespace game

@@ -1783,7 +1783,7 @@ public class ApiProbePlugin extends Plugin {
                 + " -> setForcedPosition(" + (x0 + 11) + "," + (y0 + 13) + "), revalidate " + x1 + "," + y1 + " -> cleared, revalidate " + x2 + "," + y2 + " (child deleted)");
         });
         // A walk onto the local player's own tile through the game's menu (the server closes its modals and stops the
-        // fight). Done once the game ran the click (MenuOptionClicked) or the host dropped it.
+        // fight).
         // Invert: a drag on the scene (the canvas's mouse, as a touch) turns the camera; the same drag again with the
         // axis inverted must turn that axis the other way.
         Special invert = (p, row, inst) -> {
@@ -1841,12 +1841,11 @@ public class ApiProbePlugin extends Plugin {
         return n;
     }
 
-    /** The walk's check: the click the game ran, the destination and where the player is; re-checked while the host holds it. */
+    /** The walk's check: the click the game ran, the destination and where the player is. */
     static Check walked(ApiProbePlugin p, Row row, String ev, WorldPoint at, int sx, int sy) {
         return () -> {
             net.runelite.api.MenuEntry walk = null;
             for (net.runelite.api.MenuEntry e : p.clicks) if (e.getType() == net.runelite.api.MenuAction.WALK) walk = e;
-            if (walk == null && hostField("DevMenu", "pending") != null) { p.later(row, walked(p, row, ev, at, sx, sy)); return; }
             // In a fight the player may be a step away by now: the walk is right when it heads for (or is on) the asked tile.
             WorldPoint now = p.client.getLocalPlayer().getWorldLocation();
             LocalPoint dest = p.client.getLocalDestinationLocation();

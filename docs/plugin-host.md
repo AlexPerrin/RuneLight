@@ -497,12 +497,16 @@ in the host so agents can drive device tests. Off by default and never in the de
     entry through the game's select (vtable slot 1, so MenuOptionClicked fires), as picking that row.
     It completes a frame or two later and tries points across the target (hull grid) until the entry
     is there. A widget's op (CC_OP) runs within the call through the game's widget-op handler (`0x4d9674`, where the game's own
-    menu pick ends), after MenuOptionClicked: the widget may be covered or its tab closed. Widget continue is a tap on the widget,
+    menu pick ends), after MenuOptionClicked: the widget may be covered or its tab closed. A walk (WALK, param0/param1 the scene tile) runs within
+    the call the same way, through the "Walk here" entry's own callback (`0x5747d0`): what is drawn over the tile does not matter.
+    Widget continue is a tap on the widget,
     a widget's target verb ("Use") a long-press on it.
   - `screenshot`: one-shot glReadPixels in the swap hook on request, scaled to the canvas.
   - `drag` holds the press 200 ms and then clears the game's 12 units at once (`drag.patch`; docs/offsets.md "Touch on a
     draggable widget"), so it takes with any steps and delay. `adb shell input swipe` has to cross them in that window by
     itself: on a 2400x1080 mobile a 3000 ms swipe did, 800, 1500 and 6000 ms did not.
+  - `walk_to` is that walk on a tile of the loaded scene, on the player's plane (`walk-to.patch`); it answers with an error when
+    the tile is not one, or when the client did not take the walk.
   - `interact_npc` needs a point where the NPC can be picked: from a low camera a wall or a tree hides it (`menuAction: no
     entry`). `set_camera` takes the mobile's units: pitch 1024 lowest, 3064 overhead; yaw 16384 to the circle, 12288 east.
   - `widget_action` reaches item slots and worn-equipment slots; for another widget use `widget_op`.

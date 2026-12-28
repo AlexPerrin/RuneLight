@@ -17,7 +17,8 @@ import net.runelite.api.coords.LocalPoint;
  * picking that row. So a menuAction completes a frame or two later (on desktop the action is also
  * only sent with the next tick). The point is the virtual mouse (DevInput) when fresh, else points
  * across the target (NPC/player hull, object, tile, widget), tried in turn until the entry is there.
- * A widget's op (CC_OP) needs no point: the game's own widget-op handler runs it within the call, as desktop's.
+ * A widget's op (CC_OP) and a walk (WALK, param0/param1 the scene tile) need no point: the game's own handler of
+ * the entry runs within the call, as desktop's.
  */
 final class DevMenu {
     private DevMenu() {}
@@ -186,6 +187,10 @@ final class DevMenu {
             widgetOp(p0, p1, type, id, itemId, option, target);
             return;
         }
+        if (type == MenuAction.WALK) {
+            walk(p0, p1);
+            return;
+        }
         // Widget continue is what a tap on the widget does.
         if (type == MenuAction.WIDGET_CONTINUE) {
             java.awt.Point c = widgetPoint(p0, p1);
@@ -246,11 +251,24 @@ final class DevMenu {
         if (!Native.widgetOp(p1, p0, id)) Log.w(TAG, "menuAction: no widget " + (p1 >>> 16) + ":" + (p1 & 0xffff) + "[" + p0 + "]");
     }
 
+    /** "Walk here" on the scene tile now, whatever is drawn over it: MenuOptionClicked, then, unless consumed, the game's handler. */
+    private static void walk(int sceneX, int sceneY) {
+        net.runelite.api.WorldView v = Host.client().getTopLevelWorldView();
+        if (sceneX < 0 || sceneY < 0 || sceneX >= v.getSizeX() || sceneY >= v.getSizeY()) {
+            Log.w(TAG, "menuAction: no tile " + sceneX + "," + sceneY + " in the scene");
+            return;
+        }
+        AndroidMenuEntry e = AndroidMenuEntry.walk(v.getPlane(), v.getBaseX() + sceneX, v.getBaseY() + sceneY);
+        Log.i(TAG, "menuAction -> " + e);
+        if (Host.menuOptionClicked(e)) return;
+        Native.endTargetMode();  // as the game's select does
+        if (!Native.walk(e.raw[6], e.raw[7], e.raw[8])) Log.w(TAG, "menuAction: the game's walk is not known in this build");
+    }
+
     private static String plain(String s) { return s == null ? "" : s.replaceAll("<[^>]*>", "").trim(); }
 
     private static AndroidMenuEntry find(AndroidMenuEntry[] es, int p0, int p1, MenuAction type, int id, String option) {
         for (AndroidMenuEntry e : es) if (matches(e, p0, p1, type, id, option)) return e;
-        if (type == MenuAction.WALK) for (AndroidMenuEntry e : es) if (e.getType() == MenuAction.WALK) return e;
         return null;
     }
 
@@ -263,8 +281,6 @@ final class DevMenu {
             case PLAYER_FIRST_OPTION: case PLAYER_SECOND_OPTION: case PLAYER_THIRD_OPTION: case PLAYER_FOURTH_OPTION:
             case PLAYER_FIFTH_OPTION: case PLAYER_SIXTH_OPTION: case PLAYER_SEVENTH_OPTION: case PLAYER_EIGHTH_OPTION:
                 return e.getIdentifier() == id;
-            case WALK:
-                return e.getParam0() == p0 && e.getParam1() == p1;
             default:
                 return e.getIdentifier() == id && e.getParam0() == p0 && e.getParam1() == p1;
         }
@@ -306,9 +322,6 @@ final class DevMenu {
                 add(out, project(client, c.itemLayer.getLocalLocation(), plane, c.itemLayer.getHeight()));
                 break;
             }
-            case WALK:
-                add(out, project(client, LocalPoint.fromScene(p0, p1, client.getTopLevelWorldView()), plane, 0));
-                break;
             default:
                 add(out, widgetPoint(p0, p1));
                 break;
