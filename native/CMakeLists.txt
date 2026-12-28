@@ -11,6 +11,7 @@ add_library(osrsrl SHARED
     src/game.cpp
     src/gl_trace.cpp
     src/got_hook.cpp
+    src/https_locks.cpp
     src/inline_hook.cpp
     src/host_blob.S
     src/jni_bridge.cpp
