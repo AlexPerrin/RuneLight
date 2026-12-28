@@ -56,6 +56,24 @@ final class AndroidMenuEntry implements MenuEntry {
         return out;
     }
 
+    /** The entry the game's menu would have for a widget's op (1-based), as decode() reads it. */
+    static AndroidMenuEntry widgetOp(int child, int component, MenuAction type, int op, int itemId, String option, String target) {
+        AndroidMenuEntry e = new AndroidMenuEntry();
+        e.option = option != null ? option : "";
+        e.target = target != null ? target : "";
+        e.type = type;
+        e.identifier = op;
+        e.param0 = child;
+        e.param1 = component;
+        e.itemId = itemId;
+        e.worldViewId = net.runelite.api.WorldView.TOPLEVEL;
+        e.raw[2] = component;
+        e.raw[3] = child;
+        e.raw[5] = op - 1;
+        e.raw[9] = T_WIDGET << 16 | 0xffff;
+        return e;
+    }
+
     // raw[] = entry +0x120..+0x147 (verified on device 2026-10-15, docs/offsets.md "Menu entry"):
     // [2] id (NPC/loc/obj type id, or widget component id), [3] NPC index / widget child slot,
     // [5] op (1-based for world entries, 0-based widget op; 0x7ffffffe = Examine, 0x7fffffff none),

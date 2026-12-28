@@ -5432,11 +5432,12 @@ bool scene_remove_tile(int plane, int x, int y, bool remove) {
     release_shared_ptr(ctrl);
     return true;
 }
-// The handler reads the slot's widget unchecked (a missing one is an empty slot), so it must exist.
+// The handler reads the slot's widget unchecked (a missing one is an empty slot), so it must exist. The item it
+// sends is the widget's own, as the game's 0x4d9a40(_, widget, op) passes it.
 bool widget_op(int component, int sub, int op) {
-    uintptr_t c = client();
-    if (!g_build || !c || op < 1 || op > 10 || !widget_slot(component, sub)) return false;
-    reinterpret_cast<void (*)(uintptr_t, uint32_t, int, int, int, int, uint8_t)>(g_base + 0x4d9674)(c, component, sub, op, 0, -1, 0);
+    uintptr_t c = client(), slot = g_build && c ? widget_slot(component, sub) : 0;
+    if (!slot || op < 1 || op > 10) return false;
+    reinterpret_cast<void (*)(uintptr_t, uint32_t, int, int, int, int, uint8_t)>(g_base + 0x4d9674)(c, component, sub, op, 0, widget_item(read_at<uintptr_t>(slot + 8)).id, 0);
     return true;
 }
 }  // namespace game

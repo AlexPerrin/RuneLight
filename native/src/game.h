@@ -526,8 +526,8 @@ std::pair<uintptr_t, uint64_t> world_list_key();
 // listed World of that id, else a World built from id/flags/host. Sets the world the next login connects
 // to (id, flags, host, ports); no game-state change. Game thread only.
 bool change_world(int id, int flags, const std::string& host);
-// A widget op as desktop's CC_OP menuAction: the game's widget-op handler 0x4d28d0(_, component, sub, op
-// 1-based, 0, obj -1, 0) runs the component's onOp listener and sends IF_BUTTONX when the widget's
+// A widget op as desktop's CC_OP menuAction: the game's widget-op handler 0x4d9674(_, component, sub, op
+// 1-based, 0, the widget's item or -1, 0) runs the component's onOp listener and sends IF_BUTTONX when the widget's
 // events transmit that op (the key-shortcut path calls it the same way). Game thread only.
 bool widget_op(int component, int sub, int op);
 // REBUILD_REGION state: whether the scene is an instance, and the [level][x][z] template chunks
