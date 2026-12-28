@@ -554,6 +554,14 @@ public final class Host {
         bus.post(new net.runelite.api.events.WorldViewLoaded(client.getTopLevelWorldView()));
     }
 
+    /** Game thread, an entry was picked: MenuOptionClicked, then the widget's Java onOp listener. True when the game is not to run the entry. */
+    static boolean menuOptionClicked(AndroidMenuEntry entry) {
+        net.runelite.api.events.MenuOptionClicked e = new net.runelite.api.events.MenuOptionClicked(entry);
+        Log.i(TAG, "MenuOptionClicked " + entry);
+        eventBus.post(e);
+        return e.isConsumed() || entry.targetType() == AndroidMenuEntry.T_WIDGET && WidgetListeners.dispatch(entry, client);
+    }
+
     private static void dispatch(EventBus bus, int type, int a, int b) {
         switch (type) {
             case CLIENT_TICK:
@@ -956,12 +964,7 @@ public final class Host {
             case MENU_OPTION_CLICKED: {
                 AndroidMenuEntry[] es = AndroidMenuEntry.fromNative(Native.clickedMenuEntry());
                 if (es.length == 0) break;
-                net.runelite.api.events.MenuOptionClicked e = new net.runelite.api.events.MenuOptionClicked(es[0]);
-                Log.i(TAG, "MenuOptionClicked " + es[0]);
-                bus.post(e);
-                if (e.isConsumed()) Native.consumeMenuClick();
-                else if (es[0].targetType() == AndroidMenuEntry.T_WIDGET && WidgetListeners.dispatch(es[0], client))
-                    Native.consumeMenuClick();
+                if (menuOptionClicked(es[0])) Native.consumeMenuClick();
                 break;
             }
             case VARBIT_CHANGED: {

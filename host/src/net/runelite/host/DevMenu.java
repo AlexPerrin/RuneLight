@@ -17,6 +17,7 @@ import net.runelite.api.coords.LocalPoint;
  * picking that row. So a menuAction completes a frame or two later (on desktop the action is also
  * only sent with the next tick). The point is the virtual mouse (DevInput) when fresh, else points
  * across the target (NPC/player hull, object, tile, widget), tried in turn until the entry is there.
+ * A widget's op (CC_OP) needs no point: the game's own widget-op handler runs it within the call, as desktop's.
  */
 final class DevMenu {
     private DevMenu() {}
@@ -92,7 +93,7 @@ final class DevMenu {
         final MenuAction type;
         final String option;
         final List<java.awt.Point> points;
-        final boolean longPress;  // widget op: wait for the menu a long-press opens
+        final boolean longPress;  // widget target verb: wait for the menu a long-press opens
         int index, cycles;
 
         Pending(int p0, int p1, MenuAction type, int id, String option, java.awt.Point widget) {
@@ -181,8 +182,12 @@ final class DevMenu {
             return;
         }
         if (!DevInput.inputAllowed()) return;
-        // Widget continue and default (op 1) actions are what a tap on the widget does.
-        if (type == MenuAction.WIDGET_CONTINUE || (type == MenuAction.CC_OP && id == 1 && DevInput.virtualMouse() == null)) {
+        if (type == MenuAction.CC_OP || type == MenuAction.CC_OP_LOW_PRIORITY) {
+            widgetOp(p0, p1, type, id, itemId, option, target);
+            return;
+        }
+        // Widget continue is what a tap on the widget does.
+        if (type == MenuAction.WIDGET_CONTINUE) {
             java.awt.Point c = widgetPoint(p0, p1);
             if (c == null) {
                 Log.w(TAG, "menuAction: widget " + (p1 >>> 16) + ":" + (p1 & 0xffff) + "[" + p0 + "] not visible");
@@ -199,11 +204,11 @@ final class DevMenu {
             Native.menuClose();
             return;
         }
-        if (type == MenuAction.CC_OP || type == MenuAction.CC_OP_LOW_PRIORITY || type == MenuAction.WIDGET_TARGET
+        if (type == MenuAction.WIDGET_TARGET
                 || type == MenuAction.WIDGET_FIRST_OPTION || type == MenuAction.WIDGET_SECOND_OPTION
                 || type == MenuAction.WIDGET_THIRD_OPTION || type == MenuAction.WIDGET_FOURTH_OPTION
                 || type == MenuAction.WIDGET_FIFTH_OPTION) {
-            // A widget op: long-press the widget (the game opens its menu), then pick the row.
+            // A widget's target verb: long-press the widget (the game opens its menu), then pick the row.
             java.awt.Point c = widgetPoint(p0, p1);
             if (c == null) {
                 Log.w(TAG, "menuAction: widget " + (p1 >>> 16) + ":" + (p1 & 0xffff) + "[" + p0 + "] not visible");
@@ -231,6 +236,14 @@ final class DevMenu {
         }
         if (pending != null) Log.w(TAG, "menuAction: replacing pending " + pending.type);
         pending = new Pending(p0, p1, type, id, option, points);
+    }
+
+    /** The widget's op now, wherever the widget is and whatever the game draws: MenuOptionClicked, then, unless consumed, the game's handler. */
+    private static void widgetOp(int p0, int p1, MenuAction type, int id, int itemId, String option, String target) {
+        AndroidMenuEntry e = AndroidMenuEntry.widgetOp(p0, p1, type, id, itemId, option, target);
+        Log.i(TAG, "menuAction -> " + e);
+        if (Host.menuOptionClicked(e)) return;
+        if (!Native.widgetOp(p1, p0, id)) Log.w(TAG, "menuAction: no widget " + (p1 >>> 16) + ":" + (p1 & 0xffff) + "[" + p0 + "]");
     }
 
     private static String plain(String s) { return s == null ? "" : s.replaceAll("<[^>]*>", "").trim(); }

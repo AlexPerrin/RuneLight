@@ -496,14 +496,16 @@ in the host so agents can drive device tests. Off by default and never in the de
     down does), then builds the long-press menu there without showing it (`0x58fa84`) and runs the
     entry through the game's select (vtable slot 1, so MenuOptionClicked fires), as picking that row.
     It completes a frame or two later and tries points across the target (hull grid) until the entry
-    is there. Widget continue/op 1 actions are taps on the widget.
+    is there. A widget's op (CC_OP) runs within the call through the game's widget-op handler (`0x4d9674`, where the game's own
+    menu pick ends), after MenuOptionClicked: the widget may be covered or its tab closed. Widget continue is a tap on the widget,
+    a widget's target verb ("Use") a long-press on it.
   - `screenshot`: one-shot glReadPixels in the swap hook on request, scaled to the canvas.
   - `drag` holds the press 200 ms and then clears the game's 12 units at once (`drag.patch`; docs/offsets.md "Touch on a
     draggable widget"), so it takes with any steps and delay. `adb shell input swipe` has to cross them in that window by
     itself: on a 2400x1080 mobile a 3000 ms swipe did, 800, 1500 and 6000 ms did not.
   - `interact_npc` needs a point where the NPC can be picked: from a low camera a wall or a tree hides it (`menuAction: no
     entry`). `set_camera` takes the mobile's units: pitch 1024 lowest, 3064 overhead; yaw 16384 to the circle, 12288 east.
-  - `widget_action` reaches item slots and worn-equipment slots; for another widget use `invoke_menu_action` CC_OP with its id.
+  - `widget_action` reaches item slots and worn-equipment slots; for another widget use `widget_op`.
   - `type_chat` submits at an account's first login and after the chat's keyboard button (601:48) was clicked. Not checked:
     while the app's own text field has the focus, which it never has on a mobile that reports a hardware keyboard.
   - Never send Android's BACK in game: it leaves the activity, and the game starts again at the login screen.
