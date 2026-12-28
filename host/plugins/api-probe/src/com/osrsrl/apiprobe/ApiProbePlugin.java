@@ -1397,6 +1397,16 @@ public class ApiProbePlugin extends Plugin {
         };
         SPECIAL.put("GameEngine.initialize0", started);
         SPECIAL.put("GameEngine.unblockStartup0", started);
+        // The installed app's versionName is <revision>.<minor>: the APK's own word, not the host's.
+        SPECIAL.put("Client.getRevision0", (p, row, inst) -> {
+            Object app = Class.forName("android.app.ActivityThread").getMethod("currentApplication").invoke(null);
+            Object pm = app.getClass().getMethod("getPackageManager").invoke(app);
+            Object info = Class.forName("android.content.pm.PackageManager").getMethod("getPackageInfo", String.class, int.class)
+                .invoke(pm, app.getClass().getMethod("getPackageName").invoke(app), 0);
+            String version = (String) info.getClass().getField("versionName").get(info);
+            int revision = ((Client) inst).getRevision();
+            p.set(row, version.startsWith(revision + ".") ? "pass" : "mismatch", revision + " on the app's build " + version);
+        });
         SPECIAL.put("GameEngine.setConfiguration1", (p, row, inst) -> {
             Object cfg = p.arg(net.runelite.api.ClientConfiguration.class);
             ((Client) inst).setConfiguration((net.runelite.api.ClientConfiguration) cfg);

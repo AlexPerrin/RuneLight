@@ -1900,8 +1900,8 @@ public class AndroidClient extends ClientStub {
         return out.toArray(new net.runelite.api.widgets.Widget[0]);
     }
 
-    /** The mobile client's revision (build 242.3). */
-    @Override public int getRevision() { return 242; }
+    /** The revision of the build the native library recognised (243 on 243.3). */
+    @Override public int getRevision() { return Native.revision(); }
 
     /**
      * Desktop's IF1 inventory drag delay (5 cycles by default). The mobile drag block
