@@ -4,6 +4,7 @@ import sys
 import unittest
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import checkmod  # noqa: E402
 import cparse  # noqa: E402
 import match  # noqa: E402
 import explain  # noqa: E402
@@ -576,7 +577,7 @@ class PartRead(unittest.TestCase):
         f = [(0, 2, 'p2Alt2'), (2, 2, 'p2Alt2'), (4, 1, 'p1Alt1'), (5, 1, 'p1'), (6, 1, 'p1'), (7, 1, 'p1')]
         for codec, want in (('p2Alt2 p2Alt2 p1Alt1 p3Alt3', 'shape'), ('p2Alt1 p2Alt2 p1Alt1 p3Alt3', 'fail'),
                             ('p3Alt3 p2Alt2 p2Alt2 p1Alt1', 'fail'), ('p2Alt2 p2Alt2 p1 p3Alt3', 'fail'),
-                            ('p3Alt3 p1 p2 p2Alt3', 'fail')):  # the last: the desktop codec it falls back to
+                            ('p3Alt3 p1 p2 p2Alt3', 'fail')):  # the last: RSProt's desktop codec
             self.assertEqual(self.check(8, codec.split(), fields=f), want, codec)
 
     def test_bytes_not_read(self):  # 243.3 IF_SETSCROLLPOS, IF_SETANGLE: the component id goes through a call
@@ -621,6 +622,75 @@ class PartRead(unittest.TestCase):
             def randrange(self, n):
                 return 0x40
         self.assertEqual(validate.round_trip(['p1Alt3'], [(0, 1, 'p1')], Fixed())[0], 'fail')
+
+
+class Bindings(unittest.TestCase):
+    """The prots a module's repository binds: a codec no bind reaches is not one the server uses."""
+    ENC = ('public class AndroidLogoutEncoder : MessageEncoder<Logout> {\n'
+           '    override val prot: ServerProt = AndroidGameServerProt.LOGOUT\n}\n\n'
+           'public fun androidVarpSyncEncoder(): MessageEncoder<VarpSync> =\n'
+           '    AndroidDelegatingEncoder(AndroidGameServerProt.VARP_SYNC, VarpSyncEncoder())\n')
+    DEC = ('public fun androidCustomDecoders(): List<BoundDecoder> =\n    listOf(\n'
+           '        bound(P.SET_HEADING) { b -> SetHeading(b.g1()) },\n    )\n')
+    REPO = ('public object AndroidGameMessageEncoderRepository {\n    public fun build() =\n'
+            '        MessageEncoderRepositoryBuilder(ProtRepository.of<AndroidGameServerProt>()).apply {\n'
+            '            bind(AndroidLogoutEncoder())\n            %s\n        }.build()\n}\n\n'
+            'public object AndroidGameMessageDecoderRepository {\n'
+            '    private val IDENTIFIED = setOf(AndroidGameClientProt.NO_TIMEOUT)\n    public fun build() =\n'
+            '        MessageDecoderRepositoryBuilder(ProtRepository.of<AndroidGameClientProt>()).apply {\n'
+            '            for (b in androidCustomDecoders()) bindBound(b)\n        }.build()\n}\n')
+
+    def rev(self, d, repo):
+        for name, text in (('Encoders', self.ENC), ('Decoders', self.DEC), ('Repositories', repo)):
+            with open(os.path.join(d, name + '.kt'), 'w') as f:
+                f.write(text)
+        rs = rsprot.Rev.__new__(rsprot.Rev)
+        rs.android = rs.desktop = d
+        rs.enc = {'LOGOUT': ([], False), 'VARP_SYNC': ([], False)}
+        rs.dec = {}
+        rs.s2c, rs.c2s = {'LOGOUT': 0, 'VARP_SYNC': 0, 'LOC_MERGE': 0}, {'SET_HEADING': 1, 'NO_TIMEOUT': 0}
+        return rs
+
+    def test_only_what_a_bind_reaches(self):
+        import tempfile
+        with tempfile.TemporaryDirectory() as d:
+            rs = self.rev(d, self.REPO % 'bind(androidVarpSyncEncoder())')
+            self.assertEqual((rs.bound('s2c'), rs.bound('c2s')), ({'LOGOUT', 'VARP_SYNC'}, {'SET_HEADING'}))
+            self.assertEqual(rs.server_codecs()[2], {('s2c', 'VARP_SYNC'): 'delegates to desktop VarpSyncEncoder'})
+            rs = self.rev(d, self.REPO % '// bind(androidVarpSyncEncoder())')
+            self.assertEqual(rs.bound('s2c'), {'LOGOUT'})
+            self.assertNotIn(('s2c', 'VARP_SYNC'), rs.server_codecs()[0])
+            self.assertIsNone(self.rev(d, '').bound('s2c'))
+
+    def test_check_module(self):  # 243.3 PACKET_GROUP_START: unbound, the message was lost and the app crashed
+        import json
+        import tempfile
+        from unittest import mock
+        rows = [('s2c', 1, 'LOGOUT', 0), ('s2c', 2, 'VARP_SYNC', 0), ('s2c', 3, 'LOC_MERGE', 0),
+                ('c2s', 1, 'SET_HEADING', 1), ('c2s', 2, 'NO_TIMEOUT', 0)]
+        def entry(size):
+            fields = [(0, 1, 'p1')] if size else []
+            return {'fields': fields, 'segments': [fields], 'calls': []}
+        with tempfile.TemporaryDirectory() as d:
+            rec = os.path.join(d, 'protmap', '1')
+            os.makedirs(rec)
+            for name, text in (('anchors.json', json.dumps({'rsprot': d, 'work': d})),
+                               ('mapping.tsv', ''.join('%s\t%d\t%s\t%d\tsize\t\t\n' % r for r in rows)),
+                               ('extinfo.tsv', 'player\t0\t0x1\t?\tvar\t\n')):
+                with open(os.path.join(rec, name), 'w') as f:
+                    f.write(text)
+            os.mkdir(os.path.join(d, '1'))
+            with open(os.path.join(d, '1', 'extracted.json'), 'w') as f:
+                json.dump({s: {str(o): entry(z) for t, o, _, z in rows if t == s} for s in ('s2c', 'c2s')}, f)
+            for bind, want in (('bind(androidVarpSyncEncoder())', []),
+                               ('', ['bindings s2c 2 VARP_SYNC: not bound, the server throws on the message and it is lost'])):
+                rs = self.rev(os.path.join(d, '1'), self.REPO % bind)
+                rs.android_prots = lambda: [[(n, o, z) for t, o, n, z in rows if t == s] for s in ('s2c', 'c2s')]
+                with mock.patch.object(rsprot, 'Rev', lambda *_: rs), mock.patch.object(validate, 'context', lambda *_: PartRead.ctx):
+                    fails, notes, _ = checkmod.check('1', os.path.join(d, '1'), d)
+                self.assertEqual(fails, want)
+                self.assertIn('bindings s2c 3 LOC_MERGE: not bound, RSProt has no encoder for it: the server never sends it', notes)
+                self.assertIn('bindings c2s 2 NO_TIMEOUT: not bound, AndroidUnknownPacketDecoder decodes it', notes)
 
 
 class LoopEntry(unittest.TestCase):

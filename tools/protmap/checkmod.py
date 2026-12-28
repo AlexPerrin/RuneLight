@@ -6,8 +6,11 @@ The module dir is an osrs-<rev>-android module (its src/main/kotlin, or the dire
 Checked, each failure named:
   prots       every prot of AndroidGameServerProt / AndroidGameClientProt at the opcode and size mapping.tsv gives it
               (a module keeping a prot's older RSProt name counts as that prot); every mapped prot present
-  round-trip  every mapped prot against the codec the server uses (rsprot.Rev.server_codecs): the module's, else the
-              RSProt desktop codec it falls back to ('falls back to desktop <Codec>: <desktop fields>, client <fields>',
+  bindings    every mapped prot bound by the module's repository. A server prot that is not fails: RSProt's encoder
+              repository throws on the message and it is lost (one RSProt has no encoder for is never sent: a note); a
+              client prot that is not is a note: AndroidUnknownPacketDecoder decodes it
+  round-trip  every bound prot against the codec the server uses (rsprot.Rev.server_codecs): the module's, or the
+              RSProt desktop codec it delegates to ('delegates to desktop <Codec>: <desktop fields>, client <fields>',
               a failure when they differ); the same row check as protmap check (validate.row_check: fixed fields
               field by field, reader-call segments as token sequences); a row the client's code is read only in part
               still fails when the codec contradicts the part read ('(part) the client reads ..': validate.part_check);
@@ -143,6 +146,10 @@ def check(build, moddir, repo):
     if not enums:
         return ['prots: no AndroidGameServerProt / AndroidGameClientProt under %s' % root], notes, {}
     codec, toks, fb = rs.server_codecs()
+    for side, kind in (('s2c', 'En'), ('c2s', 'De')):
+        if rs.bound(side) is None:
+            fails.append('bindings %s: the module has no Message%scoderRepositoryBuilder block: every codec it holds is '
+                         'taken as bound' % (side, kind))
     rows = match.read_tsv(os.path.join(rec, 'mapping.tsv'))
     x = json.load(open(os.path.join(work, 'extracted.json')))
     for side, enum in zip(('s2c', 'c2s'), enums):
@@ -174,6 +181,17 @@ def check(build, moddir, repo):
         if how == 'dead':
             continue
         key = (side, prot)
+        if key not in codec:
+            line = 'bindings %s %d %s: not bound, ' % (side, op, prot)
+            if side == 'c2s':
+                notes.append(line + 'AndroidUnknownPacketDecoder decodes it')
+            elif prot in rs.enc:
+                fails.append(line + 'the server throws on the message and it is lost')
+            else:
+                notes.append(line + 'RSProt has no encoder for it: the server never sends it')
+            rt['not run'] += 1
+            notrun['not bound'] = notrun.get('not bound', 0) + 1
+            continue
         res, why = validate.row_check(side, op, prot, size, x[side][str(op)], codec.get(key), toks.get(key, 'none'),
                                       ctx, rnd)
         if key in fb:

@@ -285,39 +285,39 @@ class Rev:
                         out[(side, prot)] = lay
         return out
 
-    def desktop_classes(self):
-        """{('s2c'|'c2s', prot): the desktop codec's class name}."""
-        out = {}
-        for side, droot, dref in (('s2c', 'outgoing', 'GameServerProt'), ('c2s', 'incoming', 'GameClientProt')):
-            for f in sorted(glob.glob(os.path.join(self.desktop, 'net/rsprot/protocol/game', droot, '**', '*.kt'),
-                                      recursive=True)):
-                for prot, u in units(open(f).read(), dref):
-                    m = re.search(r'\b(?:class|object) (\w+(?:En|De)coder)\b', u)
-                    if m:
-                        out.setdefault((side, prot), m.group(1))
+    def bound(self, side):
+        """The prots the module's repository binds a codec for: those named by the declarations its builder block reaches
+        (`bind(AndroidLogoutEncoder())`, `for (b in androidCustomDecoders()) bindBound(b)`); None when the module has no
+        repository. A codec no bind reaches is not one the server uses."""
+        text = '\n'.join(open(f).read() for f in sorted(glob.glob(os.path.join(self.android, '**', '*.kt'), recursive=True)))
+        text = re.sub(r'/\*[\s\S]*?\*/|(?<!:)//.*', '', text)
+        block = re.search(r'\bMessage%scoderRepositoryBuilder\((.*?)\.build\(\)' % ('En' if side == 's2c' else 'De'), text, re.S)
+        if not block:
+            return None
+        decls = {}
+        for part in re.split(r'(?m)^(?=[a-z])', text):
+            m = re.match(r'(?:[a-z]+ )*(?:class|object|fun|val) (?:<[^>]*> )?(?:[\w<>]+\.)?(\w+)', part)
+            if m:
+                decls[m.group(1)] = decls.get(m.group(1), '') + part
+        ref = 'AndroidGameServerProt' if side == 's2c' else '(?:AndroidGameClientProt|P)'
+        out, seen, todo = set(), set(), [block.group(1)]
+        while todo:
+            for name in set(re.findall(r'\w+', todo.pop())) & set(decls) - seen:
+                seen.add(name)
+                todo.append(decls[name])
+                out |= set(re.findall(r'\b%s\.([A-Z][A-Z0-9_]*)\b' % ref, decls[name]))
         return out
 
     def server_codecs(self):
-        """The codecs the server uses with this Android module: ({key: layout}, {key: tokens}, {key: desktop class})
-        keyed ('s2c'|'c2s', prot). The module's own codec where it has one, else RSProt's desktop codec, which the
-        server falls back to; the third dict says which are desktop codecs: 'falls back to desktop <Codec>' (the
-        module has none) or 'delegates to desktop <Codec>' (the module's AndroidDelegating codec)."""
-        codec, toks, fallback = self.android_codecs(), self.android_tokens(), {}
-        cls = self.desktop_classes()
-        desk_toks = {}
-        for side, droot, dref in (('s2c', 'outgoing', 'GameServerProt'), ('c2s', 'incoming', 'GameClientProt')):
-            for f in sorted(glob.glob(os.path.join(self.desktop, 'net/rsprot/protocol/game', droot, '**', '*.kt'),
-                                      recursive=True)):
-                for prot, u in units(open(f).read(), dref):
-                    desk_toks.setdefault((side, prot), tokens(u))
+        """The codecs the server uses with this Android module: ({key: layout}, {key: tokens}, {key: 'delegates to desktop
+        <Codec>'}) keyed ('s2c'|'c2s', prot), the third for the module's AndroidDelegating codecs. A prot the module does not
+        bind has none: RSProt's encoder repository throws on such a message, which is lost, and the module binds
+        AndroidUnknownPacketDecoder to such a client packet. A module with no repository: every codec it holds."""
+        codec, toks, delegates = self.android_codecs(), self.android_tokens(), {}
         for f in glob.glob(os.path.join(self.android, '**', '*.kt'), recursive=True):
             for kind, prot, c in re.findall(r'AndroidDelegating(En|De)coder\(\s*\w+\.([A-Z][A-Z0-9_]*),\s*(\w+)\(',
                                             open(f).read()):
-                fallback[('s2c' if kind == 'En' else 'c2s', prot)] = 'delegates to desktop ' + c
-        for side, desk in (('s2c', self.enc), ('c2s', self.dec)):
-            for prot, (lay, _) in desk.items():
-                if (side, prot) not in codec and (side, prot) not in toks and (side, prot) in cls:
-                    codec[(side, prot)] = lay
-                    toks[(side, prot)] = desk_toks.get((side, prot))
-                    fallback[(side, prot)] = 'falls back to desktop ' + cls[(side, prot)]
-        return codec, toks, fallback
+                delegates[('s2c' if kind == 'En' else 'c2s', prot)] = 'delegates to desktop ' + c
+        bound = {side: self.bound(side) for side in ('s2c', 'c2s')}
+        return tuple({k: v for k, v in m.items() if bound[k[0]] is None or k[1] in bound[k[0]]}
+                     for m in (codec, toks, delegates))
