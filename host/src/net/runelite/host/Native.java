@@ -155,7 +155,7 @@ final class Native {
     /** {fullW, fullH} per game mod icon, or null (not loaded / off the game thread). */
     static native int[] modIconSizes();
     /** Client varcs (0 / null when unset). */
-    /** {x, y, height, orientation, modelHeight, vx, vy, vz...} of a scene object's model this frame, or null. */
+    /** {x, y, height, orientation, raise, vx, vy, vz...} of a scene object's model this frame, or null. */
     static native int[] objectModel(int plane, int sceneX, int sceneY, int layer, long tag);
     /**
      * Game thread: an animated loc's renderable in slot 0/1 of a scene object, {loc id, shape, orientation, plane,

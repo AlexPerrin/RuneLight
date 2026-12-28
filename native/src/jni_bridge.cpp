@@ -423,12 +423,12 @@ jint n_actor_height(JNIEnv*, jclass, jboolean player, jint index) {
     uintptr_t a = player ? game::live_player(index) : game::live_npc(index);
     return a ? game::actor_height(a) : -1;
 }
-// {x, y, height, orientation, modelHeight, vx, vy, vz, ...} of a scene object's model, or null.
+// {x, y, height, orientation, raise, vx, vy, vz, ...} of a scene object's model, or null.
 jintArray n_object_model(JNIEnv* env, jclass, jint plane, jint sx, jint sy, jint layer, jlong tag) {
     if (!client_thread::on_client_thread()) return nullptr;
     game::ObjectModel m;
     if (!game::object_model(plane, sx, sy, layer, static_cast<uint64_t>(tag), m)) return nullptr;
-    jint head[5] = {m.x, m.y, m.height, m.orientation, m.model_height};
+    jint head[5] = {m.x, m.y, m.height, m.orientation, m.raise};
     jintArray arr = env->NewIntArray(static_cast<jsize>(m.xyz.size() + 5));
     env->SetIntArrayRegion(arr, 0, 5, head);
     env->SetIntArrayRegion(arr, 5, static_cast<jsize>(m.xyz.size()), m.xyz.data());

@@ -427,9 +427,10 @@ bool pose_model(int id, const std::vector<int32_t>& xyz, int seq_a, int frame_a,
 int actor_height(uintptr_t actor);
 // A scene object's model vertices this frame (layer = SceneLayer, tag = the object's tag; same
 // vertex convention as actor_model, wall decoration offsets applied), with its local position,
-// absolute height and orientation. Game thread only.
+// absolute height and orientation; raise is how far above the ground an item pile is drawn (on a table), counted in
+// height, 0 for the other layers. Game thread only.
 struct ObjectModel {
-    int x = 0, y = 0, height = 0, orientation = 0, model_height = 0;
+    int x = 0, y = 0, height = 0, orientation = 0, raise = 0;
     std::vector<int32_t> xyz;
 };
 bool object_model(int plane, int sx, int sy, int layer, uint64_t tag, ObjectModel& out);

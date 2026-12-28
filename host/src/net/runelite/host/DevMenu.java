@@ -266,13 +266,13 @@ final class DevMenu {
             case NPC_FIRST_OPTION: case NPC_SECOND_OPTION: case NPC_THIRD_OPTION: case NPC_FOURTH_OPTION:
             case NPC_FIFTH_OPTION: case EXAMINE_NPC: case WIDGET_TARGET_ON_NPC: {
                 AndroidNPC n = Host.npc(id);
-                if (n != null) hullPoints(n.getConvexHull(), n.getLocalLocation(), plane, n.getLogicalHeight(), out);
+                if (n != null) actorPoints(n.getConvexHull(), n.getLocalLocation(), plane, n.getLogicalHeight(), out);
                 break;
             }
             case PLAYER_FIRST_OPTION: case PLAYER_SECOND_OPTION: case PLAYER_THIRD_OPTION: case PLAYER_FOURTH_OPTION:
             case PLAYER_FIFTH_OPTION: case PLAYER_SIXTH_OPTION: case PLAYER_SEVENTH_OPTION: case PLAYER_EIGHTH_OPTION: {
                 AndroidPlayer pl = Host.player(id);
-                if (pl != null) hullPoints(pl.getConvexHull(), pl.getLocalLocation(), plane, pl.getLogicalHeight(), out);
+                if (pl != null) actorPoints(pl.getConvexHull(), pl.getLocalLocation(), plane, pl.getLogicalHeight(), out);
                 break;
             }
             case GAME_OBJECT_FIRST_OPTION: case GAME_OBJECT_SECOND_OPTION: case GAME_OBJECT_THIRD_OPTION:
@@ -285,7 +285,15 @@ final class DevMenu {
                 break;
             }
             case GROUND_ITEM_FIRST_OPTION: case GROUND_ITEM_SECOND_OPTION: case GROUND_ITEM_THIRD_OPTION:
-            case GROUND_ITEM_FOURTH_OPTION: case GROUND_ITEM_FIFTH_OPTION: case EXAMINE_ITEM_GROUND: case WALK:
+            case GROUND_ITEM_FOURTH_OPTION: case GROUND_ITEM_FIFTH_OPTION: case EXAMINE_ITEM_GROUND: {
+                // Where the pile is drawn: on a table it is well off the tile's own point on the canvas.
+                SceneObjects.Contents c = Host.worldView().androidScene().objects.at(plane, p0, p1);
+                if (c == null || c.itemLayer == null) break;
+                hullPoints(c.itemLayer.hull(), out);
+                add(out, project(client, c.itemLayer.getLocalLocation(), plane, c.itemLayer.getHeight()));
+                break;
+            }
+            case WALK:
                 add(out, project(client, LocalPoint.fromScene(p0, p1, client.getTopLevelWorldView()), plane, 0));
                 break;
             default:
@@ -302,9 +310,9 @@ final class DevMenu {
     /**
      * Centre and a 3x3 grid over the part of the hull that is on the canvas, points inside the
      * hull and off the game's UI first (an NPC at the left edge is partly under the button
-     * column); projected body points if there's no hull.
+     * column).
      */
-    private static void hullPoints(java.awt.Shape hull, LocalPoint lp, int plane, int height, List<java.awt.Point> out) {
+    private static void hullPoints(java.awt.Shape hull, List<java.awt.Point> out) {
         java.awt.Rectangle hb = hull != null ? hull.getBounds() : null;
         java.awt.Dimension c = OverlayRenderer.canvasSize();
         java.awt.Rectangle b = hb == null ? null : hb.intersection(new java.awt.Rectangle(0, 0, c.width, c.height));
@@ -320,6 +328,11 @@ final class DevMenu {
                     if (good == (pass == 0)) add(out, clip(p));
                 }
         }
+    }
+
+    /** An actor's hull points, then projected body points (all there is without a hull). */
+    private static void actorPoints(java.awt.Shape hull, LocalPoint lp, int plane, int height, List<java.awt.Point> out) {
+        hullPoints(hull, out);
         int h = height > 0 ? height : 200;
         for (int z : new int[] {h / 2, h / 4, h * 3 / 4}) add(out, project(Host.client(), lp, plane, z));
     }
