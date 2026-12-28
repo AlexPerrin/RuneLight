@@ -41,7 +41,10 @@ settings panel (891, the master toggle's Customise) and the toggle's Swap-to Loa
 client and server alike, kept over a relogin; an action row dragged onto a slot by the devtools `drag` (20 steps of 40 ms)
 does not take every time, so read the slot's varbit after it (evidence/client-hotkey-settings-ops-live/live.md). The Tile highlights,
 Disable walk and Disable entity options hotkeys, put on the bar in the settings panel (891), and Clear slot of the last two
-keep client and server alike (fork-hotkey-settings-ops; evidence/client-hotkey-filter-ops-live/). The run orb (897:24)
+keep client and server alike (fork-hotkey-settings-ops; evidence/client-hotkey-filter-ops-live/). So do the Toggle run,
+Tap-to-drop, Single tap, Ground items, NPC tags, Quick-prayers, Special attack and Cure poison hotkeys (fork-hotkey-bar-ops;
+evidence/client-hotkey-bar-ops-live/): a tap is op 1, a long press opens the menu whose second line is op 2, and the settings
+among them are kept over a login. In single-tap mode a tap on a widget with more than one op opens its menu. The run orb (897:24)
 toggles the run mode against the test server: after a tap varp 173 is 0 on client and server and the character walks one
 tile a tick, after a second tap it is 1 on both and the character runs two (fork-mobile-run-orb). The probe
 never calls what changes the session: `Client.setGameState`, `openWorldHopper` and `hopToWorld` are skipped,
