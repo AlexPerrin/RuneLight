@@ -1,5 +1,5 @@
 diff --git a/src/main/java/com/openrune/devtools/McpTools.java b/src/main/java/com/openrune/devtools/McpTools.java
-index 76c7909..4e17148 100644
+index 1183dbc..842585d 100644
 --- a/src/main/java/com/openrune/devtools/McpTools.java
 +++ b/src/main/java/com/openrune/devtools/McpTools.java
 @@ -189,7 +189,9 @@ class McpTools
@@ -13,7 +13,7 @@ index 76c7909..4e17148 100644
  	}
  
  	/** Registered tool names, for the dashboard filter. */
-@@ -5074,7 +5076,8 @@ class McpTools
+@@ -5078,7 +5080,8 @@ class McpTools
  			throw new IllegalArgumentException(
  				"Provide a target: npcIndex|npcName, objectId+x+y, playerName or targetItemId|targetItemName");
  		}
@@ -23,7 +23,7 @@ index 76c7909..4e17148 100644
  		JsonObject used = onClientThread(() ->
  		{
  			Widget inventory = client.getWidget(InterfaceID.Inventory.ITEMS);
-@@ -5088,23 +5091,30 @@ class McpTools
+@@ -5092,123 +5095,174 @@ class McpTools
  				throw new IllegalArgumentException("Item not found in inventory: "
  					+ (itemId != null ? "id " + itemId : itemName));
  			}
@@ -55,16 +55,227 @@ index 76c7909..4e17148 100644
 +			return o;
  		});
 -		pauseMs(100); // let the clientscript put the client in item-target mode
+-		// Step 2: hover the target so the menu builds the "Use item -> target" entry.
+-		Point hover = onClientThread(() -> targetHoverPoint(args));
+-		if (hover == null)
 +		// The target's "Use item -> target" entry exists only once the client is in target mode.
 +		long deadline = System.currentTimeMillis() + 5_000L;
 +		while (!onClientThread(() -> client.isWidgetSelected()))
-+		{
+ 		{
+-			throw new IllegalStateException("Could not get a hover point for the target");
+-		}
+-		String targetNeedle = onClientThread(() -> useItemTargetName(args));
+-		JsonElement invoked = hoverAndInvoke(hover, "use", targetNeedle);
+-		JsonObject result = invoked.getAsJsonObject();
+-		result.addProperty("usedItemId", used.get("itemId").getAsInt());
+-		return result;
+-	}
+-
+-	/** Hover point for a use_item target. Must be on the client thread. */
+-	private Point targetHoverPoint(JsonObject args)
+-	{
+-		if (args.has("npcIndex") || args.has("npcName"))
+-		{
+-			NPC npc = findNpc(args);
+-			return npc != null ? actorHoverPoint(npc) : null;
+-		}
+-		if (args.has("objectId") && args.has("x") && args.has("y"))
+-		{
+-			int objectId = args.get("objectId").getAsInt();
+-			int x = args.get("x").getAsInt();
+-			int y = args.get("y").getAsInt();
+-			int plane = args.has("plane") ? args.get("plane").getAsInt() : client.getPlane();
+-			LocalPoint lp = LocalPoint.fromWorld(client, new WorldPoint(x, y, plane));
+-			if (lp == null)
 +			if (System.currentTimeMillis() >= deadline)
-+			{
+ 			{
+-				return null;
 +				throw new IllegalStateException("'Use' did not select the item: is the inventory tab open?");
-+			}
+ 			}
+-			Scene scene = client.getScene();
+-			Tile tile = scene != null ? scene.getTiles()[plane][lp.getSceneX()][lp.getSceneY()] : null;
+-			TileObject obj = tile == null ? null : tileObjects(tile, new HashSet<>()).stream()
+-				.filter(o -> o.getId() == objectId).findFirst().orElse(null);
+-			return obj != null ? objectHoverPoint(obj) : null;
 +			pauseMs(50);
+ 		}
+-		if (args.has("playerName"))
++		// Step 2: hover the target until the menu holds its "Use item -> target" entry, and play that.
++		UseTarget target = onClientThread(() -> useTarget(args));
++		dispatchMouse(MouseEvent.MOUSE_MOVED, target.hover.x, target.hover.y, MouseEvent.NOBUTTON, 0);
++		deadline = System.currentTimeMillis() + 5_000L;
++		while (true)
+ 		{
+-			String needle = args.get("playerName").getAsString().toLowerCase();
+-			Player local = client.getLocalPlayer();
+-			for (Player p : client.getPlayers())
++			pauseMs(50);
++			boolean last = System.currentTimeMillis() >= deadline;
++			JsonObject result = onClientThread(() ->
+ 			{
+-				if (p != null && p != local && p.getName() != null
+-					&& p.getName().toLowerCase().contains(needle))
++				MenuEntry entry = target.entry(client.getMenuEntries());
++				if (entry == null)
+ 				{
+-					return actorHoverPoint(p);
++					if (last)
++					{
++						throw new IllegalArgumentException("No menu entry " + target.type + " with identifier "
++							+ target.identifier + ". Current menu: " + McpHttpServer.GSON.toJson(menuEntriesJson()));
++					}
++					return null;
+ 				}
++				client.menuAction(entry.getParam0(), entry.getParam1(), entry.getType(), entry.getIdentifier(),
++					entry.getItemId(), entry.getOption(), entry.getTarget());
++				JsonObject o = new JsonObject();
++				o.addProperty("clicked", entry.getOption());
++				o.addProperty("target", entry.getTarget());
++				o.addProperty("usedItemId", used.get("itemId").getAsInt());
++				return o;
++			});
++			if (result != null)
++			{
++				return result;
+ 			}
+-			return null;
+ 		}
+-		if (args.has("targetItemId") || args.has("targetItemName"))
++	}
++
++	/**
++	 * What use_item is used on: where to hover, and its menu entry by what the client itself puts in it. Never by
++	 * name: a loc or npc that shows as another (a multiloc, a multinpc) has the name of what it shows as.
++	 */
++	private static final class UseTarget
++	{
++		private final Point hover;
++		private final MenuAction type;
++		private final int identifier;
++		/** param0 and param1, or null where the identifier alone says which. */
++		private final Point params;
++
++		private UseTarget(Point hover, MenuAction type, int identifier, Point params)
+ 		{
+-			Widget inventory = client.getWidget(InterfaceID.Inventory.ITEMS);
+-			if (inventory == null || inventory.isHidden())
++			if (hover == null)
+ 			{
+-				return null;
++				throw new IllegalStateException("Could not get a hover point for the target");
+ 			}
+-			Integer targetId = args.has("targetItemId") ? args.get("targetItemId").getAsInt() : null;
+-			String targetName = args.has("targetItemName")
+-				? args.get("targetItemName").getAsString().toLowerCase() : null;
+-			Widget slot = findItemSlot(inventory, targetId, targetName);
+-			if (slot == null)
++			this.hover = hover;
++			this.type = type;
++			this.identifier = identifier;
++			this.params = params;
 +		}
- 		// Step 2: hover the target so the menu builds the "Use item -> target" entry.
- 		Point hover = onClientThread(() -> targetHoverPoint(args));
- 		if (hover == null)
++
++		private MenuEntry entry(MenuEntry[] entries)
++		{
++			for (int i = entries.length - 1; i >= 0; i--)
+ 			{
+-				return null;
++				MenuEntry e = entries[i];
++				if (e != null && e.getType() == type && e.getIdentifier() == identifier
++					&& (params == null || (e.getParam0() == params.x && e.getParam1() == params.y)))
++				{
++					return e;
++				}
+ 			}
+-			Rectangle b = slot.getBounds();
+-			return b != null ? new Point(b.x + b.width / 2, b.y + b.height / 2) : null;
++			return null;
+ 		}
+-		return null;
+ 	}
+ 
+-	/** Lower-case name to match inside the "Use item -> target" menu target. Client thread only. */
+-	private String useItemTargetName(JsonObject args)
++	/** The target a use_item call names. Must be on the client thread. */
++	private UseTarget useTarget(JsonObject args)
+ 	{
+ 		if (args.has("npcIndex") || args.has("npcName"))
+ 		{
+ 			NPC npc = findNpc(args);
+-			return npc != null && npc.getName() != null ? npc.getName().toLowerCase() : null;
++			if (npc == null)
++			{
++				throw new IllegalArgumentException("NPC not found; use list_npcs to see what is nearby");
++			}
++			return new UseTarget(actorHoverPoint(npc), MenuAction.WIDGET_TARGET_ON_NPC, npc.getIndex(), null);
+ 		}
+ 		if (args.has("objectId"))
+ 		{
+-			ObjectComposition comp = client.getObjectDefinition(args.get("objectId").getAsInt());
+-			return comp != null && comp.getName() != null ? comp.getName().toLowerCase() : null;
++			if (!args.has("x") || !args.has("y"))
++			{
++				throw new IllegalArgumentException("Provide the object's x and y with its objectId");
++			}
++			int objectId = args.get("objectId").getAsInt();
++			int plane = args.has("plane") ? args.get("plane").getAsInt() : client.getPlane();
++			LocalPoint lp = LocalPoint.fromWorld(client,
++				new WorldPoint(args.get("x").getAsInt(), args.get("y").getAsInt(), plane));
++			Scene scene = client.getScene();
++			Tile tile = lp != null && scene != null ? scene.getTiles()[plane][lp.getSceneX()][lp.getSceneY()] : null;
++			TileObject obj = tile == null ? null : tileObjects(tile, new HashSet<>()).stream()
++				.filter(o -> o.getId() == objectId).findFirst().orElse(null);
++			if (obj == null)
++			{
++				throw new IllegalArgumentException("No object " + objectId
++					+ " on that tile; use list_objects to see what is nearby");
++			}
++			// The entry names the object's south-west tile, whichever of its tiles the call named.
++			Point at = new Point(lp.getSceneX(), lp.getSceneY());
++			if (obj instanceof GameObject)
++			{
++				net.runelite.api.Point min = ((GameObject) obj).getSceneMinLocation();
++				at = new Point(min.getX(), min.getY());
++			}
++			return new UseTarget(objectHoverPoint(obj), MenuAction.WIDGET_TARGET_ON_GAME_OBJECT, objectId, at);
+ 		}
+ 		if (args.has("playerName"))
+ 		{
+-			return args.get("playerName").getAsString().toLowerCase();
++			String needle = args.get("playerName").getAsString().toLowerCase();
++			Player local = client.getLocalPlayer();
++			for (Player p : client.getPlayers())
++			{
++				if (p != null && p != local && p.getName() != null
++					&& p.getName().toLowerCase().contains(needle))
++				{
++					return new UseTarget(actorHoverPoint(p), MenuAction.WIDGET_TARGET_ON_PLAYER, p.getId(), null);
++				}
++			}
++			throw new IllegalArgumentException("Player not found: " + needle
++				+ "; use list_players to see who is nearby");
+ 		}
+-		if (args.has("targetItemName"))
++		Widget inventory = client.getWidget(InterfaceID.Inventory.ITEMS);
++		if (inventory == null || inventory.isHidden())
+ 		{
+-			return args.get("targetItemName").getAsString().toLowerCase();
++			throw new IllegalStateException("The inventory tab is closed");
+ 		}
+-		if (args.has("targetItemId"))
++		Widget slot = findItemSlot(inventory,
++			args.has("targetItemId") ? args.get("targetItemId").getAsInt() : null,
++			args.has("targetItemName") ? args.get("targetItemName").getAsString().toLowerCase() : null);
++		if (slot == null)
+ 		{
+-			ItemComposition comp = client.getItemDefinition(args.get("targetItemId").getAsInt());
+-			return comp != null && comp.getName() != null ? comp.getName().toLowerCase() : null;
++			throw new IllegalArgumentException("Target item not found in inventory");
+ 		}
+-		return null;
++		Rectangle b = slot.getBounds();
++		return new UseTarget(b != null ? new Point(b.x + b.width / 2, b.y + b.height / 2) : null,
++			MenuAction.WIDGET_TARGET_ON_WIDGET, 0, new Point(slot.getIndex(), InterfaceID.Inventory.ITEMS));
+ 	}
+ 
+ 	// ---- screenshot diffing ----
