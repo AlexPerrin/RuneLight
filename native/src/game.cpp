@@ -3860,7 +3860,8 @@ int actor_height(uintptr_t actor) {
 //   Wall (tile +0x108): A *(*(+0x410)+8), B *(*(+0x418)+8); x/height/y +0x28/+0x2c/+0x30, tag +0x38
 //   Wall decoration (+0x110): A *(*(+0x418)+8) offset +0x48/+0x4c, B *(*(+0x420)+8) offset +0x50/+0x54
 //   Ground decoration (+0x118): *(*(+0x220)+8)
-//   Item pile (+0x120): *(*(+0x5e8)+8), *(*(+0x5f0)+8), *(*(+0x5e0)+8) (unverified)
+//   Item pile (+0x120): *(*(+0x5e8)+8), *(*(+0x5f0)+8), *(*(+0x5e0)+8); x/height/y as a wall's; raise +0x5f8, how far
+//   above that height it is drawn, on a table (243.3 ELF: tile draw 0x6ffb14..0x6ffc38, constructor's store 0x71bf74)
 bool object_model(int plane, int sx, int sy, int layer, uint64_t tag, ObjectModel& out) {
     out = {};
     uintptr_t c = client();
@@ -3881,7 +3882,7 @@ bool object_model(int plane, int sx, int sy, int layer, uint64_t tag, ObjectMode
         out.height = read_at<int32_t>(o + 0x2c);
         out.y = read_at<int32_t>(o + 0x30);
     };
-    int mh = 0;
+    int mh = 0;  // append_model's, not kept
     switch (layer) {
         case kGameObject: {
             int n = read_at<int32_t>(tile + 0x34);
@@ -3925,14 +3926,14 @@ bool object_model(int plane, int sx, int sy, int layer, uint64_t tag, ObjectMode
         case kItemPile: {  // tile +0x120: three item renderables (holders +0x5e8/+0x5f0/+0x5e0); tag ignored
             uintptr_t o = read_at<uintptr_t>(tile + 0x120);
             if (!o) return false;
-            out.x = sx * 128 + 64;
-            out.y = sy * 128 + 64;
+            simple(o);
+            out.raise = read_at<int32_t>(o + 0x5f8);
+            out.height -= out.raise;
             for (uint32_t holder : {0x5e8u, 0x5f0u, 0x5e0u}) append_model(held(o, holder), 0, 0, out.xyz, mh);
             break;
         }
         default: return false;
     }
-    out.model_height = mh;
     return !out.xyz.empty();
 }
 

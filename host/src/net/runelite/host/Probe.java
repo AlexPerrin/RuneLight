@@ -597,7 +597,7 @@ final class Probe {
                             AndroidTileObject a = (AndroidTileObject) o;
                             int[] m = Native.objectModel(a.plane, a.sceneX(), a.sceneY(), a.layer(), a.tag);
                             if (m != null) model = "model at " + m[0] + "," + m[1] + " h " + m[2] + " orient " + m[3]
-                                    + " height " + m[4] + " verts " + (m.length - 5) / 3 + " (local " + o.getX() + "," + o.getY() + " z " + o.getZ() + ")";
+                                    + " raise " + m[4] + " verts " + (m.length - 5) / 3 + " (local " + o.getX() + "," + o.getY() + " z " + o.getZ() + ")";
                         }
                         Log.i(TAG, "where " + (id >= 0 ? "" + id : kind + " " + o.getId()) + " " + o.getClass().getSimpleName() + " at " + o.getWorldLocation() + ": " + at + "; " + model);
                         found++;
