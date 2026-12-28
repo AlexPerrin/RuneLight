@@ -31,7 +31,8 @@
 # "stopNow" in probewait has the probe call Client.stopNow, and the row is pass once the app process ended (mismatch if
 # the call returned). However the run ends, the desktop it started is stopped and no other (a run that leaves it fails),
 # and the app gets the preferences file it had before the run (it holds the idle logout, and the world changeWorld's row
-# picked), is started again, signed out, and must reach its login screen.
+# picked), is started again, signed out, and must reach its login screen. A run ended by KILL undoes nothing: its desktop
+# was started for its process, with which the harness's sweep removes it.
 # The calls that change the session (setGameState, openWorldHopper, hopToWorld) are skipped, never called: the session and
 # world stay as they are through the report.
 set -euo pipefail
@@ -70,7 +71,7 @@ desk() {  # desk <tool> [json arguments]: one osrs-devtools call on the desktop 
   python3 -c 'import json, sys; sys.path.insert(0, sys.argv[1]); import desktop_login as d; print(d.call(sys.argv[2], sys.argv[3], **json.loads(sys.argv[4])))' \
     "$HD_ROOT/stack" "$port" "$1" "$a"
 }
-desktop() { python3 "$HD_ROOT/stack/desktop.py" "$1" "$server" as "$me" 2>&1; }   # desktop <start|stop>: this run's own on that server, no other's; what it said
+desktop() { python3 "$HD_ROOT/stack/desktop.py" "$1" "$server" as "$me" "${@:2}" 2>&1; }   # desktop <start for <pid>|stop>: this run's own on that server, no other's; what it said
 private() {  # private <Show all|Show friends>: the desktop's chatbox private filter (162:15); its account keeps it between logins
   local o; o=$(desk widget_action "{\"componentId\":10616847,\"option\":\"$1\"}") && [[ $o != *Error* && $o != *"No menu entry"* ]] || { fail "the desktop's private filter not set to $1: $o"; }; }
 chat() { dt type_chat "{\"text\":\"$1\"}" >/dev/null; }
@@ -192,7 +193,7 @@ done
 tab $INV_TAB 149; within "the scythe wielded" wielded
 
 # the friend: the desktop logged in (it idles out after 5 minutes too: the probe starts at once), added to the mobile's list
-asked=1; d=$(desktop start) || true
+asked=1; d=$(desktop start for $$) || true   # $$: the probe itself, here too
 [[ ${d##*$'\n'} =~ ^LOGGED_IN\ .*\ port\ ([^ ]+)\ account\ ([^ ]+)$ ]] || { fail "no desktop for the friend: ${d##*$'\n'}"; }
 port=${BASH_REMATCH[1]} friend=${BASH_REMATCH[2]}
 private "Show friends"   # the mobile is not on its list: added, it is offline
