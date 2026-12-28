@@ -31,7 +31,7 @@ logged-in account, fresh or not, with `HD_ROOT` the harness's checkout, whose `s
 and undoes it; the unreached rows need a friends chat, a clan, a world entity or NPC overrides. A step the game does not
 answer within 100 game ticks ends the run with that step's name. An NPC's op through devtools runs only where the NPC can be
 picked on screen: from a low camera a wall or a tree hides it (`menuAction: no entry`), and `set_camera` takes the mobile's
-units (pitch 1024 lowest, 3064 overhead). The client plays in the
+units (pitch 1024 lowest, 3064 overhead; yaw 16384 to the circle, 12288 east). The client plays in the
 mobile gameframe (601, orbs_osm 897, osm_hotkeys 892); the RL and Shift buttons sit between its chat buttons and its hotkeys. A tap
 on a widget with no-click-through drawn over the minimap is not also a minimap click (game.cpp `hook_minimap_click`; the stock client
 walks there): closing the world map (595:38) leaves the player where it stood.
@@ -44,9 +44,11 @@ Disable walk and Disable entity options hotkeys, put on the bar in the settings 
 keep client and server alike (fork-hotkey-settings-ops; evidence/client-hotkey-filter-ops-live/). So do the Toggle run,
 Tap-to-drop, Single tap, Ground items, NPC tags, Quick-prayers, Special attack and Cure poison hotkeys (fork-hotkey-bar-ops;
 evidence/client-hotkey-bar-ops-live/): a tap is op 1, a long press opens the menu whose second line is op 2, and the settings
-among them are kept over a login. In single-tap mode a tap on a widget with more than one op opens its menu. The run orb (897:24)
-toggles the run mode against the test server: after a tap varp 173 is 0 on client and server and the character walks one
-tile a tick, after a second tap it is 1 on both and the character runs two (fork-mobile-run-orb). The probe
+among them are kept over a login. In single-tap mode a tap on a widget with more than one op opens its menu. The run,
+prayer and special attack orbs reach the test server with the minimap shown (897:24, 16, 32) and minimised (898:25, 17, 33): a tap
+flips varp 173, varbit 4103 with the selected quick-prayers, or varp 301 on client and server, a second tap flips it back; the
+character walks one tile a tick, then runs two; the prayer orb's Setup opens quickprayer (77) in 601:side5
+(fork-mobile-run-orb; evidence/client-mobile-orbs-live/). The probe
 never calls what changes the session: `Client.setGameState`, `openWorldHopper` and `hopToWorld` are skipped,
 each row saying what the call would do, so it stays logged in on its world and writes its report on mobile and desktop.
 `Client.stopNow` is called last, after the report: the app process ends, which api-probe.sh records as the row's result.
