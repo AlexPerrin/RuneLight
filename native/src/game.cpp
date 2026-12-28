@@ -90,7 +90,7 @@ struct Build {
     uintptr_t get_enum_type;  // shared_ptr<EnumType> getEnumType(int id) (ENUM ops 3400-3411)
     // Menus: Client field holding the MenuManager* (built by the Client ctor 0x40c9b4 with
     // 0x58dab8); menu_vtable = the menu model's {clear, select} vtable slot pair (slot 1 of it = select(menu, path, x,
-    // y, flag), 0x56427c; vtable slots 0/1 in 242.3, 2/3 in 243.3, whose vptr is 0xa8d2a0); ELF vaddrs.
+    // y, flag), 0x56427c; vtable slots 2/3, whose vptr is 0xa8d2a0); ELF vaddrs.
     uint32_t f_menu_manager;
     uintptr_t menu_vtable, menu_select;
     // const shared_ptr<LocType>* getLocType(int id): cache lookup/load (pointer to the cached
@@ -4083,7 +4083,7 @@ static bool with_type(int kind, int id, F f) {
         auto sp = reinterpret_cast<const uintptr_t* (*)(int)>(g_base + g_build->get_loc_type)(id);
         return sp && sp[1] && f(sp[1]);
     }
-    constexpr uintptr_t kGetStructType = 0x6644f4;  // build 242
+    constexpr uintptr_t kGetStructType = 0x6644f4;  // build 243.3
     uintptr_t fn = kind == 0 ? g_build->get_obj_type : kind == 1 ? g_build->get_npc_type : kind == 3 ? kGetStructType : 0;
     if (!fn) return false;
     struct SharedPtr {
@@ -4899,7 +4899,7 @@ bool ambient_clear() {
 }
 
 // Both vectors hold owning pointers, 8 bytes each (243.3: the clear 0x4be6a4 moves each one live -> pending, its
-// push_back 0x4d1d14 when pending is full, and deletes through vtable slot 1; 242.3 held 16-byte shared_ptrs).
+// push_back 0x4d1d14 when pending is full, and deletes through vtable slot 1).
 bool ambient_remove(uintptr_t obj) {
     uintptr_t wv = top_world_view();
     if (!wv || !obj) return false;

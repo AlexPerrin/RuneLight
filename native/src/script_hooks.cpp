@@ -25,7 +25,7 @@ void osrsrl_script_swap_cb(const uint64_t* regs, uintptr_t lr);
 namespace script_hooks {
 namespace {
 
-// ELF vaddrs, build 242 (docs/offsets.md "Script VM").
+// ELF vaddrs, build 243.3 (docs/offsets.md "Script VM").
 constexpr uintptr_t kRunScriptEvent = 0x5916c4;
 constexpr uintptr_t kScriptLookup = 0x3fd4d4;
 constexpr uintptr_t kSwapLocals = 0x591edc;

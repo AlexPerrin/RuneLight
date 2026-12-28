@@ -8,6 +8,7 @@
 
 #include <atomic>
 #include <cstdio>
+#include <cstdlib>
 #include <cstring>
 #include <string>
 #include <thread>
@@ -124,6 +125,7 @@ jbyteArray n_ge_slot_raw(JNIEnv* env, jclass, jint slot) {
 }
 jint n_varp(JNIEnv*, jclass, jint id) { return game::varp(id); }
 jint n_weight(JNIEnv*, jclass) { return game::weight(); }
+jint n_revision(JNIEnv*, jclass) { return atoi(game::build_name()); }  // "243.3" -> 243, "unknown" -> 0
 jint n_world(JNIEnv*, jclass) { return game::world(); }
 // {String host, String activity, int[] {id, flags, players, location, listed}}, or null.
 jobjectArray n_world_entry(JNIEnv* env, jclass, jint id) {
@@ -2219,6 +2221,7 @@ const JNINativeMethod kNatives[] = {
     {"requestFrame", "()V", reinterpret_cast<void*>(n_request_frame)},
     {"takeFrame", "()[I", reinterpret_cast<void*>(n_take_frame)},
     {"menuTapping", "()Z", reinterpret_cast<void*>(n_menu_tapping)},
+    {"revision", "()I", reinterpret_cast<void*>(n_revision)},
     {"gameState", "()I", reinterpret_cast<void*>(n_game_state)},
     {"gameCycle", "()I", reinterpret_cast<void*>(n_game_cycle)},
     {"serverTick", "()I", reinterpret_cast<void*>(n_server_tick)},
