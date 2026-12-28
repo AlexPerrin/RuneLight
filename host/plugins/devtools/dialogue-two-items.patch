@@ -1,0 +1,39 @@
+--- a/README.md
++++ b/README.md
+@@ -300,7 +300,7 @@
+ 
+ | Tool | Description |
+ |---|---|
+-| `get_dialogue` | Current dialogue: NPC/player text, options menu, message box, item box, input prompt |
++| `get_dialogue` | Current dialogue: NPC/player text, options menu, message box, item box (of one item or two), input prompt |
+ | `continue_dialogue` | Press space, return the new dialogue state as soon as it changes |
+ | `select_option` | Pick a numbered dialogue option, return the new state |
+ | `enter_input` | Type into an open chatbox input (string/amount) and press Enter |
+--- a/src/main/java/com/openrune/devtools/McpTools.java
++++ b/src/main/java/com/openrune/devtools/McpTools.java
+@@ -2796,6 +2796,25 @@
+ 			return o;
+ 		}
+ 
++		Widget itemsText = client.getWidget(InterfaceID.ObjectboxDouble.TEXT);
++		if (visible(itemsText))
++		{
++			o.addProperty("type", "item");
++			o.addProperty("text", itemsText.getText());
++			Widget first = client.getWidget(InterfaceID.ObjectboxDouble.MODEL1);
++			if (visible(first) && first.getItemId() != -1)
++			{
++				o.addProperty("itemId", first.getItemId());
++			}
++			Widget second = client.getWidget(InterfaceID.ObjectboxDouble.MODEL2);
++			if (visible(second) && second.getItemId() != -1)
++			{
++				o.addProperty("secondItemId", second.getItemId());
++			}
++			o.addProperty("canContinue", visible(client.getWidget(InterfaceID.ObjectboxDouble.PAUSEBUTTON)));
++			return o;
++		}
++
+ 		Widget inputPrompt = client.getWidget(InterfaceID.Chatbox.MES_TEXT);
+ 		if (visible(inputPrompt))
+ 		{
