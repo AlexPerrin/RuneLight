@@ -64,20 +64,23 @@ print(t)' "$1"
 field() { python3 -c 'import json,sys; v=json.load(sys.stdin)
 for k in sys.argv[1:]: v=v[int(k)] if isinstance(v, list) else v[k]
 print(v)' "$@"; }
-desk() {  # desk <tool> [json arguments]: one osrs-devtools call on the desktop (its token is the up's)
+desk() {  # desk <tool> [json arguments]: one osrs-devtools call on the desktop (its <port>-<key>, as its start printed it, names it)
   local a=${2-}; [ -n "$a" ] || a='{}'
   python3 -c 'import json, sys; sys.path.insert(0, sys.argv[1]); import desktop_login as d; print(d.call(sys.argv[2], sys.argv[3], **json.loads(sys.argv[4])))' \
     "$HD_ROOT/stack" "$port" "$1" "$a"
 }
-desktop() {  # desktop owner|remove: the claim of the desktop on $port; that desktop gone, if the claim is still ours
-  python3 - "$HD_ROOT/stack" "$port" "$1" "${owner:-}" <<'EOF'
+started() {  # started <server>: a desktop of it: the start's process id, by which the desktop's claim names it, then what the start said
+  bash -c 'echo $$; exec python3 "$@" 2>&1' start "$HD_ROOT/stack/desktop.py" start "$1"; }
+stop_desktop() {  # the desktop that start made gone, whatever it said of it; no other
+  python3 - "$HD_ROOT/stack" "$server" "${d%%$'\n'*}" <<'EOF'
 import sys
 sys.path.insert(0, sys.argv[1])
-import desktop, desktop_login
-port, what, owner = sys.argv[2:]
-now = (desktop_login.owner(port) or "").strip()
-if what == "owner": print(now)
-elif now and now == owner: desktop.remove(str(int(port) - 7779), desktop_login.instance(port))
+import desktop
+name, start = sys.argv[2:]
+for n, folder in desktop.mine(name):
+    try: ours = open(f"{folder}/owner").read().split(" ")[1].split("-")[0] == start
+    except FileNotFoundError: continue   # another run's, gone since it was listed
+    if ours: desktop.remove(n, folder)
 EOF
 }
 private() {  # private <Show all|Show friends>: the desktop's chatbox private filter (162:15); its account keeps it between logins
@@ -143,7 +146,7 @@ in_app() { adb shell "run-as $PKG $*"; }   # a debuggable build, as ./check make
 mkdir -p "$OUT"
 adb shell rm -f $F/api-probe.tsv $F/api-probe.tsv.part
 
-port=; owner=; cleaned=; kept=
+d=; port=; cleaned=; kept=
 undo() {  # the set-up undone while the mobile plays, each step tried whether or not the one before it held; the desktop stopped
   [ -n "$cleaned" ] && return; cleaned=1; local bad=
   if alive && [ "$(dt get_client_state | field gameState)" = LOGGED_IN ]; then
@@ -157,7 +160,7 @@ undo() {  # the set-up undone while the mobile plays, each step tried whether or
     if [ -n "${friend:-}" ] && listed; then { tab $FRIENDS_TAB 429 && dt click_component "{\"componentId\":$DEL_FRIEND}" >/dev/null && dt enter_input "{\"text\":\"$friend\"}" >/dev/null && within "$friend deleted from the friends list" gone listed; } || bad=1; fi
   fi
   [ -z "$port" ] || private "Show friends" || bad=1
-  [ -z "$owner" ] || desktop remove >&2 || bad=1
+  [ -z "$d" ] || stop_desktop >&2 || bad=1
   if [ -z "$bad" ]; then echo "api-probe: the set-up is undone"; else echo "api-probe: not all of the set-up is undone" >&2; fi
 }
 clear_device() {  # the probe's jar, reports and props off the device
@@ -191,10 +194,9 @@ done
 tab $INV_TAB 149; within "the scythe wielded" wielded
 
 # the friend: the desktop logged in (it idles out after 5 minutes too: the probe starts at once), added to the mobile's list
-d=$(python3 "$HD_ROOT/stack/desktop.py" start "$server" 2>&1 | tail -1) || true   # one that does not log in is gone by itself
-[[ $d =~ ^LOGGED_IN\ .*\ port\ ([0-9]+)\ account\ ([^ ]+)$ ]] || { fail "no desktop for the friend: $d"; }
+d=$(started "$server") || true
+[[ ${d##*$'\n'} =~ ^LOGGED_IN\ .*\ port\ ([^ ]+)\ account\ ([^ ]+)$ ]] || { fail "no desktop for the friend: ${d##*$'\n'}"; }
 port=${BASH_REMATCH[1]} friend=${BASH_REMATCH[2]}
-owner=$(desktop owner)
 private "Show friends"   # the mobile is not on its list: added, it is offline
 tab $FRIENDS_TAB 429; dt click_component "{\"componentId\":$ADD_FRIEND}" >/dev/null; dt enter_input "{\"text\":\"$friend\"}" >/dev/null
 within "$friend on the friends list (the server's list update, before the probe reads Nameable/ChatPlayer)" listed || {
