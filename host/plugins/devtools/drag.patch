@@ -1,0 +1,19 @@
+diff --git a/src/main/java/com/openrune/devtools/McpTools.java b/src/main/java/com/openrune/devtools/McpTools.java
+index 4e17148..c690d5d 100644
+--- a/src/main/java/com/openrune/devtools/McpTools.java
++++ b/src/main/java/com/openrune/devtools/McpTools.java
+@@ -1886,8 +1886,12 @@ class McpTools
+ 		dispatchMouse(MouseEvent.MOUSE_MOVED, from.x, from.y, MouseEvent.NOBUTTON, 0);
+ 		pauseMs(30);
+ 		dispatchMouse(MouseEvent.MOUSE_PRESSED, from.x, from.y, MouseEvent.BUTTON1, 1);
+-		pauseMs(100);
+-		for (int i = 1; i <= steps; i++)
++		// The mobile client decides what a touch on a draggable widget is at its first move past 12 px: before
++		// 150 ms it scrolls the list, and with no such move by 300 ms it is a long press, which ends the touch.
++		// So the press is held between the two, and the first move clears the 12 px whatever the step is.
++		pauseMs(200);
++		int distance = Math.max(1, Math.max(Math.abs(to.x - from.x), Math.abs(to.y - from.y)));
++		for (int i = Math.min(steps, (15 * steps + distance - 1) / distance); i <= steps; i++)
+ 		{
+ 			int x = from.x + (to.x - from.x) * i / steps;
+ 			int y = from.y + (to.y - from.y) * i / steps;
