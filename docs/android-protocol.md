@@ -440,9 +440,25 @@ appearance block.
 
 ## Mobile gameframe notes
 
-The logout panel is opened from the door icon in the top-left corner of `toplevel_osm` (the
+The top level is `toplevel_osm` (601), with the orbs in 897 (898 while the minimap is minimised) and the hotkeys in
+`osm_hotkeys` (892).
+
+The logout panel is opened from the door icon in the top-left corner, 601:44 (the
 debug overlay of libosrsrl covers it; `setprop debug.osrsrl.overlay 0` to hide the overlay).
-Its "Tap here to logout" button arrives as IF_BUTTONX on interface 182, as on desktop.
+Its "Tap here to logout" button, 182:8, arrives as IF_BUTTONX on interface 182, as on desktop, and ends on the login
+screen's signed-in page, where Play Now logs in again. 182:3 opens the World Switcher (69).
+
+The side panel's tabs are two columns of stones in 601: the inventory's is 601:97, the stats' 601:71, the spellbook's
+601:100 (`tools/api-probe.sh` clicks the first two as `INV_TAB` and `SKILLS_TAB`). The chat's keyboard button is 601:48.
+
+- **Shown from the login on**: the hotkeys (601:40) and the XP orb (897:2) need varp 281 or 2686 at 1000, which the test
+  server sends at every login.
+- **Hotkeys**: the settings panel (891, the master toggle's Customise) and the toggle's Swap-to Loadout and Lock ops set the
+  hotkey varbits on client and server alike, kept over a relogin. On a hotkey a tap is op 1; a long press opens the menu,
+  whose second line is op 2. In single-tap mode a tap on a widget with more than one op opens its menu.
+- **Orbs**: run, prayer and special attack are 897:24, 16 and 32 with the minimap shown, 898:25, 17 and 33 with it minimised.
+  A tap flips varp 173, varbit 4103 (with the selected quick-prayers) or varp 301 on client and server, a second tap flips
+  it back. The prayer orb's Setup opens quickprayer (77) in 601:side5.
 
 ## Reconnect
 
@@ -456,7 +472,8 @@ entity info, player info, NPC info and zones, applied together. The server has r
 NPC_INFO opens with high-res count 0 and adds every NPC again. If the group never arrives, the client keeps its old list
 and reads every later NPC_INFO out of step (its first count is not 0): ghost NPCs, then a SIGSEGV. Check it with
 `setprop debug.osrsrl.npcprobe 1` before the app starts: the first `npcprobe large` line after the resumed LOGGED_IN
-starts `part 0 00`, and its `end` equals its `len`.
+starts `part 0 00`, and its `end` equals its `len`. The server needs RSProt 1.0.0-ALPHA-20261211.96 or later: older Android
+modules do not send the first packets of a reconnect.
 
 ## NPC info
 
@@ -510,7 +527,8 @@ the test server replaces Jagex's sign-in:
 - Client patches (tools/patch_local_auth.py): cleartext allowed in network_security_config, and
   AppAuth's "only https connections" and "Issuer must be an https URL" checks removed.
 
-In-app: "Sign in with Email / Username", close the privacy screen, then Play Now. The client
+In-app: "Sign in with Email / Username", Accept the terms (a new install only), sign in in the browser, then Play Now
+(the pages: docs/plugin-host.md "Login screen pages"). The client
 ID, scope and redirect URI are hard-coded in native code (Ghidra 0x59d638).
 
 ## Dialogue
