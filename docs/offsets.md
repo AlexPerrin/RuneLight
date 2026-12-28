@@ -32,7 +32,9 @@ project, `FUN_006916c4` starts there.
   widget the pass asks `0x55be7c` (a menu is built) at `0x4544a4`; it clears the touch's menu (`0x3f99dc`) only when none
   was built while the finger was held. `hook_minimap_click` (game.cpp) keeps the
   tap until the pass ends and gives it to the minimap only when no such widget covered it.
-
+- **Touch on a draggable widget** of a list, `0x3f99f0` (Ghidra `0x4f99f0`): decided at the finger's first move past 12 UI
+  units. Before min(150 ms, 2/3 of the int setting `+0x46c`) of the press it scrolls the list (touch state 5), after it holds
+  the widget (state 3). With no such move by 300 ms it is a long press, which ends the touch.
 - **HTTPS** (OpenSSL 1.0.2o and libcurl linked in, requests on the game's worker threads): the game never calls
   `CRYPTO_set_locking_callback` `0x267f08` (no call, pointer or relocation names it; the callback is `0xac32a8`, the
   lock count 41 at `0x2679a4`) nor `curl_global_init` `0x275178` (its first `curl_easy_init` `0x275308` does the work).

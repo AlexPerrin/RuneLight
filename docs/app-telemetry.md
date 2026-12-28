@@ -139,7 +139,8 @@ not there exactly once. The names below are those of 243.3.
 the CMP run, `va.h0.d(activity, host, id, callback)`, with and without a signed-in identity. That method now calls the
 callback with `false` and returns. It is the answer of a fetch that failed, so the app goes on as it did after one: the
 wrapper's 30 s timer is removed, the continuation (`setSSOTokenState`, `syncConsentFederatedLoginAfterCMP`) runs once, and
-no analytics, attribution or marketing consent becomes true.
+no analytics, attribution or marketing consent becomes true. The "Your Privacy" consent dialog is this run's (243.3: once
+`startSDK` has fetched the consent data, `va.h0` has OneTrust's own UI drawn), so no dialog comes between the sign-in and Play Now.
 
 **Firebase Messaging** (`telemetry: Firebase Messaging asks for no token, auto-init off, push receiver disabled`).
 - Who asks: at sign-in the game library calls `JagexMobileSDKWrapper.initialiseNotificationService()` ->
@@ -278,7 +279,7 @@ change the app's network behaviour:
 Always, even without QA: every build goes through `tools/repack.sh` (with `patch_telemetry.py`, which prints its
 `telemetry:` lines), and anyone who happens to see a new outbound host (logcat, netd, sockets) stops and reports it at once.
 
-**Procedure** (LOCAL_AUTH build, your own Agent_Phone emulator, app uid 10071):
+**Procedure** (LOCAL_AUTH build, your own mobile; the app's uid is given at install: `adb shell pm list packages -U com.jagex.oldscape.android`):
 
 1. Before starting: `adb logcat -c`, then start a socket sampler that runs every 0.5 s and keeps ESTABLISHED (state `01`) rows of the app uid
    from `adb shell cat /proc/net/tcp /proc/net/tcp6` (remote address = column 3, hex little-endian), timestamped.
@@ -288,8 +289,13 @@ Always, even without QA: every build goes through `tools/repack.sh` (with `patch
 3. DNS: `adb logcat -d | grep -i "asked for"` (netd lookups; this doesn't list every lookup, which is why
    the socket sampler is needed).
 4. Expected hosts, and nothing else:
-   - `10.0.2.2` (43594 game server, 8080 sidecar: jav_config, auth, digest, payments param 2);
-   - `api.runelite.net`, `static.runelite.net` (Cloudflare, e.g. 104.26.8.233 / 104.26.9.233 / 172.67.74.139): the host's read-only GETs;
+   - the test server on the mobile's own loopback, which `adb reverse` maps to the server's ports: `127.0.0.1:43594` (game),
+     `127.0.0.1:8443` (http: jav_config and the sign-in) and the HTTPS port that the server's jav_config names (8543 on one
+     test server);
+   - `api.runelite.net`, `static.runelite.net`: the host's read-only GETs. On a mobile of the test stack their sockets go to
+     `10.0.2.2:443`, the relay that lets only these hosts through; elsewhere to Cloudflare (e.g. 104.26.8.233 / 104.26.9.233 /
+     172.67.74.139);
+   - the devtools' `127.0.0.1:7780`, when that plugin is loaded;
    - a netd lookup of `dns.google` (**system, not app: Private DNS validation**). Android Pie's opportunistic Private DNS (DoT)
      validates the 8.8.8.8 resolver. Evidence: netd logs no uid; `dumpsys connectivity` shows `UsePrivateDns: true`,
      `DnsAddresses: [8.8.8.8,10.0.2.3]`, `private_dns_mode` unset (the default, opportunistic); no app-uid socket goes to it.
