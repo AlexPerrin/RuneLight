@@ -10,6 +10,7 @@
 #include "game.h"
 #include "gl_trace.h"
 #include "got_hook.h"
+#include "https_locks.h"
 #include "jni_bridge.h"
 #include "log.h"
 #include "net_trace.h"
@@ -52,7 +53,10 @@ extern "C" JNIEXPORT jint JNI_OnLoad(JavaVM* vm, void*) {
     gl_trace_init(kGameLib);
     npc_probe_install(kGameLib);
     friends_probe_install(kGameLib);
-    if (game::init() && client_thread::install()) script_hooks::install();
+    if (game::init()) {
+        https_locks_install(module_base(kGameLib));
+        if (client_thread::install()) script_hooks::install();
+    }
     agent_start();
     jni_bridge_start(vm);
     return JNI_VERSION_1_6;

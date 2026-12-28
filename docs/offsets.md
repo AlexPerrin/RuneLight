@@ -33,6 +33,12 @@ project, `FUN_006916c4` starts there.
   was built while the finger was held. `hook_minimap_click` (game.cpp) keeps the
   tap until the pass ends and gives it to the minimap only when no such widget covered it.
 
+- **HTTPS** (OpenSSL 1.0.2o and libcurl linked in, requests on the game's worker threads): the game never calls
+  `CRYPTO_set_locking_callback` `0x267f08` (no call, pointer or relocation names it; the callback is `0xac32a8`, the
+  lock count 41 at `0x2679a4`) nor `curl_global_init` `0x275178` (its first `curl_easy_init` `0x275308` does the work).
+  Unlocked, requests that end together free the error-state table `0xac3be0` twice in `ERR_remove_thread_state`
+  `0x269254` and the app aborts, the official app's code included. `https_locks.cpp` calls both at load.
+
 ## Build 242.3 (GNU build id `fd48d175738b53127a4859bf54cd6498929c6205`), the previous build
 
 The 242.3 `.so`, its Ghidra
