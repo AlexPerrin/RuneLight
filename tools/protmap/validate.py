@@ -318,8 +318,8 @@ def zone_payload(side, op, e, ctx):
 
 
 def row_check(side, op, prot, size, e, c, tok, ctx, rnd):
-    """One mapped row's round-trip against codec layout c / tokens tok (the server's codec: the module's, else the
-    desktop one it falls back to): ('pass', None), ('fail', why), ('shape', why) or ('skip', the specific reason).
+    """One mapped row's round-trip against codec layout c / tokens tok (rsprot.Rev.server_codecs; None
+    and 'none' when the module binds none): ('pass', None), ('fail', why), ('shape', why) or ('skip', the specific reason).
     A row not compared whole still fails when the codec contradicts the part the client is read to take."""
     res, why = whole_check(side, op, prot, size, e, c, tok, ctx, rnd)
     if res not in ('skip', 'shape'):
@@ -341,7 +341,7 @@ def row_check(side, op, prot, size, e, c, tok, ctx, rnd):
 def whole_check(side, op, prot, size, e, c, tok, ctx, rnd):
     """row_check's comparison of the whole row."""
     cf = match.client_fields(e)
-    why = 'var-size' if size < 0 else 'no codec on either side (Android module or desktop)' if c is None else \
+    why = 'the Android module binds no codec' if c is None else 'var-size' if size < 0 else \
         'codec not straight-line' if None in c else 'client layout not fully read' if not match.complete(cf, size) \
         else None
     if why and c is not None and e.get('variants'):  # senders or handler paths of different sequences: each a path of the codec
