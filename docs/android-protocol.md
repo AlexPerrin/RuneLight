@@ -448,8 +448,8 @@ debug overlay of libosrsrl covers it; `setprop debug.osrsrl.overlay 0` to hide t
 Its "Tap here to logout" button, 182:8, arrives as IF_BUTTONX on interface 182, as on desktop, and ends on the login
 screen's signed-in page, where Play Now logs in again. 182:3 opens the World Switcher (69).
 
-The side panel's tabs are two columns of stones in 601: the inventory's is 601:71, the spellbook's 601:100. The chat's
-keyboard button is 601:48.
+The side panel's tabs are two columns of stones in 601: the inventory's is 601:97, the stats' 601:71, the spellbook's
+601:100 (`tools/api-probe.sh` clicks the first two as `INV_TAB` and `SKILLS_TAB`). The chat's keyboard button is 601:48.
 
 - **Shown from the login on**: the hotkeys (601:40) and the XP orb (897:2) need varp 281 or 2686 at 1000, which the test
   server sends at every login.
