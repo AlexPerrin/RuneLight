@@ -196,6 +196,7 @@ rewriting vtable slot 5 (`0xa6a008`, in .data.rel.ro) after checking that it hol
 
 | What | Where | Notes |
 |---|---|---|
+| "Walk here" (243.3) | `0x5747d0(_, const int[3] {plane, world x, world y})` | The callback of the world menu's walk entry (bound by the menu builder `0x572404`): sends MOVE_GAMECLICK (28), sets the map flag (`0x4498ec`). `game::walk` calls it |
 | Map flag (walk destination) | `*(Client+0x40e970)` → {int scene x, y}, 0,0 when cleared | setter `0x4410b0` (SET_MAP_FLAG_V2 case 0x8f, -1 clears). Verified on OpenRune. `Client+0xecdc/+0xece0` stays -1 there |
 | DB fields | DBRowType `0x64f824` (table `+0x30`), DBTableType `0x5eb2c4`, column types `0x5ec320`, VM op handler `0x4cd7f4(vm, 7502)` | gen 7 used the Ghidra addresses (+0x100000) and crashed; verified after the fix |
 | FriendSystem | `*(Client+0x46c0)`: state `+0x150` (0/1 loaded/2 list), friends container `+0x08`, ignores `+0xb8`; container: count `+0xc`, Element** `+0x20`; element name `+0x08`, previous `+0x38`, world `+0x68`, rank `+0x88` | static RE of CS2 ops `0x4ebdb0`, parsers `0x56e448`/`0x56ee54` |

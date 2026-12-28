@@ -74,6 +74,21 @@ final class AndroidMenuEntry implements MenuEntry {
         return e;
     }
 
+    /** The game's "Walk here" on a world tile. */
+    static AndroidMenuEntry walk(int plane, int worldX, int worldY) {
+        AndroidMenuEntry e = new AndroidMenuEntry();
+        e.option = "Walk here";
+        e.target = "";
+        e.kind = 1;
+        e.raw[5] = 0x7fffffff;
+        e.raw[6] = plane;
+        e.raw[7] = worldX;
+        e.raw[8] = worldY;
+        e.raw[9] = T_WALK << 16;
+        e.decode();
+        return e;
+    }
+
     // raw[] = entry +0x120..+0x147 (verified on device 2026-10-15, docs/offsets.md "Menu entry"):
     // [2] id (NPC/loc/obj type id, or widget component id), [3] NPC index / widget child slot,
     // [5] op (1-based for world entries, 0-based widget op; 0x7ffffffe = Examine, 0x7fffffff none),

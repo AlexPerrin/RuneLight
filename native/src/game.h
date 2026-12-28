@@ -530,6 +530,8 @@ bool change_world(int id, int flags, const std::string& host);
 // 1-based, 0, the widget's item or -1, 0) runs the component's onOp listener and sends IF_BUTTONX when the widget's
 // events transmit that op (the key-shortcut path calls it the same way). Game thread only.
 bool widget_op(int component, int sub, int op);
+// "Walk here" on a world tile: the handler the game's menu entry runs. Game thread only.
+bool walk(int plane, int x, int y);
 // REBUILD_REGION state: whether the scene is an instance, and the [level][x][z] template chunks
 // packed as desktop (level << 24 | zoneX << 14 | zoneZ << 3 | rotation << 1; -1 = none).
 bool instance_templates(bool& instanced, int32_t out[4 * 13 * 13]);

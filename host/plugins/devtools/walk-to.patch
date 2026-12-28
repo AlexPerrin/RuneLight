@@ -1,0 +1,55 @@
+diff --git a/src/main/java/com/openrune/devtools/McpTools.java b/src/main/java/com/openrune/devtools/McpTools.java
+index c690d5d..10af855 100644
+--- a/src/main/java/com/openrune/devtools/McpTools.java
++++ b/src/main/java/com/openrune/devtools/McpTools.java
+@@ -392,7 +392,7 @@ class McpTools
+ 		// ---- world ----
+ 
+ 		register("walk_to",
+-			"Click the tile at world coordinates to walk there. Clicks the viewport when the tile is on screen, otherwise the minimap. Tile must be in the loaded scene.",
++			"Walk to the tile at world coordinates, which must be in the loaded scene. On a mobile it runs \"Walk here\" on that tile, whatever is drawn over it; on a desktop it clicks the viewport when the tile is on screen, otherwise the minimap.",
+ 			schema(props(
+ 				"x", "integer", "World (map) x coordinate",
+ 				"y", "integer", "World (map) y coordinate",
+@@ -1931,11 +1931,41 @@ class McpTools
+ 		return textResult("Pressed " + key);
+ 	}
+ 
++	private static final boolean ANDROID = "Dalvik".equals(System.getProperty("java.vm.name"));
++
++	/**
++	 * The mobile client's WALK takes the scene tile and runs within the call, so the destination read after it is the
++	 * client's own word on whether it walks. A desktop's takes canvas coordinates: there walk_to stays a click.
++	 */
++	private String walkHere(int x, int y, Integer planeArg)
++	{
++		int plane = planeArg != null ? planeArg : client.getPlane();
++		LocalPoint tile = LocalPoint.fromWorld(client, new WorldPoint(x, y, plane));
++		if (tile == null)
++		{
++			throw new IllegalArgumentException("Tile " + x + "," + y + "," + plane
++				+ " is not in the loaded scene on the player's plane");
++		}
++		client.menuAction(tile.getSceneX(), tile.getSceneY(), MenuAction.WALK, 0, -1, "Walk here", "");
++		LocalPoint destination = client.getLocalDestinationLocation();
++		if (client.getGameState() != GameState.LOGGED_IN || destination == null
++			|| destination.getSceneX() != tile.getSceneX() || destination.getSceneY() != tile.getSceneY())
++		{
++			throw new IllegalStateException("The client did not take the walk to " + x + "," + y
++				+ " (game state " + client.getGameState() + ")");
++		}
++		return "Walking to " + x + "," + y;
++	}
++
+ 	private JsonObject walkTo(JsonObject args) throws Exception
+ 	{
+ 		int x = args.get("x").getAsInt();
+ 		int y = args.get("y").getAsInt();
+ 		Integer planeArg = args.has("plane") ? args.get("plane").getAsInt() : null;
++		if (ANDROID)
++		{
++			return textResult(onClientThread(() -> walkHere(x, y, planeArg)));
++		}
+ 		JsonObject target = onClientThread(() ->
+ 		{
+ 			int plane = planeArg != null ? planeArg : client.getPlane();

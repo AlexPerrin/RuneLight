@@ -882,6 +882,7 @@ jboolean n_change_world(JNIEnv* env, jclass, jint id, jint flags, jstring host) 
     return game::change_world(id, flags, h);
 }
 jboolean n_widget_op(JNIEnv*, jclass, jint component, jint sub, jint op) { return client_thread::on_client_thread() && game::widget_op(component, sub, op); }
+jboolean n_walk(JNIEnv*, jclass, jint plane, jint x, jint y) { return client_thread::on_client_thread() && game::walk(plane, x, y); }
 jboolean n_queue_changed_skill(JNIEnv*, jclass, jint skill) { return client_thread::on_client_thread() && game::queue_changed_skill(skill); }
 
 void n_set_script_events(JNIEnv*, jclass, jboolean on) { script_hooks::set_enabled(on); }
@@ -2344,6 +2345,7 @@ const JNINativeMethod kNatives[] = {
     {"queueChangedSkill", "(I)Z", reinterpret_cast<void*>(n_queue_changed_skill)},
     {"changeWorld", "(IILjava/lang/String;)Z", reinterpret_cast<void*>(n_change_world)},
     {"widgetOp", "(III)Z", reinterpret_cast<void*>(n_widget_op)},
+    {"walk", "(III)Z", reinterpret_cast<void*>(n_walk)},
     {"setHiddenActors", "([I[I)V", reinterpret_cast<void*>(n_set_hidden_actors)},
     {"setGeSearch", "([SII)Z", reinterpret_cast<void*>(n_set_ge_search)},
     {"geSearch", "()[I", reinterpret_cast<void*>(n_ge_search)},
