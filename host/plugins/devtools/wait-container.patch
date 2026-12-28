@@ -1,0 +1,43 @@
+diff --git a/README.md b/README.md
+index 6ee7126..7582fb9 100644
+--- a/README.md
++++ b/README.md
+@@ -339,7 +339,7 @@ listed — use `item_action`/`invoke_menu_action` for those deliberately.
+ 
+ | Tool | Description |
+ |---|---|
+-| `wait_for` | Block until a condition: idle, at_tile, npc_dead, dialogue, interface_open/closed, chat_message, hitsplat, projectile, animation, spotanim, var (exact value, or omit `value` for any change), stat (level change), menu (menu open), game_state, object_spawn/despawn, interacting (target change), gfx (ground graphic), hintarrow, in_combat/out_of_combat, prayer, ticks, spawn/despawn/transform, loot, overhead, xp, container, action, world — checked every 100ms via an early-exit event scan, returns immediately when met. Event-based conditions only see new events after the call starts |
++| `wait_for` | Block until a condition: idle, at_tile, npc_dead, dialogue, interface_open/closed, chat_message, hitsplat, projectile, animation, spotanim, var (exact value, or omit `value` for any change), stat (level change), menu (menu open), game_state, object_spawn/despawn, interacting (target change), gfx (ground graphic), hintarrow, in_combat/out_of_combat, prayer, ticks, spawn/despawn/transform, loot, overhead, xp, container (exact item count in `value`, or omit it for any change), action, world — checked every 100ms via an early-exit event scan, returns immediately when met. Event-based conditions only see new events after the call starts |
+ 
+ All history tools report a `dropped` count — how many events were evicted from
+ the bounded buffer — so truncation is visible instead of silent.
+diff --git a/src/main/java/com/openrune/devtools/McpTools.java b/src/main/java/com/openrune/devtools/McpTools.java
+index c690d5d..ce05491 100644
+--- a/src/main/java/com/openrune/devtools/McpTools.java
++++ b/src/main/java/com/openrune/devtools/McpTools.java
+@@ -1247,13 +1247,13 @@ class McpTools
+ 				"projectileId", "integer", "projectile: exact projectile (gfx) id to wait for",
+ 				"type", "string", "var: varbit, varp, varcint or varcstr",
+ 				"id", "integer", "var: varbit/varp/varc id",
+-				"value", "integer", "var: value to wait for (exact match; omit to wait for ANY change from baseline)",
++				"value", "integer", "var/container: value or item count to wait for (exact match, met at once if it already holds; omit to wait for ANY change from baseline)",
+ 				"prayer", "string", "prayer: Prayer enum name, e.g. PROTECT_FROM_MAGIC",
+ 				"on", "boolean", "prayer: wait for active (default true) or inactive",
+ 				"skill", "string", "xp/stat: skill name, e.g. ATTACK (stat waits for any boosted/real level change)",
+ 				"amount", "integer", "xp: xp gained to wait for (default 1)",
+ 				"containerId", "integer", "container: item container id (default 93 inventory)",
+-				"itemId", "integer", "container: item id whose count change to wait for",
++				"itemId", "integer", "container: item id whose count to wait for (value: that count, 0 for none; no value: any change)",
+ 				"filter", "string", "action: matches option/target/MenuAction type",
+ 				"state", "string", "game_state: GameState name substring (default LOGGED_IN)",
+ 				"objectId", "integer", "object_spawn/despawn: object id to match",
+@@ -6935,7 +6935,8 @@ class McpTools
+ 					args.addProperty("_baselineCount", current);
+ 				}
+ 				int baseline = args.get("_baselineCount").getAsInt();
+-				met = current != baseline;
++				// The baseline is the count at the first look: an item that arrived before it is no change.
++				met = args.has("value") ? current == args.get("value").getAsInt() : current != baseline;
+ 				o.addProperty("containerId", containerId);
+ 				o.addProperty("itemId", itemId);
+ 				o.addProperty("baselineCount", baseline);
