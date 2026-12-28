@@ -27,10 +27,11 @@
 # The game's idle logout is moved to 10 hours first (`debug.osrsrl.set 'afk 600 <n>'`): the desktop takes minutes to start.
 # The probe waits for each in `debug.osrsrl.probewait`. Last it writes its report with Client.stopNow "called"; the
 # set-up is undone (a teleport out of the dummy's reach, then the spawned scythe unwielded and dropped, one the account
-# came with kept, the xp and auto retaliate restored, the friend deleted, that desktop stopped, no other; the dummy
-# despawns after its 6000 ticks), "stopNow" in probewait has the probe call Client.stopNow, and the row is pass once the
-# app process ended (mismatch if the call returned). However the run ends, the app gets the preferences file it had before
-# the run (it holds the idle logout, and the world changeWorld's row picked), is started again, signed out, and must reach its login screen.
+# came with kept, the xp and auto retaliate restored, the friend deleted; the dummy despawns after its 6000 ticks),
+# "stopNow" in probewait has the probe call Client.stopNow, and the row is pass once the app process ended (mismatch if
+# the call returned). However the run ends, the desktop it started is stopped and no other (a run that leaves it fails),
+# and the app gets the preferences file it had before the run (it holds the idle logout, and the world changeWorld's row
+# picked), is started again, signed out, and must reach its login screen.
 # The calls that change the session (setGameState, openWorldHopper, hopToWorld) are skipped, never called: the session and
 # world stay as they are through the report.
 set -euo pipefail
@@ -69,20 +70,7 @@ desk() {  # desk <tool> [json arguments]: one osrs-devtools call on the desktop 
   python3 -c 'import json, sys; sys.path.insert(0, sys.argv[1]); import desktop_login as d; print(d.call(sys.argv[2], sys.argv[3], **json.loads(sys.argv[4])))' \
     "$HD_ROOT/stack" "$port" "$1" "$a"
 }
-started() {  # started <server>: a desktop of it: the start's process id, by which the desktop's claim names it, then what the start said
-  bash -c 'echo $$; exec python3 "$@" 2>&1' start "$HD_ROOT/stack/desktop.py" start "$1"; }
-stop_desktop() {  # the desktop that start made gone, whatever it said of it; no other
-  python3 - "$HD_ROOT/stack" "$server" "${d%%$'\n'*}" <<'EOF'
-import sys
-sys.path.insert(0, sys.argv[1])
-import desktop
-name, start = sys.argv[2:]
-for n, folder in desktop.mine(name):
-    try: ours = open(f"{folder}/owner").read().split(" ")[1].split("-")[0] == start
-    except FileNotFoundError: continue   # another run's, gone since it was listed
-    if ours: desktop.remove(n, folder)
-EOF
-}
+desktop() { python3 "$HD_ROOT/stack/desktop.py" "$1" "$server" as "$me" 2>&1; }   # desktop <start|stop>: this run's own on that server, no other's; what it said
 private() {  # private <Show all|Show friends>: the desktop's chatbox private filter (162:15); its account keeps it between logins
   local o; o=$(desk widget_action "{\"componentId\":10616847,\"option\":\"$1\"}") && [[ $o != *Error* && $o != *"No menu entry"* ]] || { fail "the desktop's private filter not set to $1: $o"; }; }
 chat() { dt type_chat "{\"text\":\"$1\"}" >/dev/null; }
@@ -146,8 +134,9 @@ in_app() { adb shell "run-as $PKG $*"; }   # a debuggable build, as ./check make
 mkdir -p "$OUT"
 adb shell rm -f $F/api-probe.tsv $F/api-probe.tsv.part
 
-d=; port=; cleaned=; kept=
-undo() {  # the set-up undone while the mobile plays, each step tried whether or not the one before it held; the desktop stopped
+me=apiprobe:$$-$(date +%s%N)   # names this run's desktop: two runs may play on one server. No "<change>-" begins it, by which a sweep would take it for a run's that has ended
+asked=; port=; cleaned=; kept=
+undo() {  # the set-up undone while the mobile plays, each step tried whether or not the one before it held
   [ -n "$cleaned" ] && return; cleaned=1; local bad=
   if alive && [ "$(dt get_client_state | field gameState)" = LOGGED_IN ]; then
     close_map || bad=1
@@ -160,7 +149,6 @@ undo() {  # the set-up undone while the mobile plays, each step tried whether or
     if [ -n "${friend:-}" ] && listed; then { tab $FRIENDS_TAB 429 && dt click_component "{\"componentId\":$DEL_FRIEND}" >/dev/null && dt enter_input "{\"text\":\"$friend\"}" >/dev/null && within "$friend deleted from the friends list" gone listed; } || bad=1; fi
   fi
   [ -z "$port" ] || private "Show friends" || bad=1
-  [ -z "$d" ] || stop_desktop >&2 || bad=1
   if [ -z "$bad" ]; then echo "api-probe: the set-up is undone"; else echo "api-probe: not all of the set-up is undone" >&2; fi
 }
 clear_device() {  # the probe's jar, reports and props off the device
@@ -177,9 +165,19 @@ fresh_start() {  # the app started again, signed out, with the preferences it ha
   done
 }
 declare -A xp0
-ended() { local rc=$? because=$why; undo || true; clear_device || true; [ -z "$kept" ] || fresh_start || true; [ $rc = 0 ] || echo "api-probe: failed: ${because:-its last step above}"; }   # its reason is the last line
+stop_desktop() {  # asked for whatever the start said, or was ended before it said; one that was logged in must be there to stop
+  local said; said=$(desktop stop) && [[ -z $port || $said == *"stopped 1 of $server" ]] || fail "its desktop on $server ($me) was not stopped: $said"; }
+ended() {
+  local rc=$? because=$why
+  trap '' TERM INT HUP PIPE   # nothing ends the clean-up half way, nor a caller that no longer reads
+  undo || true
+  [ -z "$asked" ] || stop_desktop || { [ $rc != 0 ] || because=$why; rc=1; }
+  clear_device || true; [ -z "$kept" ] || fresh_start || true
+  [ $rc = 0 ] || echo "api-probe: failed: ${because:-its last step above}"   # its reason is the last line
+  exit $rc
+}
 trap ended EXIT
-trap 'exit 143' TERM INT HUP   # a killed run cleans up too
+trap 'exit 143' TERM INT HUP PIPE   # a killed run cleans up too
 
 # the mobile: no idle logout while the desktop starts, on open ground, armed
 in_app cp "$PREFS" "$PREFS0"; kept=1
@@ -194,7 +192,7 @@ done
 tab $INV_TAB 149; within "the scythe wielded" wielded
 
 # the friend: the desktop logged in (it idles out after 5 minutes too: the probe starts at once), added to the mobile's list
-d=$(started "$server") || true
+asked=1; d=$(desktop start) || true
 [[ ${d##*$'\n'} =~ ^LOGGED_IN\ .*\ port\ ([^ ]+)\ account\ ([^ ]+)$ ]] || { fail "no desktop for the friend: ${d##*$'\n'}"; }
 port=${BASH_REMATCH[1]} friend=${BASH_REMATCH[2]}
 private "Show friends"   # the mobile is not on its list: added, it is offline
