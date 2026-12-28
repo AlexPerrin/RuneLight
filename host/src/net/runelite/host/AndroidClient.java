@@ -505,7 +505,12 @@ public class AndroidClient extends ClientStub {
     @Override public net.runelite.api.GrandExchangeOffer[] getGrandExchangeOffers() {
         return GeOffers.read();
     }
-    @Override public net.runelite.api.widgets.Widget getSelectedWidget() { return null; }
+    /** The widget whose target verb is being used (Native.targetMode: its component and CC_CREATE index), or null. */
+    @Override public net.runelite.api.widgets.Widget getSelectedWidget() {
+        int[] t = Native.targetMode();
+        if (t == null || t[0] == 0 || !Native.widgetExists(t[1])) return null;
+        return AndroidWidget.of(t[1], t[2]);
+    }
     // unverified: default (no CS2 input field focus is read from the mobile client yet; Key Remapping only checks it for null)
     @Override public net.runelite.api.widgets.Widget getFocusedInputFieldWidget() { return null; }
     /** The script VM's active component (CC_CREATE/CC_FIND), as desktop's scriptActiveWidget. Game thread. */

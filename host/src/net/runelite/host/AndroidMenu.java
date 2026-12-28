@@ -280,17 +280,20 @@ final class AndroidMenu implements Menu {
     }
 
     /**
-     * The menu an item slot under the point has, top first, as desktop builds it from the widget's
-     * ops (CC_OP identifier = op index + 1, ops past 5 low priority) with Cancel last; null if no
-     * item slot is there. For a driving plugin's virtual mouse over the game UI, where the scene
-     * pick only finds what lies beneath.
+     * The menu an item slot under the point has, top first, as desktop builds it: from the widget's
+     * ops (CC_OP identifier = op index + 1, ops past 5 low priority), or with a widget selected from
+     * its use on the slot alone; Cancel last. Null if no item slot is there. For a driving plugin's
+     * virtual mouse over the game UI, where the scene pick only finds what lies beneath.
      */
     static AndroidMenuEntry[] slotMenu(java.awt.Point p) {
         Slot s = slotAt(new net.runelite.api.Point(p.x, p.y));
         if (s == null) return null;
         List<AndroidMenuEntry> out = new ArrayList<>();
         String[] actions = s.widget.getActions();
-        if (actions != null)
+        if (Host.client().isWidgetSelected()) {
+            AndroidMenuEntry e = targetEntry(Host.client().getSelectedWidget(), s);
+            if (e != null) out.add(e);
+        } else if (actions != null)
             for (int i = 0; i < actions.length; i++) {
                 if (actions[i] == null || actions[i].isEmpty()) continue;
                 AndroidMenuEntry e = entry(s.widget, s.param0, s.param1, s.itemId);
@@ -305,6 +308,26 @@ final class AndroidMenu implements Menu {
         cancel.type = net.runelite.api.MenuAction.CANCEL;
         out.add(cancel);
         return out.toArray(new AndroidMenuEntry[0]);
+    }
+
+    /**
+     * "Use <selected> -> <item>" on a slot, or null where the game's builder (ELF 0x4d6dc8) has none: it asks
+     * bit 21 of the slot's flags (a target) and bit 5 of the selected widget's target flags, its flags >> 11
+     * (used on widgets). Both are the flags the server set (IF_SETEVENTS), which getClickMask does not read.
+     */
+    private static AndroidMenuEntry targetEntry(net.runelite.api.widgets.Widget selected, Slot s) {
+        if (selected == null || !flag(selected.getId(), selected.getIndex(), 11 + 5) || !flag(s.param1, s.param0, 21)) return null;
+        AndroidMenuEntry e = entry(s.widget, s.param0, s.param1, s.itemId);
+        e.option = selected.getTargetVerb();
+        e.target = selected.getName() + "<col=FFFFFF> -> " + s.widget.getName();  // as the game's own reads
+        e.type = net.runelite.api.MenuAction.WIDGET_TARGET_ON_WIDGET;
+        e.identifier = 0;
+        return e;
+    }
+
+    private static boolean flag(int component, int index, int bit) {
+        long flags = Native.widgetTargetFlags(component, index);
+        return flags >= 0 && (flags >> bit & 1) != 0;
     }
 
     static final int EQUIPMENT = 387;

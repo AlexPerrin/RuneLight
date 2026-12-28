@@ -93,7 +93,7 @@ final class DevMenu {
         final MenuAction type;
         final String option;
         final List<java.awt.Point> points;
-        final boolean longPress;  // widget target verb: wait for the menu a long-press opens
+        final boolean longPress;  // widget target verb or a use on a widget: wait for the menu a long-press opens
         int index, cycles;
 
         Pending(int p0, int p1, MenuAction type, int id, String option, java.awt.Point widget) {
@@ -204,11 +204,11 @@ final class DevMenu {
             Native.menuClose();
             return;
         }
-        if (type == MenuAction.WIDGET_TARGET
+        if (type == MenuAction.WIDGET_TARGET || type == MenuAction.WIDGET_TARGET_ON_WIDGET
                 || type == MenuAction.WIDGET_FIRST_OPTION || type == MenuAction.WIDGET_SECOND_OPTION
                 || type == MenuAction.WIDGET_THIRD_OPTION || type == MenuAction.WIDGET_FOURTH_OPTION
                 || type == MenuAction.WIDGET_FIFTH_OPTION) {
-            // A widget's target verb: long-press the widget (the game opens its menu), then pick the row.
+            // A widget's target verb, or a use on it: long-press the widget (the game opens its menu), then pick the row.
             java.awt.Point c = widgetPoint(p0, p1);
             if (c == null) {
                 Log.w(TAG, "menuAction: widget " + (p1 >>> 16) + ":" + (p1 & 0xffff) + "[" + p0 + "] not visible");
