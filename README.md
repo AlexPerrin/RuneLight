@@ -1,124 +1,171 @@
-# RuneLight
+<h1 align="center">
+  <img src="docs/assets/logo.svg" width="150" alt=""><br>
+  RuneLight
+</h1>
 
-**RuneLite plugins on your phone.** RuneLight repacks the official Old School RuneScape Android app so it runs unmodified
-[RuneLite](https://runelite.net) plugins natively on Android: overlays, ground-item prices, boss info, Plugin Hub
-plugins, the lot.
+<p align="center"><b>RuneLite plugins on your phone.</b></p>
 
-RuneLite has never had a mobile client. RuneLight is an independent one. It hooks the official app's game thread through
-a native library (`native/`) and embeds a Java plugin host (`host/`) that implements the RuneLite API on top of the game's
-own state, on Android's runtime. Plugins run as they do on desktop, with no per-plugin rewrites.
+<p align="center">
+RuneLight adds a plugin host to the official Old School RuneScape Android app,<br>
+so <a href="https://runelite.net">RuneLite</a> plugins run inside it: overlays, item prices, boss info, Plugin Hub plugins.
+</p>
 
-> **Status: early.** It works end to end against a private test server, and the API is largely implemented,
-> but it is not a finished product. See [Progress](#progress).
+<p align="center">
+  <a href="#status">Status</a> ·
+  <a href="#get-started">Get started</a> ·
+  <a href="#how-it-works">How it works</a> ·
+  <a href="#protocol-mapping">Protocol mapping</a> ·
+  <a href="#privacy">Privacy</a> ·
+  <a href="#contributing">Contributing</a> ·
+  <a href="#licence-and-disclaimer">Licence</a>
+</p>
+
+---
+
+> [!IMPORTANT]
+> RuneLight is for private test servers running [OpenRune](https://github.com/OpenRune/OpenRune-Server), an open-source Old School
+> RuneScape server. It is not a way to play on the official game, and it is still early software.
+
+## Status
+
+| | Working | Total | |
+|---|---:|---:|---:|
+| **RuneLite API methods** that pass when called in the running app | 1211 | 1252 | 96.7% |
+| **Core plugins** that do their job on a device | 89 | 90 | 98.9% |
+| **Plugin Hub plugins** that do their job, of those tried | 85 | 110 | 77.3% |
+| **Game packets** identified | 249 | 263 | 94.7% |
+
+The app never uses 13 of the 263 packets, so 249 of the 250 that matter are identified.
+
+[![Map of the packets and RuneLite API methods that are implemented](docs/progress.svg)](docs/progress.md)
+
+Each square is one packet or one API method. The map is generated from the code and covers the 14 main API interfaces; the
+table's first row covers all of them. More detail: [progress](docs/progress.md) and [every plugin's status](docs/plugin-host.md).
+
+**Next:** the remaining API methods, more Plugin Hub plugins, a touch-friendly plugin panel, and the GPU and 117 HD plugins.
+
+## Get started
+
+You need an arm64 Android device or emulator, `adb`, and an OpenRune server with the [Android codecs](#protocol-mapping) of the same
+game revision. RuneLight is tested against [our fork of OpenRune](https://github.com/AlexPerrin/OpenRune-Server), which has them.
+
+An app is built for one server: its address and login key are written into it. The
+[releases](https://github.com/AlexPerrin/RuneLight/releases) are built for the project's own test server, so to play on yours,
+build the app yourself.
+
+### Build it
+
+Install JDK 17 or newer, Python 3, CMake, Ninja, [apktool](https://apktool.org), and the Android NDK (r27) and SDK (platform
+`android-37.0`, build-tools `36.0.0`). You also supply the official app, build 243.3: put its two APKs under `re/` at the paths
+in [`store.sha256`](store.sha256), which also pins their checksums.
+
+```sh
+tools/setup.sh          # once: checks the tools and fetches the pinned libraries
+host/build.sh           # the plugin host
+ninja -C re/build       # the native library
+```
+
+Then put them into the app, with your server's details:
+
+```sh
+export OPENRUNE=1 LOCAL_AUTH=1
+export SERVER=<host:port>          # where the server serves jav_config
+export GAME_PORT=43594             # the game port
+export MODULUS=<256 hex digits>    # the server's public login key
+tools/repack.sh                    # writes re/out/osrs-runelite.apk
+```
+
+A correct build prints 10 lines that start with `telemetry:`, one for each [privacy patch](#privacy).
+
+### Install it
+
+```sh
+adb uninstall com.jagex.oldscape.android    # the official app is signed differently, so it has to go first
+adb install re/out/osrs-runelite.apk
+```
 
 ## How it works
 
-```
- official OSRS app (arm64)
-        │  tools/repack.sh patches and repacks it
-        v
- libosrsrl.so  ── hooks the game thread ──>  events + task queue
-        │ JNI
-        v
- Java plugin host (ART)
-   ├─ RuneLite API implementation, backed by live game memory
-   ├─ event bus, per-plugin Guice injectors, overlays, config
-   └─ java.awt / javax.sound shims so desktop plugins link unchanged
-```
+RuneLight does not emulate or rewrite the game. The official app runs as it is, and RuneLight loads beside it in the same process.
 
-Two design points:
+<p align="center"><picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/assets/architecture-dark.svg">
+  <img src="docs/assets/architecture-light.svg" alt="Inside the app, from top to bottom: plugins, RuneLight's plugin host, RuneLight's native library, and the official game engine. The engine talks to an OpenRune server, which uses RuneLight's Android codecs.">
+</picture></p>
 
-- **No client talks to Jagex or RuneScape servers.** Every APK goes through a telemetry patch (`tools/repack.sh`), and
-  the client is developed and tested against [OpenRune](https://github.com/OpenRune), an open-source OSRS server.
-- **Core plugins** come from the bundled RuneLite client jar. **Plugin Hub plugins** are built from source
-  (`host/plugins/hub/build.sh`) and converted for ART.
+| Part | What it does | Code |
+|---|---|---|
+| **Native library** | Hooks the game's own thread, so it sees every client cycle. Reads the game's state from memory, carries out actions, and draws the overlays just before each frame is shown | [`native/`](native/src) |
+| **Plugin host** | Implements the RuneLite API on that state. Gives plugins their events, settings and overlays, and stands in for the desktop Java classes that Android lacks | [`host/`](host) |
+| **Plugins** | Core plugins come from RuneLite's own client. Plugin Hub plugins are built from their source and converted for Android | [`host/plugins/`](host/plugins) |
+| **Repack** | Patches the official app: loads the native library, sets the server and turns telemetry off | [`tools/repack.sh`](tools/repack.sh) |
 
-## Usage
+## Protocol mapping
 
-Requirements: an arm64 Android device or emulator, `adb`, and a server to play on (see the OpenRune project).
+The Android app and the desktop client send the same messages, but write them differently. An OpenRune server knows the desktop
+form through [RSProt](https://github.com/blurite/rsprot), so for a phone to log in and play, someone has to work out the Android form.
+That is the protocol mapping.
 
-**Install a release**
+<p align="center"><picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/assets/protocol-dark.svg">
+  <img src="docs/assets/protocol-light.svg" alt="The packet VARP_SMALL as bytes. Desktop: 53 83 AB 00. Android: 52 00 2B 03. The opcode, the field order and the byte transforms differ.">
+</picture></p>
 
-```sh
-# get osrs-runelite-<tag>.apk from the latest GitHub release
-adb uninstall com.jagex.oldscape.android   # an installed official/Play copy has a different signer
-adb install osrs-runelite-<tag>.apk
-```
+This is `VARP_SMALL` in build 243.3, in hexadecimal and before the opcode is encrypted. The numbers change with the game's revision:
+in 241 the same Android packet was opcode 34.
 
-The release is one universal APK (arm64-v8a only). The app is Jagex's; RuneLight's part is `libosrsrl.so`, which
-holds the native hooks and the embedded plugin host.
+### How a build is mapped
 
-**Build from source**
+The answers come from the app's own code. For each new official build, the [tools](tools/protmap/README.md):
 
-```sh
-tools/setup.sh                    # once: checks the toolchain, fetches the pinned jars, configures re/build
-host/build.sh                     # Java plugin host -> host.jar
-ninja -C re/build                 # native hooks -> libosrsrl.so
-tools/repack.sh                   # patch + repack the official APK -> re/out/osrs-runelite.apk
-tools/repack.sh --install         # ...and install it on the connected device
-```
+1. **Match the code** with the previous build's. From 243.2 to 243.3, all but 4 of 23,861 functions were matched, and 420 had changed.
+2. **Read each packet's layout** from the function that reads or writes it: which bytes, in what order, under which transform.
+3. **Name the packet** by comparing its size, layout and code with the previous build and with RSProt. A near-tie is never guessed:
+   it is settled by a further fact, by a person who records the reason, or left open.
+4. **Check it** by comparing the layout read from the app with what the server's codec writes or reads. For 243.3, 190 packets
+   pass and none fail. The other 60 cannot be compared this way, and each is [listed with its reason](protmap/243.3/check.md).
+5. **Generate the codecs** as an Android module for RSProt. Those the tools cannot write safely are written by hand.
 
-You supply the official APK (`base.apk` and `split_config.arm64_v8a.apk`, build 243.3) under `re/` at the paths `store.sha256` names and pins. Toolchain: JDK 17+,
-Python 3, CMake, Ninja, the Android NDK (r27) and SDK (platform android-37.0, build-tools 36.0.0, zipalign, apksigner) and
-`apktool`. `tools/setup.sh` checks all of it and tells you what is missing; paths come from `ANDROID_SDK`, `ANDROID_NDK`,
-`APKTOOL_JAR` and `ADB` (see `tools/env.sh`). A server build also needs the server's public login modulus
-(`MODULUS=<256 hex digits> OPENRUNE=1 LOCAL_AUTH=1 tools/repack.sh`). A correct build prints 10 `telemetry:` lines,
-confirming the privacy patches applied.
+The same matching moves the native library's memory addresses to the new build, which is what keeps the hooks working after an
+app update.
 
-**Measure API coverage**
-
-```sh
-ANDROID_SERIAL=<device> tools/api-probe.sh
-```
-
-This loads a probe plugin into the running app and reports how many RuneLite API methods behave correctly on device.
-
-## Progress
-
-Client goal: **RuneLite compatibility on mobile.**
-
-| Measure | Status |
+| To see | Read |
 |---|---|
-| RuneLite API methods working on device (api-probe) | **94.1%** (1178 / 1252) |
-| Zone sub-protocols implemented | 15 / 15 |
-| Core plugins running | 89 / 90 |
-| Plugin Hub plugins running | 85 / 110 |
-| Release | v0.1.2 |
+| Every packet of build 243.3 | [`protmap/243.3/mapping.md`](protmap/243.3/mapping.md) |
+| The process, with the figures for each build | [`protmap/PROCESS.md`](protmap/PROCESS.md) |
+| The finished codecs | [`android/243`](https://github.com/AlexPerrin/rsprot/tree/android/243) in our fork of RSProt |
+| Research notes, begun on build 241.4 | [`docs/android-protocol.md`](docs/android-protocol.md) and [`docs/offsets.md`](docs/offsets.md) |
 
-Plugin and packet counts as of 2026-11-13, generated into [docs/progress.md](docs/progress.md).
+## Privacy
 
-Per-plugin status is in [docs/plugin-host.md](docs/plugin-host.md). The remaining API gaps are mostly rows the probe
-cannot exercise without a specific game state, such as clan chat or world entities, plus a few engine-side setters.
-The protocol spec ([docs/android-protocol.md](docs/android-protocol.md)) and offset map
-([docs/offsets.md](docs/offsets.md)) are attached to every release.
-
-## Roadmap
-
-- Close the remaining API gaps, and exercise the rows the probe can't reach yet.
-- More Plugin Hub plugins, prioritised by popularity.
-- **GPU plugin and 117 HD on Android** (the original stretch goals; feasibility work is under way).
-- Touch-first ergonomics for plugin UI.
-- Verify against official mechanics, not just headline numbers.
+- **Telemetry is off.** The official app contains several analytics, attribution and push services. The repack turns them off, and a
+  build that misses one of its patches fails the project's checks. [What was found and what is patched](docs/app-telemetry.md).
+- **The game connects to the server you built it for.** Always set `SERVER`: without it the repack leaves the official addresses in place.
+- **Plugins can go online.** Some fetch data such as item prices, as they do on desktop.
 
 ## Contributing
 
-Issues and PRs are welcome. To get oriented:
+Issues and pull requests are welcome.
 
-1. Read [docs/android-protocol.md](docs/android-protocol.md) for the protocol,
-   [docs/offsets.md](docs/offsets.md) for reverse-engineered addresses and [docs/plugin-host.md](docs/plugin-host.md)
-   for plugin status.
-2. Build as above and check for the 10 `telemetry:` lines.
-3. Back reverse-engineering findings with evidence (a Ghidra address, a decompile, a logcat line) in the PR so they can be reproduced.
-4. Never add code or tests that contact Jagex or RuneScape servers, and keep personal identifiers out of requests.
+- Back a reverse-engineering finding with something others can check: an address, decompiled code or a log line.
+- Never add code or tests that contact Jagex's servers.
+- Server work, such as game content, belongs in [OpenRune](https://github.com/OpenRune/OpenRune-Server).
 
-Server-side work (game content, protocol handlers) belongs in the OpenRune fork, not here.
+To measure API coverage on your own device, run `ANDROID_SERIAL=<device> tools/api-probe.sh`.
 
-## Licensing
+## Credits
 
-RuneLight's own code (`native/src`, `host/`, `tools/`) is under the **ISC licence**. See [LICENSE](LICENSE). Third-party
-components inside RuneLight's library (Dear ImGui, parts of RuneLite and its runtime libraries, fonts and shaders) are
-listed with their licences in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
+- [RuneLite](https://github.com/runelite/runelite), whose API and plugins this project brings to Android
+- [OpenRune](https://github.com/OpenRune) and [RSProt](https://github.com/blurite/rsprot), the server and the protocol library it is tested with
+- [AnyPS5](https://github.com/boykopovar/AnyPS5), whose progress map inspired ours
 
-**The official Old School RuneScape app is Jagex's property** and is not covered by this licence. RuneLight does not
-grant any rights to it. RuneLight is an independent project, not affiliated with or endorsed by Jagex Ltd or the RuneLite
-project. "Old School RuneScape" and "RuneScape" are trademarks of Jagex Ltd.
+RuneLight is developed with [RuneHarness](https://github.com/AlexPerrin/RuneHarness).
+
+## Licence and disclaimer
+
+RuneLight's own code is under the [ISC licence](LICENSE). The third-party code it includes is listed in
+[THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
+
+**The Old School RuneScape app belongs to Jagex** and is not covered by that licence. RuneLight grants no rights to it. RuneLight is an
+independent project, not affiliated with or endorsed by Jagex Ltd or RuneLite. "RuneScape" and "Old School RuneScape" are
+trademarks of Jagex Ltd.
