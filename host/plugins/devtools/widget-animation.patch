@@ -1,0 +1,80 @@
+--- a/README.md
++++ b/README.md
+@@ -121,7 +121,7 @@
+ | Tool | Description |
+ |---|---|
+ | `screenshot` | PNG of the canvas; crop to a widget (`componentId`), whole interface (`interfaceId`) or region |
+-| `get_widget` | Widget values by packed id: bounds, position, text, item, sprite, hidden, children |
++| `get_widget` | Widget values by packed id: bounds, position, text, item, sprite, model, animation, hidden, children |
+ | `dump_interface` | Every component of an interface with positions/sizes/text — diff two dumps to spot layout changes |
+ | `list_interfaces` | Interface ids currently loaded and visible |
+ | `get_widget_at` | Deepest visible widget at a canvas pixel, with parent chain |
+@@ -300,7 +300,7 @@
+ 
+ | Tool | Description |
+ |---|---|
+-| `get_dialogue` | Current dialogue: NPC/player text, options menu, message box, item box (of one item or two), input prompt |
++| `get_dialogue` | Current dialogue: NPC/player text and the speaker's head animation, options menu, message box, item box (of one item or two), input prompt |
+ | `continue_dialogue` | Press space, return the new dialogue state as soon as it changes |
+ | `select_option` | Pick a numbered dialogue option, return the new state |
+ | `enter_input` | Type into an open chatbox input (string/amount) and press Enter |
+--- a/src/main/java/com/openrune/devtools/McpTools.java
++++ b/src/main/java/com/openrune/devtools/McpTools.java
+@@ -248,7 +248,7 @@
+ 			this::screenshot);
+ 
+ 		register("get_widget",
+-			"Get a widget's values by packed component id: bounds, relative/original position, text, item, sprite, hidden state and children.",
++			"Get a widget's values by packed component id: bounds, relative/original position, text, item, sprite, model and the animation it plays, hidden state and children.",
+ 			schema(props(
+ 				"componentId", "integer", "Packed component id (interfaceId << 16 | childId)",
+ 				"childIndex", "integer", "Optional dynamic child index",
+@@ -571,7 +571,7 @@
+ 		// ---- dialogue ----
+ 
+ 		register("get_dialogue",
+-			"Read the current dialogue state: NPC/player dialogue text and speaker, numbered options menu, message box, item dialog, or open chatbox input prompt.",
++			"Read the current dialogue state: NPC/player dialogue text, speaker and the animation the speaker's head plays, numbered options menu, message box, item dialog, or open chatbox input prompt.",
+ 			schema(props()),
+ 			args -> textResult(onClientThread(this::readDialogue)));
+ 
+@@ -2701,6 +2701,7 @@
+ 				o.addProperty("speaker", name.getText());
+ 			}
+ 			o.addProperty("text", npcText.getText());
++			addAnimation(o, client.getWidget(InterfaceID.ChatLeft.HEAD));
+ 			o.addProperty("canContinue", visible(client.getWidget(InterfaceID.ChatLeft.CONTINUE)));
+ 			return o;
+ 		}
+@@ -2715,6 +2716,7 @@
+ 				o.addProperty("speaker", name.getText());
+ 			}
+ 			o.addProperty("text", playerText.getText());
++			addAnimation(o, client.getWidget(InterfaceID.ChatRight.HEAD));
+ 			o.addProperty("canContinue", visible(client.getWidget(InterfaceID.ChatRight.CONTINUE)));
+ 			return o;
+ 		}
+@@ -7518,6 +7520,15 @@
+ 		return w;
+ 	}
+ 
++	/** The sequence a widget's model plays, where it has one. */
++	private static void addAnimation(JsonObject o, Widget w)
++	{
++		if (w != null && w.getAnimationId() != -1)
++		{
++			o.addProperty("animationId", w.getAnimationId());
++		}
++	}
++
+ 	private JsonObject describeWidget(Widget w, int depth, boolean includeHidden)
+ 	{
+ 		JsonObject o = new JsonObject();
+@@ -7582,6 +7593,7 @@
+ 		{
+ 			o.addProperty("modelId", w.getModelId());
+ 		}
++		addAnimation(o, w);
+ 		if (depth > 0)
+ 		{
+ 			Widget[] dynamic = w.getDynamicChildren();
