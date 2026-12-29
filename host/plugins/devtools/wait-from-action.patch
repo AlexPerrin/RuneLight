@@ -1,0 +1,694 @@
+diff --git a/README.md b/README.md
+index 68c17e9..038b198 100644
+--- a/README.md
++++ b/README.md
+@@ -339,7 +339,7 @@ listed — use `item_action`/`invoke_menu_action` for those deliberately.
+ 
+ | Tool | Description |
+ |---|---|
+-| `wait_for` | Block until a condition: idle, at_tile, npc_dead, dialogue, interface_open/closed, chat_message, hitsplat, projectile, animation, spotanim, var (exact value, or omit `value` for any change), stat (level change), menu (menu open), game_state, object_spawn/despawn, interacting (target change), gfx (ground graphic), hintarrow, in_combat/out_of_combat, prayer, ticks, spawn/despawn/transform, loot, overhead, xp, container (exact item count in `value`, or omit it for any change), action, world — checked every 100ms via an early-exit event scan, returns immediately when met. Event-based conditions only see new events after the call starts |
++| `wait_for` | Block until a condition: idle, at_tile, npc_dead, dialogue, interface_open/closed, chat_message, hitsplat, projectile, animation, spotanim, var (exact value, or omit `value` for any change), stat (level change), menu (menu open), game_state, object_spawn/despawn, interacting (target change), gfx (ground graphic), hintarrow, in_combat/out_of_combat, prayer, ticks, spawn/despawn/transform, loot, overhead, xp, container (exact item count in `value`, or omit it for any change), action, world — checked every 100ms via an early-exit event scan, returns immediately when met. Counts from the last action, not from the call: events from its start on, changes against the values at its start; a wait that ended moves on, so the next one asks for something new. `ticks` counts from the call |
+ 
+ All history tools report a `dropped` count — how many events were evicted from
+ the bounded buffer — so truncation is visible instead of silent.
+diff --git a/src/main/java/com/openrune/devtools/McpEventRecorder.java b/src/main/java/com/openrune/devtools/McpEventRecorder.java
+index 7d4e4d2..1875b3f 100644
+--- a/src/main/java/com/openrune/devtools/McpEventRecorder.java
++++ b/src/main/java/com/openrune/devtools/McpEventRecorder.java
+@@ -97,6 +97,7 @@ class McpEventRecorder
+ 	private final Map<Integer, Map<Integer, Integer>> lastContainerContents = new HashMap<>();
+ 	private final Map<String, Long> droppedByChannel = new HashMap<>();
+ 	private long seq = 1;
++	private long sessionSeq = 1;
+ 	private int lastHitOnMeTick = -1;
+ 	private int lastMyHitTick = -1;
+ 
+@@ -132,6 +133,7 @@ class McpEventRecorder
+ 		social.clear();
+ 		world.clear();
+ 		droppedByChannel.clear();
++		sessionSeq = ++seq;
+ 		lastHitOnMeTick = -1;
+ 		lastMyHitTick = -1;
+ 	}
+@@ -1098,27 +1100,16 @@ class McpEventRecorder
+ 	}
+ 
+ 	/**
+-	 * First (newest) event in a channel since {@code cutoffMs} matching {@code predicate},
+-	 * or null. Early-exit scan for wait_for conditions — building a full history
+-	 * response every poll would iterate and allocate thousands of objects on the
+-	 * client thread.
++	 * First event in a channel from {@code fromSeq} on matching {@code predicate}, or null. For wait_for
++	 * conditions: the oldest, so that a second wait still finds the next one, and without building a full
++	 * history response at every poll on the client thread.
+ 	 */
+-	synchronized JsonObject firstEventSince(String channel, long cutoffMs,
++	synchronized JsonObject firstEventSince(String channel, long fromSeq,
+ 		java.util.function.Predicate<JsonObject> predicate)
+ 	{
+-		Deque<JsonObject> buffer = channelBuffers().get(channel);
+-		if (buffer == null)
+-		{
+-			return null;
+-		}
+-		for (java.util.Iterator<JsonObject> it = buffer.descendingIterator(); it.hasNext();)
++		for (JsonObject entry : channelBuffers().getOrDefault(channel, new ArrayDeque<>()))
+ 		{
+-			JsonObject entry = it.next();
+-			if (entry.get("timeMs").getAsLong() < cutoffMs)
+-			{
+-				break;
+-			}
+-			if (predicate.test(entry))
++			if (entry.get("seq").getAsLong() >= fromSeq && predicate.test(entry))
+ 			{
+ 				return entry;
+ 			}
+@@ -1126,6 +1117,36 @@ class McpEventRecorder
+ 		return null;
+ 	}
+ 
++	/** The seq the next event gets. */
++	synchronized long nextSeq()
++	{
++		return seq;
++	}
++
++	/** Whether no logout or world hop came since {@code fromSeq}. */
++	synchronized boolean sameSessionSince(long fromSeq)
++	{
++		return sessionSeq <= fromSeq;
++	}
++
++	/** What changed a var, a stat or a container from {@code fromSeq} on and before {@code toSeq}, in order for each. */
++	synchronized List<JsonObject> eventsBetween(long fromSeq, long toSeq)
++	{
++		List<JsonObject> matched = new ArrayList<>();
++		for (Deque<JsonObject> buffer : List.of(vars, varcs, experience, containers))
++		{
++			for (JsonObject entry : buffer)
++			{
++				long at = entry.get("seq").getAsLong();
++				if (at >= fromSeq && at < toSeq)
++				{
++					matched.add(entry);
++				}
++			}
++		}
++		return matched;
++	}
++
+ 	private static JsonArray quantityChanges(Map<Integer, Integer> before, Map<Integer, Integer> after)
+ 	{
+ 		Set<Integer> itemIds = new HashSet<>(before.keySet());
+diff --git a/src/main/java/com/openrune/devtools/McpTools.java b/src/main/java/com/openrune/devtools/McpTools.java
+index d486d74..55d60f8 100644
+--- a/src/main/java/com/openrune/devtools/McpTools.java
++++ b/src/main/java/com/openrune/devtools/McpTools.java
+@@ -60,6 +60,7 @@ import java.util.concurrent.ExecutionException;
+ import java.util.concurrent.TimeUnit;
+ import java.util.concurrent.CountDownLatch;
+ import java.util.concurrent.atomic.AtomicReference;
++import java.util.function.Predicate;
+ import java.util.function.Supplier;
+ import javax.imageio.ImageIO;
+ import javax.swing.SwingUtilities;
+@@ -118,6 +119,11 @@ class McpTools
+ 	private static final Set<String> DEFAULT_TIMELINE_CHANNELS = Set.of(
+ 		"var", "projectile", "effect", "chat", "combat", "experience", "container", "sound",
+ 		"interface", "action");
++	/** The tools that do nothing in the game, beside the get_, list_ and _def ones. Any other is an action. */
++	private static final Set<String> READINGS = Set.of(
++		"screenshot", "compare_screenshot", "dump_interface", "search_interfaces", "observe", "snapshot_state",
++		"diff_state", "is_walkable", "find_path", "db_table", "item_sprite", "mark_tile", "mark_widget",
++		"clear_marks", "set_hint_arrow", "clear_hint_arrow");
+ 
+ 	private final Client client;
+ 	private final ClientThread clientThread;
+@@ -125,6 +131,8 @@ class McpTools
+ 	private final McpEventRecorder recorder;
+ 	private final McpMarkerOverlay markerOverlay;
+ 	private final Map<String, ToolDef> tools = new LinkedHashMap<>();
++	/** From where a wait_for counts; null before the first action and wait. */
++	private volatile McpWaitMark mark;
+ 
+ 	McpTools(Client client, ClientThread clientThread, DrawManager drawManager, McpEventRecorder recorder)
+ 	{
+@@ -189,11 +197,23 @@ class McpTools
+ 				}
+ 			}
+ 		}
++		if (isAction(name))
++		{
++			mark = onClientThread(() -> new McpWaitMark(client, recorder, recorder.nextSeq()));
++		}
+ 		// An MCP answer is its content: a handler that returns its bare result has it wrapped here.
+ 		JsonObject result = def.handler.run(args);
+ 		return result.has("content") ? result : textResult(result);
+ 	}
+ 
++	/** Whether a wait_for after this tool counts from it: run_batch and act call theirs through callTool. */
++	private static boolean isAction(String name)
++	{
++		return !name.equals("wait_for") && !name.equals("run_batch") && !name.equals("act")
++			&& !name.startsWith("get_") && !name.startsWith("list_") && !name.endsWith("_def")
++			&& !READINGS.contains(name);
++	}
++
+ 	/** Registered tool names, for the dashboard filter. */
+ 	JsonArray toolNames()
+ 	{
+@@ -1231,7 +1251,7 @@ class McpTools
+ 			historySchema(), args -> channelHistoryTool("world", args));
+ 
+ 		register("wait_for",
+-			"Block until a game condition is met, checked every 100ms - returns the moment it happens. Use this after walk_to/interact/attack instead of taking screenshots or guessing delays. Event-based conditions only see NEW events since the call started. Returns met:false with current state on timeout.",
++			"Block until a game condition is met, checked every 100ms - returns the moment it happens. Use this after walk_to/interact/attack instead of taking screenshots or guessing delays. Counts from the last action, not from this call: an event from that action's start on, a change against the value at its start, so an answer that came before the call is not missed; readings in between change nothing. A wait that ended moves on: the next one counts events from just past the event that met it, and compares changes with the values at its end (or at that event). ticks counts from the call. Returns met:false with current state on timeout.",
+ 			schema(props(
+ 				"condition", "string", "What to wait for: idle, at_tile, npc_dead, dialogue, interface_open / interface_closed, chat_message, hitsplat, projectile, animation, spotanim, var, in_combat / out_of_combat, prayer, ticks, spawn / despawn / transform, loot, overhead, xp, container, action, world, stat, menu, game_state, object_spawn / object_despawn, interacting, gfx, hintarrow",
+ 				"timeoutMs", "integer", "Give up after this long (default 10000, max 60000)",
+@@ -1247,7 +1267,7 @@ class McpTools
+ 				"projectileId", "integer", "projectile: exact projectile (gfx) id to wait for",
+ 				"type", "string", "var: varbit, varp, varcint or varcstr",
+ 				"id", "integer", "var: varbit/varp/varc id",
+-				"value", "integer", "var/container: value or item count to wait for (exact match, met at once if it already holds; omit to wait for ANY change from baseline)",
++				"value", "integer", "var/container: value or item count to wait for (exact match, met at once if it already holds; omit to wait for ANY change since the last action or wait)",
+ 				"prayer", "string", "prayer: Prayer enum name, e.g. PROTECT_FROM_MAGIC",
+ 				"on", "boolean", "prayer: wait for active (default true) or inactive",
+ 				"skill", "string", "xp/stat: skill name, e.g. ATTACK (stat waits for any boosted/real level change)",
+@@ -6620,17 +6640,60 @@ class McpTools
+ 		});
+ 	}
+ 
++	/** One wait_for call: from where it counts, and the event that met it, if its condition is one on an event. */
++	private final class Wait
++	{
++		final McpWaitMark from;
++		final int startTick = client.getTickCount();
++		JsonObject hit;
++
++		Wait()
++		{
++			if (mark == null)
++			{
++				mark = new McpWaitMark(client, recorder, recorder.nextSeq());
++			}
++			from = mark;
++		}
++
++		JsonObject firstEvent(String channel, Predicate<JsonObject> predicate)
++		{
++			hit = recorder.firstEventSince(channel, from.fromSeq, predicate);
++			return hit;
++		}
++
++		/** Moves the mark on, in the same look that ended the wait: the next one asks for something new. */
++		void end()
++		{
++			McpWaitMark next = hit != null ? from.past(hit, client, recorder)
++				: new McpWaitMark(client, recorder, from.fromSeq);
++			if (mark == from) // else an action began meanwhile, and its mark stands
++			{
++				mark = next;
++			}
++		}
++	}
++
+ 	private JsonObject waitFor(JsonObject args) throws Exception
+ 	{
+ 		String condition = args.get("condition").getAsString();
+ 		long timeout = Math.min(optInt(args, "timeoutMs", 10_000), 60_000);
+ 		long start = System.currentTimeMillis();
+ 		long deadline = start + timeout;
+-		int startTick = onClientThread(() -> client.getTickCount());
++		Wait wait = onClientThread(Wait::new);
+ 		while (true)
+ 		{
+-			JsonObject state = onClientThread(() -> checkCondition(condition, args, start, startTick));
+-			if (state.get("met").getAsBoolean() || System.currentTimeMillis() >= deadline)
++			boolean last = System.currentTimeMillis() >= deadline;
++			JsonObject state = onClientThread(() ->
++			{
++				JsonObject seen = checkCondition(condition, args, wait);
++				if (last || seen.get("met").getAsBoolean())
++				{
++					wait.end();
++				}
++				return seen;
++			});
++			if (last || state.get("met").getAsBoolean())
+ 			{
+ 				state.addProperty("condition", condition);
+ 				state.addProperty("waitedMs", System.currentTimeMillis() - start);
+@@ -6643,7 +6706,7 @@ class McpTools
+ 	/**
+ 	 * Evaluate a wait_for condition. Must be called on the client thread.
+ 	 */
+-	private JsonObject checkCondition(String condition, JsonObject args, long startMs, int startTick)
++	private JsonObject checkCondition(String condition, JsonObject args, Wait wait)
+ 	{
+ 		JsonObject o = new JsonObject();
+ 		boolean met;
+@@ -6704,7 +6767,7 @@ class McpTools
+ 			case "chat_message":
+ 			{
+ 				String contains = args.get("textContains").getAsString().toLowerCase();
+-				JsonObject hit = recorder.firstEventSince("chat", startMs, e ->
++				JsonObject hit = wait.firstEvent("chat", e ->
+ 					e.has("message") && e.get("message").getAsString().toLowerCase().contains(contains));
+ 				met = hit != null;
+ 				if (hit != null)
+@@ -6716,7 +6779,7 @@ class McpTools
+ 			case "hitsplat":
+ 			{
+ 				String actorFilter = args.has("actorName") ? args.get("actorName").getAsString().toLowerCase() : null;
+-				JsonObject hit = recorder.firstEventSince("combat", startMs, e ->
++				JsonObject hit = wait.firstEvent("combat", e ->
+ 					actorFilter == null || (e.has("actor")
+ 						&& e.get("actor").getAsString().toLowerCase().contains(actorFilter)));
+ 				met = hit != null;
+@@ -6729,7 +6792,7 @@ class McpTools
+ 			case "projectile":
+ 			{
+ 				Integer projectileId = args.has("projectileId") ? args.get("projectileId").getAsInt() : null;
+-				JsonObject hit = recorder.firstEventSince("projectile", startMs, e ->
++				JsonObject hit = wait.firstEvent("projectile", e ->
+ 					projectileId == null || e.get("projectileId").getAsInt() == projectileId);
+ 				met = hit != null;
+ 				if (hit != null)
+@@ -6745,7 +6808,7 @@ class McpTools
+ 				String actorFilter = args.has("actorName") ? args.get("actorName").getAsString().toLowerCase()
+ 					: args.has("npcName") ? args.get("npcName").getAsString().toLowerCase() : null;
+ 				Integer wantedId = args.has("animationId") ? args.get("animationId").getAsInt() : null;
+-				JsonObject hit = recorder.firstEventSince("effect", startMs, e ->
++				JsonObject hit = wait.firstEvent("effect", e ->
+ 				{
+ 					if (!kind.equals(e.get("kind").getAsString()))
+ 					{
+@@ -6789,16 +6852,20 @@ class McpTools
+ 				String type = args.get("type").getAsString();
+ 				int id = args.get("id").getAsInt();
+ 				int current;
++				int baseline;
+ 				switch (type)
+ 				{
+ 					case "varbit":
+ 						current = client.getVarbitValue(id);
++						baseline = wait.from.varbit(client, id);
+ 						break;
+ 					case "varp":
+ 						current = client.getVarpValue(id);
++						baseline = wait.from.varp(id);
+ 						break;
+ 					case "varcint":
+ 						current = client.getVarcIntValue(id);
++						baseline = wait.from.varcInt(id);
+ 						break;
+ 					default:
+ 						throw new IllegalArgumentException("var condition supports varbit, varp, varcint (not " + type + ")");
+@@ -6809,13 +6876,9 @@ class McpTools
+ 				}
+ 				else
+ 				{
+-					// No expected value: wait for ANY change from the call-time baseline.
+-					if (!args.has("_baselineVar"))
+-					{
+-						args.addProperty("_baselineVar", current);
+-					}
+-					met = current != args.get("_baselineVar").getAsInt();
+-					o.addProperty("baseline", args.get("_baselineVar").getAsInt());
++					// No expected value: wait for ANY change from the mark.
++					met = current != baseline;
++					o.addProperty("baseline", baseline);
+ 				}
+ 				o.addProperty("current", current);
+ 				break;
+@@ -6832,16 +6895,10 @@ class McpTools
+ 				{
+ 					throw new IllegalArgumentException("Unknown skill: " + skillName);
+ 				}
+-				if (!args.has("_baselineStat"))
+-				{
+-					args.addProperty("_baselineStat", client.getBoostedSkillLevel(skill));
+-					args.addProperty("_baselineLevel", client.getRealSkillLevel(skill));
+-				}
+ 				int boosted = client.getBoostedSkillLevel(skill);
+ 				int real = client.getRealSkillLevel(skill);
+-				met = boosted != args.get("_baselineStat").getAsInt()
+-					|| real != args.get("_baselineLevel").getAsInt();
+-				o.addProperty("baselineBoosted", args.get("_baselineStat").getAsInt());
++				met = boosted != wait.from.boostedLevel(skill) || real != wait.from.level(skill);
++				o.addProperty("baselineBoosted", wait.from.boostedLevel(skill));
+ 				o.addProperty("boostedLevel", boosted);
+ 				o.addProperty("level", real);
+ 				break;
+@@ -6867,7 +6924,7 @@ class McpTools
+ 				String kind = "object_spawn".equals(condition) ? "spawned" : "despawned";
+ 				Integer objectId = args.has("objectId") ? args.get("objectId").getAsInt() : null;
+ 				String nameFilter = args.has("objectName") ? args.get("objectName").getAsString().toLowerCase() : null;
+-				JsonObject hit = recorder.firstEventSince("object", startMs, e ->
++				JsonObject hit = wait.firstEvent("object", e ->
+ 					kind.equals(e.get("kind").getAsString())
+ 						&& (objectId == null || e.get("objectId").getAsInt() == objectId)
+ 						&& (nameFilter == null || (e.has("name")
+@@ -6883,7 +6940,7 @@ class McpTools
+ 			{
+ 				String source = args.has("source") ? args.get("source").getAsString().toLowerCase() : null;
+ 				String target = args.has("target") ? args.get("target").getAsString().toLowerCase() : null;
+-				JsonObject hit = recorder.firstEventSince("interact", startMs, e ->
++				JsonObject hit = wait.firstEvent("interact", e ->
+ 					(source == null || (e.has("source")
+ 						&& e.get("source").getAsString().toLowerCase().contains(source)))
+ 						&& (target == null || (e.has("target")
+@@ -6898,7 +6955,7 @@ class McpTools
+ 			case "gfx":
+ 			{
+ 				Integer gfxId = args.has("gfxId") ? args.get("gfxId").getAsInt() : null;
+-				JsonObject hit = recorder.firstEventSince("gfx", startMs, e ->
++				JsonObject hit = wait.firstEvent("gfx", e ->
+ 					gfxId == null || e.get("gfxId").getAsInt() == gfxId);
+ 				met = hit != null;
+ 				if (hit != null)
+@@ -6933,7 +6990,7 @@ class McpTools
+ 			case "ticks":
+ 			{
+ 				int wanted = args.get("value").getAsInt();
+-				int elapsed = client.getTickCount() - startTick;
++				int elapsed = client.getTickCount() - wait.startTick;
+ 				met = elapsed >= wanted;
+ 				o.addProperty("elapsedTicks", elapsed);
+ 				break;
+@@ -6944,7 +7001,7 @@ class McpTools
+ 			{
+ 				String nameFilter = args.has("actorName") ? args.get("actorName").getAsString().toLowerCase()
+ 					: args.has("npcName") ? args.get("npcName").getAsString().toLowerCase() : null;
+-				JsonObject hit = recorder.firstEventSince("spawn", startMs, e ->
++				JsonObject hit = wait.firstEvent("spawn", e ->
+ 					condition.equalsIgnoreCase(e.get("kind").getAsString())
+ 						&& (nameFilter == null || (e.has("name")
+ 							&& e.get("name").getAsString().toLowerCase().contains(nameFilter))));
+@@ -6959,7 +7016,7 @@ class McpTools
+ 			{
+ 				String nameFilter = args.has("itemName") ? args.get("itemName").getAsString().toLowerCase()
+ 					: args.has("actorName") ? args.get("actorName").getAsString().toLowerCase() : null;
+-				JsonObject hit = recorder.firstEventSince("loot", startMs, e ->
++				JsonObject hit = wait.firstEvent("loot", e ->
+ 					"spawned".equals(e.get("kind").getAsString())
+ 						&& (nameFilter == null || (e.has("name")
+ 							&& e.get("name").getAsString().toLowerCase().contains(nameFilter))));
+@@ -6974,7 +7031,7 @@ class McpTools
+ 			{
+ 				String filter = args.has("textContains") ? args.get("textContains").getAsString().toLowerCase()
+ 					: args.has("actorName") ? args.get("actorName").getAsString().toLowerCase() : null;
+-				JsonObject hit = recorder.firstEventSince("overhead", startMs, e ->
++				JsonObject hit = wait.firstEvent("overhead", e ->
+ 				{
+ 					if (filter == null)
+ 					{
+@@ -7003,11 +7060,7 @@ class McpTools
+ 				{
+ 					throw new IllegalArgumentException("Unknown skill: " + skillName);
+ 				}
+-				if (!args.has("_baselineXp"))
+-				{
+-					args.addProperty("_baselineXp", client.getSkillExperience(skill));
+-				}
+-				int baseline = args.get("_baselineXp").getAsInt();
++				int baseline = wait.from.xp(skill);
+ 				int current = client.getSkillExperience(skill);
+ 				int wanted = args.has("amount") ? args.get("amount").getAsInt() : 1;
+ 				met = current - baseline >= wanted;
+@@ -7023,12 +7076,7 @@ class McpTools
+ 				int itemId = args.get("itemId").getAsInt();
+ 				ItemContainer container = client.getItemContainer(containerId);
+ 				int current = container != null ? container.count(itemId) : 0;
+-				if (!args.has("_baselineCount"))
+-				{
+-					args.addProperty("_baselineCount", current);
+-				}
+-				int baseline = args.get("_baselineCount").getAsInt();
+-				// The baseline is the count at the first look: an item that arrived before it is no change.
++				int baseline = wait.from.count(containerId, itemId);
+ 				met = args.has("value") ? current == args.get("value").getAsInt() : current != baseline;
+ 				o.addProperty("containerId", containerId);
+ 				o.addProperty("itemId", itemId);
+@@ -7041,7 +7089,7 @@ class McpTools
+ 			{
+ 				String filter = args.has("textContains") ? args.get("textContains").getAsString().toLowerCase()
+ 					: args.has("filter") ? args.get("filter").getAsString().toLowerCase() : null;
+-				JsonObject hit = recorder.firstEventSince("action", startMs, e ->
++				JsonObject hit = wait.firstEvent("action", e ->
+ 				{
+ 					if (filter == null)
+ 					{
+@@ -7061,11 +7109,7 @@ class McpTools
+ 			}
+ 			case "world":
+ 			{
+-				if (!args.has("_baselineWorld"))
+-				{
+-					args.addProperty("_baselineWorld", client.getWorld());
+-				}
+-				int baseline = args.get("_baselineWorld").getAsInt();
++				int baseline = wait.from.world;
+ 				int current = client.getWorld();
+ 				met = current != baseline;
+ 				o.addProperty("baselineWorld", baseline);
+diff --git a/src/main/java/com/openrune/devtools/McpWaitMark.java b/src/main/java/com/openrune/devtools/McpWaitMark.java
+new file mode 100644
+index 0000000..ab3c97b
+--- /dev/null
++++ b/src/main/java/com/openrune/devtools/McpWaitMark.java
+@@ -0,0 +1,195 @@
++/*
++ * Copyright (c) 2026, Mark7625
++ * All rights reserved.
++ *
++ * Redistribution and use in source and binary forms, with or without
++ * modification, are permitted provided that the following conditions are met:
++ *
++ * 1. Redistributions of source code must retain the above copyright notice, this
++ *    list of conditions and the following disclaimer.
++ * 2. Redistributions in binary form must reproduce the above copyright notice,
++ *    this list of conditions and the following disclaimer in the documentation
++ *    and/or other materials provided with the distribution.
++ *
++ * THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS" AND
++ * ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE IMPLIED
++ * WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE ARE
++ * DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT OWNER OR CONTRIBUTORS BE LIABLE FOR
++ * ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES
++ * (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES;
++ * LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND
++ * ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
++ * (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF THIS
++ * SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
++ */
++package com.openrune.devtools;
++
++import com.google.gson.JsonElement;
++import com.google.gson.JsonObject;
++import java.util.HashMap;
++import java.util.Map;
++import net.runelite.api.Client;
++import net.runelite.api.Item;
++import net.runelite.api.ItemContainer;
++import net.runelite.api.Skill;
++
++/**
++ * What a wait_for may count: the events from {@link #fromSeq} on, and changes against the values held here.
++ * Set at the start of each action and moved on by each wait that ends, so an answer that comes before the
++ * wait's own call is still counted. Never changed once it is McpTools' mark; built on the client thread.
++ */
++final class McpWaitMark
++{
++	/** The first event that counts. */
++	final long fromSeq;
++	final int world;
++	/** The first event that came after the values below were read. */
++	private final long readSeq;
++	private final int[] varps;
++	private final Map<Integer, Object> varcs;
++	/** By skill name: xp, real level, boosted level. */
++	private final Map<String, int[]> stats = new HashMap<>();
++	private final Map<Integer, Map<Integer, Integer>> containers = new HashMap<>();
++
++	/** Events from {@code fromSeq} on, and the values of now. */
++	McpWaitMark(Client client, McpEventRecorder recorder, long fromSeq)
++	{
++		this.fromSeq = fromSeq;
++		readSeq = recorder.nextSeq();
++		world = client.getWorld();
++		int[] live = client.getVarps();
++		varps = live != null ? live.clone() : new int[0];
++		varcs = new HashMap<>(client.getVarcMap());
++		for (Skill skill : Skill.values())
++		{
++			stats.put(skill.getName(), new int[]{client.getSkillExperience(skill),
++				client.getRealSkillLevel(skill), client.getBoostedSkillLevel(skill)});
++		}
++		for (ItemContainer container : client.getItemContainers())
++		{
++			if (container == null)
++			{
++				continue;
++			}
++			Map<Integer, Integer> counts = new HashMap<>();
++			for (Item item : container.getItems())
++			{
++				if (item != null && item.getId() != -1)
++				{
++					counts.merge(item.getId(), item.getQuantity(), Integer::sum);
++				}
++			}
++			containers.put(container.getId(), counts);
++		}
++	}
++
++	/**
++	 * The mark just past {@code hit}, the event that met a wait: the values are those of that moment, not of
++	 * the wait's look, which comes later. A value whose first sight the recorder does not report (a container
++	 * just opened, a new session's) is taken as it is now.
++	 */
++	McpWaitMark past(JsonObject hit, Client client, McpEventRecorder recorder)
++	{
++		long next = hit.get("seq").getAsLong() + 1;
++		McpWaitMark moved = new McpWaitMark(client, recorder, next);
++		if (!recorder.sameSessionSince(readSeq))
++		{
++			return moved;
++		}
++		McpWaitMark then = new McpWaitMark(this, next);
++		moved.containers.forEach(then.containers::putIfAbsent);
++		recorder.eventsBetween(readSeq, next).forEach(then::apply);
++		return then;
++	}
++
++	/** A copy of {@code from}'s values, as of the event before {@code next}. */
++	private McpWaitMark(McpWaitMark from, long next)
++	{
++		fromSeq = next;
++		readSeq = next;
++		world = from.world;
++		varps = from.varps.clone();
++		varcs = new HashMap<>(from.varcs);
++		from.stats.forEach((skill, values) -> stats.put(skill, values.clone()));
++		from.containers.forEach((id, counts) -> containers.put(id, new HashMap<>(counts)));
++	}
++
++	private void apply(JsonObject event)
++	{
++		switch (event.get("channel").getAsString())
++		{
++			case "var":
++			{
++				int id = event.get("id").getAsInt();
++				String type = event.get("type").getAsString();
++				if ("varcint".equals(type))
++				{
++					varcs.put(id, event.get("value").getAsInt());
++				}
++				else if ("varp".equals(type) && id < varps.length)
++				{
++					varps[id] = event.get("value").getAsInt();
++				}
++				break;
++			}
++			case "experience":
++			{
++				if (!event.has("fake"))
++				{
++					stats.put(event.get("skill").getAsString(), new int[]{event.get("xp").getAsInt(),
++						event.get("level").getAsInt(), event.get("boostedLevel").getAsInt()});
++				}
++				break;
++			}
++			case "container":
++			{
++				Map<Integer, Integer> counts = containers.computeIfAbsent(
++					event.get("containerId").getAsInt(), id -> new HashMap<>());
++				for (JsonElement change : event.getAsJsonArray("changes"))
++				{
++					JsonObject c = change.getAsJsonObject();
++					counts.put(c.get("itemId").getAsInt(), c.get("now").getAsInt());
++				}
++				break;
++			}
++			default:
++				break;
++		}
++	}
++
++	int varp(int id)
++	{
++		return id >= 0 && id < varps.length ? varps[id] : 0;
++	}
++
++	int varbit(Client client, int id)
++	{
++		return varps.length > 0 ? client.getVarbitValue(varps, id) : 0;
++	}
++
++	int varcInt(int id)
++	{
++		Object value = varcs.get(id);
++		return value instanceof Integer ? (Integer) value : 0;
++	}
++
++	int xp(Skill skill)
++	{
++		return stats.get(skill.getName())[0];
++	}
++
++	int level(Skill skill)
++	{
++		return stats.get(skill.getName())[1];
++	}
++
++	int boostedLevel(Skill skill)
++	{
++		return stats.get(skill.getName())[2];
++	}
++
++	int count(int containerId, int itemId)
++	{
++		return containers.getOrDefault(containerId, Map.of()).getOrDefault(itemId, 0);
++	}
++}
+diff --git a/src/test/java/com/openrune/devtools/McpEventRecorderTest.java b/src/test/java/com/openrune/devtools/McpEventRecorderTest.java
+index 34be61a..7d6de61 100644
+--- a/src/test/java/com/openrune/devtools/McpEventRecorderTest.java
++++ b/src/test/java/com/openrune/devtools/McpEventRecorderTest.java
+@@ -283,24 +283,25 @@ class McpEventRecorderTest
+ 	}
+ 
+ 	@Test
+-	void firstEventSinceReturnsNewestMatchAndRespectsCutoff()
++	void firstEventSinceReturnsOldestMatchFromSeq()
+ 	{
+ 		recorder.recordChat("GAMEMESSAGE", null, null, "first", 1);
+ 		recorder.recordChat("GAMEMESSAGE", null, null, "second", 2);
+ 		recorder.recordChat("GAMEMESSAGE", null, null, "third", 3);
+ 
+-		// Newest matching event wins.
++		// Oldest matching event wins.
+ 		JsonObject hit = recorder.firstEventSince("chat", 0, e -> true);
+-		assertEquals("third", hit.get("message").getAsString());
++		assertEquals("first", hit.get("message").getAsString());
+ 
+ 		// Predicate is honoured.
+ 		assertEquals("first", recorder.firstEventSince("chat", 0,
+ 			e -> e.get("message").getAsString().equals("first")).get("message").getAsString());
+ 		assertNull(recorder.firstEventSince("chat", 0, e -> false));
+ 
+-		// Cutoff excludes everything older than it.
+-		long cutoff = System.currentTimeMillis() + 60_000;
+-		assertNull(recorder.firstEventSince("chat", cutoff, e -> true));
++		// Everything before the seq is excluded.
++		assertEquals("second", recorder.firstEventSince("chat", hit.get("seq").getAsLong() + 1, e -> true)
++			.get("message").getAsString());
++		assertNull(recorder.firstEventSince("chat", recorder.nextSeq(), e -> true));
+ 
+ 		// Unknown channel is a miss, not an error.
+ 		assertNull(recorder.firstEventSince("bogus", 0, e -> true));
