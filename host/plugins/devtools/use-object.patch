@@ -1,0 +1,342 @@
+diff --git a/README.md b/README.md
+index c90bd8c..38ed81c 100644
+--- a/README.md
++++ b/README.md
+@@ -174,7 +174,7 @@ anything by itself.
+ | `get_npc_menu` | Hover an NPC and read its live right-click menu, incl. server-added options |
+ | `click_menu_option` | Click an entry of the currently built mini-menu |
+ | `item_action` | Right-click an inventory item and invoke an option (Drop, Eat, Wield...) in one call — no screenshot needed; the inventory tab must be visible |
+-| `interact_object` | Nearest matching object, hover, click option (Chop down, Mine, Open...) |
++| `interact_object` | Nearest matching object, hover, play its own option (Chop down, Mine, Open...) |
+ | `object_action` | Invoke a scene object's op directly by objectId + world x/y — object need not be on screen, mouse never moves |
+ | `interact_player` | Hover a player and click an option (Trade with, Follow...) |
+ | `widget_action` | Right-click any widget and click a menu option (spells, prayers, buttons) |
+diff --git a/src/main/java/com/openrune/devtools/McpTools.java b/src/main/java/com/openrune/devtools/McpTools.java
+index 9db36d0..769777e 100644
+--- a/src/main/java/com/openrune/devtools/McpTools.java
++++ b/src/main/java/com/openrune/devtools/McpTools.java
+@@ -496,11 +496,11 @@ class McpTools
+ 			args -> textResult(itemAction(args)));
+ 
+ 		register("interact_object",
+-			"Interact with a scene object in ONE call - no screenshot needed. Finds the nearest matching object, hovers it and clicks the option. e.g. nameFilter 'tree' + option 'Chop down'. list_objects shows available actions.",
++			"Interact with a scene object in ONE call - no screenshot needed. Finds the nearest matching object, hovers it and plays its own entry with the option, whatever else is drawn there; an error when the hovered menu has none. e.g. nameFilter 'tree' + option 'Chop down'. list_objects shows available actions.",
+ 			schema(props(
+ 				"objectId", "integer", "Object id to interact with",
+ 				"nameFilter", "string", "Case-insensitive object name substring; nearest match wins (used if objectId absent)",
+-				"option", "string", "Menu option to click, e.g. Chop down, Mine, Bank, Open. Default: the object's first action")),
++				"option", "string", "Menu option to click, e.g. Chop down, Mine, Bank, Open. Default: its top entry")),
+ 			args -> textResult(interactObject(args)));
+ 
+ 		register("object_action",
+@@ -2242,23 +2242,32 @@ class McpTools
+ 		{
+ 			throw new IllegalArgumentException("Provide objectId or nameFilter");
+ 		}
+-		JsonObject found = onClientThread(() -> findObjectHover(objectId, nameFilter));
+-		String option = args.has("option")
+-			? args.get("option").getAsString().toLowerCase()
+-			: found.get("defaultOption").getAsString().toLowerCase();
+-		JsonElement clicked = hoverAndInvoke(
+-			new Point(found.get("hoverX").getAsInt(), found.get("hoverY").getAsInt()), option, null);
+-		JsonObject result = clicked.getAsJsonObject();
+-		result.addProperty("object", found.get("name").getAsString());
+-		result.addProperty("objectId", found.get("objectId").getAsInt());
++		String option = args.has("option") ? args.get("option").getAsString().toLowerCase() : null;
++		JsonObject object = new JsonObject();
++		MenuTarget target = onClientThread(() ->
++		{
++			TileObject obj = findVisibleObject(objectId, nameFilter);
++			ObjectComposition shown = shownAs(obj.getId());
++			object.addProperty("object", shown != null ? shown.getName() : null);
++			object.addProperty("objectId", obj.getId());
++			return objectTarget(obj, OBJECT_ENTRIES, option);
++		});
++		JsonObject result = hoverAndPlay(target);
++		object.entrySet().forEach(e -> result.add(e.getKey(), e.getValue()));
+ 		return result;
+ 	}
+ 
++	/** An object's definition as it shows: a multiloc's base has neither the name nor the actions. Client thread only. */
++	private ObjectComposition shownAs(int objectId)
++	{
++		ObjectComposition comp = client.getObjectDefinition(objectId);
++		return comp != null && comp.getImpostorIds() != null && comp.getImpostor() != null ? comp.getImpostor() : comp;
++	}
++
+ 	/**
+-	 * Nearest visible scene object matching the filters, with a hover point and its
+-	 * default action. Must be called on the client thread.
++	 * Nearest visible scene object matching the filters. Must be called on the client thread.
+ 	 */
+-	private JsonObject findObjectHover(Integer objectId, String nameFilter)
++	private TileObject findVisibleObject(Integer objectId, String nameFilter)
+ 	{
+ 		Scene scene = client.getScene();
+ 		if (scene == null)
+@@ -2269,10 +2278,7 @@ class McpTools
+ 		Tile[][] tiles = scene.getTiles()[client.getPlane()];
+ 		Set<GameObject> seen = new HashSet<>();
+ 		TileObject best = null;
+-		String bestName = null;
+-		String bestDefault = null;
+ 		int bestDistance = Integer.MAX_VALUE;
+-		Point bestHover = null;
+ 		for (Tile[] column : tiles)
+ 		{
+ 			for (Tile tile : column)
+@@ -2311,8 +2317,8 @@ class McpTools
+ 					{
+ 						continue;
+ 					}
+-					ObjectComposition composition = client.getObjectDefinition(obj.getId());
+-					String name = composition != null ? composition.getName() : null;
++					ObjectComposition shown = nameFilter != null ? shownAs(obj.getId()) : null;
++					String name = shown != null ? shown.getName() : null;
+ 					if (nameFilter != null && (name == null || !name.toLowerCase().contains(nameFilter)))
+ 					{
+ 						continue;
+@@ -2324,28 +2330,12 @@ class McpTools
+ 					{
+ 						continue;
+ 					}
+-					Point hover = objectHoverPoint(obj);
+-					if (hover == null)
++					if (objectHoverPoint(obj) == null)
+ 					{
+ 						continue;
+ 					}
+-					String defaultAction = null;
+-					if (composition != null && composition.getActions() != null)
+-					{
+-						for (String action : composition.getActions())
+-						{
+-							if (action != null)
+-							{
+-								defaultAction = action;
+-								break;
+-							}
+-						}
+-					}
+ 					best = obj;
+-					bestName = name;
+-					bestDefault = defaultAction;
+ 					bestDistance = distance;
+-					bestHover = hover;
+ 				}
+ 			}
+ 		}
+@@ -2355,17 +2345,7 @@ class McpTools
+ 				+ (objectId != null ? "id " + objectId : "'" + nameFilter + "'")
+ 				+ "; use list_objects to see what is nearby");
+ 		}
+-		if (bestDefault == null)
+-		{
+-			bestDefault = "";
+-		}
+-		JsonObject o = new JsonObject();
+-		o.addProperty("objectId", best.getId());
+-		o.addProperty("name", bestName != null ? bestName : "");
+-		o.addProperty("defaultOption", bestDefault);
+-		o.addProperty("hoverX", bestHover.x);
+-		o.addProperty("hoverY", bestHover.y);
+-		return o;
++		return best;
+ 	}
+ 
+ 	private JsonElement interactPlayer(JsonObject args) throws Exception
+@@ -3663,11 +3643,7 @@ class McpTools
+ 			{
+ 				throw new IllegalArgumentException("Object " + objectId + " is no longer at " + x + "," + y);
+ 			}
+-			ObjectComposition comp = client.getObjectDefinition(objectId);
+-			if (comp != null && comp.getImpostorIds() != null && comp.getImpostor() != null)
+-			{
+-				comp = comp.getImpostor();
+-			}
++			ObjectComposition comp = shownAs(objectId);
+ 			String[] ops = comp != null ? comp.getActions() : null;
+ 			int index = -1;
+ 			for (int i = 0; ops != null && i < ops.length && i < OBJECT_MENU_ACTIONS.length; i++)
+@@ -5139,9 +5115,16 @@ class McpTools
+ 			pauseMs(50);
+ 		}
+ 		// Step 2: hover the target until the menu holds its "Use item -> target" entry, and play that.
+-		UseTarget target = onClientThread(() -> useTarget(args));
++		JsonObject result = hoverAndPlay(onClientThread(() -> useTarget(args)));
++		result.addProperty("usedItemId", used.get("itemId").getAsInt());
++		return result;
++	}
++
++	/** Hover a target until the menu holds its entry, and play that one. */
++	private JsonObject hoverAndPlay(MenuTarget target) throws Exception
++	{
+ 		dispatchMouse(MouseEvent.MOUSE_MOVED, target.hover.x, target.hover.y, MouseEvent.NOBUTTON, 0);
+-		deadline = System.currentTimeMillis() + 5_000L;
++		long deadline = System.currentTimeMillis() + 5_000L;
+ 		while (true)
+ 		{
+ 			pauseMs(50);
+@@ -5153,8 +5136,8 @@ class McpTools
+ 				{
+ 					if (last)
+ 					{
+-						throw new IllegalArgumentException("No menu entry " + target.type + " with identifier "
+-							+ target.identifier + ". Current menu: " + McpHttpServer.GSON.toJson(menuEntriesJson()));
++						throw new IllegalArgumentException("No menu entry " + target
++							+ ". Current menu: " + McpHttpServer.GSON.toJson(menuEntriesJson()));
+ 					}
+ 					return null;
+ 				}
+@@ -5163,7 +5146,6 @@ class McpTools
+ 				JsonObject o = new JsonObject();
+ 				o.addProperty("clicked", entry.getOption());
+ 				o.addProperty("target", entry.getTarget());
+-				o.addProperty("usedItemId", used.get("itemId").getAsInt());
+ 				return o;
+ 			});
+ 			if (result != null)
+@@ -5173,28 +5155,37 @@ class McpTools
+ 		}
+ 	}
+ 
++	/** The menu entries that are an object's own, by type. */
++	private static final Set<MenuAction> OBJECT_ENTRIES = Set.of(
++		MenuAction.GAME_OBJECT_FIRST_OPTION, MenuAction.GAME_OBJECT_SECOND_OPTION, MenuAction.GAME_OBJECT_THIRD_OPTION,
++		MenuAction.GAME_OBJECT_FOURTH_OPTION, MenuAction.GAME_OBJECT_FIFTH_OPTION,
++		MenuAction.WIDGET_TARGET_ON_GAME_OBJECT, MenuAction.EXAMINE_OBJECT);
++
+ 	/**
+-	 * What use_item is used on: where to hover, and its menu entry by what the client itself puts in it. Never by
++	 * What to play a menu entry of: where to hover, and the entry by what the client itself puts in it. Never by
+ 	 * name: a loc or npc that shows as another (a multiloc, a multinpc) has the name of what it shows as.
+ 	 */
+-	private static final class UseTarget
++	private static final class MenuTarget
+ 	{
+ 		private final Point hover;
+-		private final MenuAction type;
+-		private final int identifier;
++		private final Set<MenuAction> types;
++		private final Set<Integer> identifiers;
+ 		/** param0 and param1, or null where the identifier alone says which. */
+ 		private final Point params;
++		/** Lower-case part of the entry's option, or null for the target's top entry. */
++		private final String option;
+ 
+-		private UseTarget(Point hover, MenuAction type, int identifier, Point params)
++		private MenuTarget(Point hover, Set<MenuAction> types, Set<Integer> identifiers, Point params, String option)
+ 		{
+ 			if (hover == null)
+ 			{
+ 				throw new IllegalStateException("Could not get a hover point for the target");
+ 			}
+ 			this.hover = hover;
+-			this.type = type;
+-			this.identifier = identifier;
++			this.types = types;
++			this.identifiers = identifiers;
+ 			this.params = params;
++			this.option = option;
+ 		}
+ 
+ 		private MenuEntry entry(MenuEntry[] entries)
+@@ -5202,18 +5193,47 @@ class McpTools
+ 			for (int i = entries.length - 1; i >= 0; i--)
+ 			{
+ 				MenuEntry e = entries[i];
+-				if (e != null && e.getType() == type && e.getIdentifier() == identifier
+-					&& (params == null || (e.getParam0() == params.x && e.getParam1() == params.y)))
++				if (e != null && types.contains(e.getType()) && identifiers.contains(e.getIdentifier())
++					&& (params == null || (e.getParam0() == params.x && e.getParam1() == params.y))
++					&& (option == null || (e.getOption() != null && e.getOption().toLowerCase().contains(option))))
+ 				{
+ 					return e;
+ 				}
+ 			}
+ 			return null;
+ 		}
++
++		@Override
++		public String toString()
++		{
++			return (option != null ? "'" + option + "' " : "") + "of type " + types + " with identifier " + identifiers
++				+ (params != null ? " at " + params.x + "," + params.y : "");
++		}
++	}
++
++	/** An object's own entries of these types. Must be on the client thread. */
++	private MenuTarget objectTarget(TileObject obj, Set<MenuAction> types, String option)
++	{
++		// The entry names the object's south-west tile.
++		LocalPoint lp = obj.getLocalLocation();
++		Point at = new Point(lp.getSceneX(), lp.getSceneY());
++		if (obj instanceof GameObject)
++		{
++			net.runelite.api.Point min = ((GameObject) obj).getSceneMinLocation();
++			at = new Point(min.getX(), min.getY());
++		}
++		// A desktop's Examine carries the id a multiloc shows as, every other entry its own.
++		Set<Integer> ids = new HashSet<>(List.of(obj.getId()));
++		ObjectComposition shown = shownAs(obj.getId());
++		if (shown != null)
++		{
++			ids.add(shown.getId());
++		}
++		return new MenuTarget(objectHoverPoint(obj), types, ids, at, option);
+ 	}
+ 
+ 	/** The target a use_item call names. Must be on the client thread. */
+-	private UseTarget useTarget(JsonObject args)
++	private MenuTarget useTarget(JsonObject args)
+ 	{
+ 		if (args.has("npcIndex") || args.has("npcName"))
+ 		{
+@@ -5222,7 +5242,8 @@ class McpTools
+ 			{
+ 				throw new IllegalArgumentException("NPC not found; use list_npcs to see what is nearby");
+ 			}
+-			return new UseTarget(actorHoverPoint(npc), MenuAction.WIDGET_TARGET_ON_NPC, npc.getIndex(), null);
++			return new MenuTarget(actorHoverPoint(npc), Set.of(MenuAction.WIDGET_TARGET_ON_NPC),
++				Set.of(npc.getIndex()), null, null);
+ 		}
+ 		if (args.has("objectId"))
+ 		{
+@@ -5243,14 +5264,7 @@ class McpTools
+ 				throw new IllegalArgumentException("No object " + objectId
+ 					+ " on that tile; use list_objects to see what is nearby");
+ 			}
+-			// The entry names the object's south-west tile, whichever of its tiles the call named.
+-			Point at = new Point(lp.getSceneX(), lp.getSceneY());
+-			if (obj instanceof GameObject)
+-			{
+-				net.runelite.api.Point min = ((GameObject) obj).getSceneMinLocation();
+-				at = new Point(min.getX(), min.getY());
+-			}
+-			return new UseTarget(objectHoverPoint(obj), MenuAction.WIDGET_TARGET_ON_GAME_OBJECT, objectId, at);
++			return objectTarget(obj, Set.of(MenuAction.WIDGET_TARGET_ON_GAME_OBJECT), null);
+ 		}
+ 		if (args.has("playerName"))
+ 		{
+@@ -5261,7 +5275,8 @@ class McpTools
+ 				if (p != null && p != local && p.getName() != null
+ 					&& p.getName().toLowerCase().contains(needle))
+ 				{
+-					return new UseTarget(actorHoverPoint(p), MenuAction.WIDGET_TARGET_ON_PLAYER, p.getId(), null);
++					return new MenuTarget(actorHoverPoint(p), Set.of(MenuAction.WIDGET_TARGET_ON_PLAYER),
++						Set.of(p.getId()), null, null);
+ 				}
+ 			}
+ 			throw new IllegalArgumentException("Player not found: " + needle
+@@ -5280,8 +5295,9 @@ class McpTools
+ 			throw new IllegalArgumentException("Target item not found in inventory");
+ 		}
+ 		Rectangle b = slot.getBounds();
+-		return new UseTarget(b != null ? new Point(b.x + b.width / 2, b.y + b.height / 2) : null,
+-			MenuAction.WIDGET_TARGET_ON_WIDGET, 0, new Point(slot.getIndex(), InterfaceID.Inventory.ITEMS));
++		return new MenuTarget(b != null ? new Point(b.x + b.width / 2, b.y + b.height / 2) : null,
++			Set.of(MenuAction.WIDGET_TARGET_ON_WIDGET), Set.of(0),
++			new Point(slot.getIndex(), InterfaceID.Inventory.ITEMS), null);
+ 	}
+ 
+ 	// ---- screenshot diffing ----
