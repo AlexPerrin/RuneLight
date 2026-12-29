@@ -1,0 +1,102 @@
+diff --git a/README.md b/README.md
+index 038b198..9c1f32c 100644
+--- a/README.md
++++ b/README.md
+@@ -143,7 +143,7 @@ anything by itself.
+ 
+ | Tool | Description |
+ |---|---|
+-| `click` | Click at canvas coordinates (real mouse events) |
++| `click` | Click at canvas coordinates (real mouse events); `continues` makes it part of the action before it, from which a `wait_for` then still counts |
+ | `click_component` | Click the center of a widget by packed id |
+ | `hover` | Move the mouse to coordinates or a widget center |
+ | `drag` | Press, drag through interpolated points, release — components or coordinates |
+diff --git a/src/main/java/com/openrune/devtools/McpTools.java b/src/main/java/com/openrune/devtools/McpTools.java
+index 29e9c3e..a8eb701 100644
+--- a/src/main/java/com/openrune/devtools/McpTools.java
++++ b/src/main/java/com/openrune/devtools/McpTools.java
+@@ -24,6 +24,7 @@
+  */
+ package com.openrune.devtools;
+ 
++import com.google.common.util.concurrent.Uninterruptibles;
+ import com.google.gson.JsonArray;
+ import com.google.gson.JsonElement;
+ import com.google.gson.JsonNull;
+@@ -59,6 +60,7 @@ import java.util.concurrent.CompletableFuture;
+ import java.util.concurrent.ExecutionException;
+ import java.util.concurrent.TimeUnit;
+ import java.util.concurrent.CountDownLatch;
++import java.util.concurrent.atomic.AtomicBoolean;
+ import java.util.concurrent.atomic.AtomicReference;
+ import java.util.function.Predicate;
+ import java.util.function.Supplier;
+@@ -197,7 +199,8 @@ class McpTools
+ 				}
+ 			}
+ 		}
+-		if (isAction(name))
++		boolean continues = args.has("continues") && args.get("continues").getAsBoolean();
++		if (isAction(name) && !continues)
+ 		{
+ 			mark = onClientThread(() -> new McpWaitMark(client, recorder, recorder.nextSeq()));
+ 		}
+@@ -357,7 +360,8 @@ class McpTools
+ 			schema(props(
+ 				"x", "integer", "Canvas x",
+ 				"y", "integer", "Canvas y",
+-				"button", "integer", "Mouse button: 1=left (default), 2=middle, 3=right"),
++				"button", "integer", "Mouse button: 1=left (default), 2=middle, 3=right",
++				"continues", "boolean", "This click goes on with the action before it, as a walk's later clicks do: a wait_for after it still counts from that action (default false: from this click)"),
+ 				"x", "y"),
+ 			this::click);
+ 
+@@ -7771,13 +7775,23 @@ class McpTools
+ 
+ 	// --- plumbing ---
+ 
++	/**
++	 * Runs {@code supplier} on the client thread and answers with what it returned. A caller that gives up, as the
++	 * thread was busy too long or the tool was cancelled, takes the supplier back, so what nobody waits for never
++	 * runs. One that already runs can't be taken back: its answer is waited for.
++	 */
+ 	private <T> T onClientThread(Supplier<T> supplier) throws Exception
+ 	{
++		AtomicBoolean taken = new AtomicBoolean();
+ 		AtomicReference<T> result = new AtomicReference<>();
+ 		AtomicReference<RuntimeException> error = new AtomicReference<>();
+ 		CountDownLatch latch = new CountDownLatch(1);
+ 		clientThread.invoke(() ->
+ 		{
++			if (!taken.compareAndSet(false, true))
++			{
++				return;
++			}
+ 			try
+ 			{
+ 				result.set(supplier.get());
+@@ -7791,10 +7805,22 @@ class McpTools
+ 				latch.countDown();
+ 			}
+ 		});
+-		if (!latch.await(CLIENT_THREAD_TIMEOUT_MS, TimeUnit.MILLISECONDS))
++		try
+ 		{
+-			throw new IllegalStateException("Timed out waiting for the client thread; is the client running?");
++			if (!latch.await(CLIENT_THREAD_TIMEOUT_MS, TimeUnit.MILLISECONDS) && taken.compareAndSet(false, true))
++			{
++				throw new IllegalStateException("Timed out waiting for the client thread; is the client running?");
++			}
++		}
++		catch (InterruptedException e)
++		{
++			if (taken.compareAndSet(false, true))
++			{
++				throw e;
++			}
++			Thread.currentThread().interrupt();
+ 		}
++		Uninterruptibles.awaitUninterruptibly(latch);
+ 		if (error.get() != null)
+ 		{
+ 			throw error.get();
