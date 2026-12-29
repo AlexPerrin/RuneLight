@@ -1,0 +1,134 @@
+diff --git a/README.md b/README.md
+index 0086ee7..12f1c21 100644
+--- a/README.md
++++ b/README.md
+@@ -176,7 +176,7 @@ anything by itself.
+ | `item_action` | Right-click an inventory item and invoke an option (Drop, Eat, Wield...) in one call — no screenshot needed; the inventory tab must be visible |
+ | `interact_object` | Nearest matching object, hover, play its own option (Chop down, Mine, Open...) |
+ | `object_action` | Invoke a scene object's op directly by objectId + world x/y — object need not be on screen, mouse never moves |
+-| `interact_player` | Hover a player and click an option (Trade with, Follow...) |
++| `interact_player` | Hover a player and play its own option (Trade with, Follow...) |
+ | `widget_action` | Right-click any widget and click a menu option (spells, prayers, buttons) |
+ | `widget_op` | Invoke a named widget action directly — resolve `componentId` (+optional `childIndex`), find `option` in its actions list (or `opIndex`), fire CC_OP. No mouse, works for any actioned widget |
+ | `set_prayer` | Toggle a prayer by name (exact Prayer enum name or fuzzy prayer-book label) via the real prayer-book widget |
+diff --git a/src/main/java/com/openrune/devtools/McpTools.java b/src/main/java/com/openrune/devtools/McpTools.java
+index c0dace3..3ee3fb3 100644
+--- a/src/main/java/com/openrune/devtools/McpTools.java
++++ b/src/main/java/com/openrune/devtools/McpTools.java
+@@ -535,7 +535,7 @@ class McpTools
+ 			args -> textResult(invokeObjectOp(args)));
+ 
+ 		register("interact_player",
+-			"Interact with another player in ONE call - no screenshot needed. Hovers the player and clicks the matching right-click option, e.g. Trade with.",
++			"Interact with another player in ONE call - no screenshot needed. Hovers the player and plays its own entry with the option, whatever else is drawn there; an error when the hovered menu has none. e.g. Trade with.",
+ 			schema(props(
+ 				"playerName", "string", "Case-insensitive player name substring; nearest match wins",
+ 				"option", "string", "Menu option to click, e.g. Trade with, Follow, Challenge, Attack"),
+@@ -2400,43 +2400,9 @@ class McpTools
+ 
+ 	private JsonElement interactPlayer(JsonObject args) throws Exception
+ 	{
+-		String playerName = args.get("playerName").getAsString().toLowerCase();
+ 		String option = args.get("option").getAsString().toLowerCase();
+-		Point hover = onClientThread(() ->
+-		{
+-			Player local = client.getLocalPlayer();
+-			WorldPoint me = local != null ? local.getWorldLocation() : null;
+-			Player best = null;
+-			int bestDistance = Integer.MAX_VALUE;
+-			for (Player player : client.getPlayers())
+-			{
+-				if (player == null || player == local || player.getName() == null
+-					|| !player.getName().toLowerCase().contains(playerName))
+-				{
+-					continue;
+-				}
+-				int distance = me != null && player.getWorldLocation() != null
+-					? me.distanceTo(player.getWorldLocation())
+-					: 0;
+-				if (distance < bestDistance)
+-				{
+-					best = player;
+-					bestDistance = distance;
+-				}
+-			}
+-			if (best == null)
+-			{
+-				throw new IllegalArgumentException("Player not found: " + playerName
+-					+ "; use list_players to see who is nearby");
+-			}
+-			Point p = actorHoverPoint(best);
+-			if (p == null)
+-			{
+-				throw new IllegalArgumentException("Player " + best.getName() + " is not visible on screen");
+-			}
+-			return p;
+-		});
+-		return hoverAndInvoke(hover, option, null);
++		return hoverAndPlay(onClientThread(() ->
++			playerTarget(args.get("playerName").getAsString(), PLAYER_ENTRIES, option)));
+ 	}
+ 
+ 	/**
+@@ -5289,6 +5255,40 @@ class McpTools
+ 		return new MenuTarget(objectHoverPoint(obj), types, ids, at, option);
+ 	}
+ 
++	/** The menu entries that are a player's own, by type. */
++	private static final Set<MenuAction> PLAYER_ENTRIES = Set.of(
++		MenuAction.PLAYER_FIRST_OPTION, MenuAction.PLAYER_SECOND_OPTION, MenuAction.PLAYER_THIRD_OPTION,
++		MenuAction.PLAYER_FOURTH_OPTION, MenuAction.PLAYER_FIFTH_OPTION, MenuAction.PLAYER_SIXTH_OPTION,
++		MenuAction.PLAYER_SEVENTH_OPTION, MenuAction.PLAYER_EIGHTH_OPTION, MenuAction.WIDGET_TARGET_ON_PLAYER);
++
++	/** These entries of the nearest other player whose name contains this. Must be on the client thread. */
++	private MenuTarget playerTarget(String name, Set<MenuAction> types, String option)
++	{
++		String needle = name.toLowerCase();
++		Player local = client.getLocalPlayer();
++		WorldPoint me = local != null ? local.getWorldLocation() : null;
++		Player best = null;
++		int bestDistance = Integer.MAX_VALUE;
++		for (Player p : client.getPlayers())
++		{
++			if (p == null || p == local || p.getName() == null || !p.getName().toLowerCase().contains(needle))
++			{
++				continue;
++			}
++			int distance = me != null && p.getWorldLocation() != null ? me.distanceTo(p.getWorldLocation()) : 0;
++			if (best == null || distance < bestDistance)
++			{
++				best = p;
++				bestDistance = distance;
++			}
++		}
++		if (best == null)
++		{
++			throw new IllegalArgumentException("Player not found: " + needle + "; use list_players to see who is nearby");
++		}
++		return new MenuTarget(actorHoverPoint(best), types, Set.of(best.getId()), null, option);
++	}
++
+ 	/** The target a use_item call names. Must be on the client thread. */
+ 	private MenuTarget useTarget(JsonObject args)
+ 	{
+@@ -5325,19 +5325,7 @@ class McpTools
+ 		}
+ 		if (args.has("playerName"))
+ 		{
+-			String needle = args.get("playerName").getAsString().toLowerCase();
+-			Player local = client.getLocalPlayer();
+-			for (Player p : client.getPlayers())
+-			{
+-				if (p != null && p != local && p.getName() != null
+-					&& p.getName().toLowerCase().contains(needle))
+-				{
+-					return new MenuTarget(actorHoverPoint(p), Set.of(MenuAction.WIDGET_TARGET_ON_PLAYER),
+-						Set.of(p.getId()), null, null);
+-				}
+-			}
+-			throw new IllegalArgumentException("Player not found: " + needle
+-				+ "; use list_players to see who is nearby");
++			return playerTarget(args.get("playerName").getAsString(), Set.of(MenuAction.WIDGET_TARGET_ON_PLAYER), null);
+ 		}
+ 		Widget inventory = client.getWidget(InterfaceID.Inventory.ITEMS);
+ 		if (inventory == null || inventory.isHidden())
