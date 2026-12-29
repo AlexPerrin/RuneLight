@@ -1,0 +1,118 @@
+diff --git a/src/main/java/com/openrune/devtools/McpTools.java b/src/main/java/com/openrune/devtools/McpTools.java
+index bcc9aca..d945f2a 100644
+--- a/src/main/java/com/openrune/devtools/McpTools.java
++++ b/src/main/java/com/openrune/devtools/McpTools.java
+@@ -2194,6 +2194,10 @@ class McpTools
+ 							return result;
+ 						}
+ 					}
++					if (hasTargetVerb(slot, option))
++					{
++						return playTargetVerb(slot);
++					}
+ 					if (inventory.isHidden())
+ 					{
+ 						throw new IllegalStateException("Item has no '" + option
+@@ -2211,7 +2215,12 @@ class McpTools
+ 		});
+ 		if (found instanceof JsonObject)
+ 		{
+-			return (JsonObject) found;
++			JsonObject played = (JsonObject) found;
++			if (played.has("selected"))
++			{
++				awaitSelected();
++			}
++			return played;
+ 		}
+ 		// Ops the slot doesn't list (e.g. server-added): fall back to hovering and reading the menu.
+ 		return hoverAndInvoke((Point) found, option, null);
+@@ -5060,6 +5069,43 @@ class McpTools
+ 
+ 	// ---- item-on-target ----
+ 
++	/** Whether the option is the slot's target verb (an item's Use), which is not one of its ops. */
++	private static boolean hasTargetVerb(Widget slot, String option)
++	{
++		String verb = slot.getTargetVerb();
++		return verb != null && Text.removeTags(verb).equalsIgnoreCase(option);
++	}
++
++	/**
++	 * Play an inventory slot's target verb: the entry a right-click builds for it is WIDGET_TARGET with
++	 * identifier 0. Client thread only; awaitSelected, off it, holds until the item is selected.
++	 */
++	private JsonObject playTargetVerb(Widget slot)
++	{
++		client.setWidgetSelected(false); // what an earlier use left selected is not this item
++		client.menuAction(slot.getIndex(), InterfaceID.Inventory.ITEMS, MenuAction.WIDGET_TARGET, 0,
++			slot.getItemId(), slot.getTargetVerb(), slot.getName());
++		JsonObject o = new JsonObject();
++		o.addProperty("invoked", slot.getTargetVerb());
++		o.addProperty("slot", slot.getIndex());
++		o.addProperty("itemId", slot.getItemId());
++		o.addProperty("selected", true);
++		return o;
++	}
++
++	private void awaitSelected() throws Exception
++	{
++		long deadline = System.currentTimeMillis() + 5_000L;
++		while (!onClientThread(() -> client.isWidgetSelected()))
++		{
++			if (System.currentTimeMillis() >= deadline)
++			{
++				throw new IllegalStateException("The item was not selected: is the inventory tab open?");
++			}
++			pauseMs(50);
++		}
++	}
++
+ 	private JsonObject useItem(JsonObject args) throws Exception
+ 	{
+ 		Integer itemId = args.has("itemId") ? args.get("itemId").getAsInt() : null;
+@@ -5075,8 +5121,7 @@ class McpTools
+ 			throw new IllegalArgumentException(
+ 				"Provide a target: npcIndex|npcName, objectId+x+y, playerName or targetItemId|targetItemName");
+ 		}
+-		// Step 1: play the slot's Use. It is the widget's target verb, not one of its ops, so the menu
+-		// entry a right-click builds for it is WIDGET_TARGET with identifier 0.
++		// Step 1: select the item with its slot's Use.
+ 		JsonObject used = onClientThread(() ->
+ 		{
+ 			Widget inventory = client.getWidget(InterfaceID.Inventory.ITEMS);
+@@ -5090,30 +5135,14 @@ class McpTools
+ 				throw new IllegalArgumentException("Item not found in inventory: "
+ 					+ (itemId != null ? "id " + itemId : itemName));
+ 			}
+-			String verb = slot.getTargetVerb();
+-			if (verb == null || !Text.removeTags(verb).equalsIgnoreCase("Use"))
++			if (!hasTargetVerb(slot, "Use"))
+ 			{
+-				throw new IllegalArgumentException("Item has no 'Use'. Its target verb: '" + verb
++				throw new IllegalArgumentException("Item has no 'Use'. Its target verb: '" + slot.getTargetVerb()
+ 					+ "', its ops: " + availableActions(slot.getActions()));
+ 			}
+-			client.setWidgetSelected(false); // what an earlier use left selected is not this item
+-			client.menuAction(slot.getIndex(), InterfaceID.Inventory.ITEMS, MenuAction.WIDGET_TARGET, 0,
+-				slot.getItemId(), verb, slot.getName());
+-			JsonObject o = new JsonObject();
+-			o.addProperty("itemId", slot.getItemId());
+-			o.addProperty("slot", slot.getIndex());
+-			return o;
++			return playTargetVerb(slot);
+ 		});
+-		// The target's "Use item -> target" entry exists only once the client is in target mode.
+-		long deadline = System.currentTimeMillis() + 5_000L;
+-		while (!onClientThread(() -> client.isWidgetSelected()))
+-		{
+-			if (System.currentTimeMillis() >= deadline)
+-			{
+-				throw new IllegalStateException("'Use' did not select the item: is the inventory tab open?");
+-			}
+-			pauseMs(50);
+-		}
++		awaitSelected(); // the target's "Use item -> target" entry exists only then
+ 		// Step 2: hover the target until the menu holds its "Use item -> target" entry, and play that.
+ 		JsonObject result = hoverAndPlay(onClientThread(() -> useTarget(args)));
+ 		result.addProperty("usedItemId", used.get("itemId").getAsInt());
