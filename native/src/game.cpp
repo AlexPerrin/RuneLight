@@ -31,6 +31,7 @@ void install_minimap_hook();
 void install_minimap_click_hook();
 void install_fire_hook();
 void install_wheel_hook();
+void install_spot_anim_hook();
 void install_state_write_hooks();
 namespace {
 
@@ -200,6 +201,7 @@ bool init() {
             install_minimap_click_hook();
             install_fire_hook();
             install_wheel_hook();
+            install_spot_anim_hook();
             install_state_write_hooks();
             return true;
         }
@@ -862,16 +864,7 @@ bool npc_head_icons(int index, std::vector<int32_t>& archives, std::vector<int32
     return !archives.empty();
 }
 
-uintptr_t live_player(int index) {
-    uintptr_t c = client();
-    if (!c || game_state() != 30 || index < 0) return 0;
-    int active_count = read_at<int32_t>(c + g_build->f_gpi);
-    if (active_count < 0 || active_count > 2048) return 0;
-    bool active = false;
-    for (int i = 0; i < active_count && !active; i++) active = read_at<int32_t>(c + g_build->f_gpi + 4 + i * 4) == index;
-    if (!active) return 0;
-    auto wv = read_at<uintptr_t>(c + g_build->f_world_view);
-    if (!wv) return 0;
+static uintptr_t player_lookup(uintptr_t wv, int index) {
     auto buckets = read_at<uintptr_t>(wv + g_build->wv_player_buckets);
     auto count = read_at<uint64_t>(wv + g_build->wv_player_bucket_count) & 0xffffffff;
     if (!buckets || !count || count > 1 << 16) return 0;
@@ -881,6 +874,18 @@ uintptr_t live_player(int index) {
          node = read_at<uintptr_t>(node + 0x18))
         if (read_at<int32_t>(node) == index) return read_at<uintptr_t>(node + 0x10);
     return 0;
+}
+
+uintptr_t live_player(int index) {
+    uintptr_t c = client();
+    if (!c || game_state() != 30 || index < 0) return 0;
+    int active_count = read_at<int32_t>(c + g_build->f_gpi);
+    if (active_count < 0 || active_count > 2048) return 0;
+    bool active = false;
+    for (int i = 0; i < active_count && !active; i++) active = read_at<int32_t>(c + g_build->f_gpi + 4 + i * 4) == index;
+    if (!active) return 0;
+    auto wv = read_at<uintptr_t>(c + g_build->f_world_view);
+    return wv ? player_lookup(wv, index) : 0;
 }
 
 Point scene_base() {
@@ -2512,11 +2517,60 @@ bool actor_spot_anim_set(uintptr_t a, int slot, int field, int value) {
     return false;
 }
 
-// The game's adder 0x47745c(actor, slot, id, height, delay, cycle, loop), as PLAYER_SPOTANIM_SPECIFIC
-// (dispatcher case 0x62): replaces the slot's spot anim, starting at cycle + delay; id -1 removes the slot.
+// The game's adder (actor, slot, id, height, delay, cycle, loop): replaces the slot's spot anim, starting at
+// cycle + delay; id -1 removes the slot. Every spot anim the server puts on an actor goes through it: its callers are
+// PLAYER_SPOTANIM_SPECIFIC (0x44bea4), NPC_SPOTANIM_SPECIFIC (0x44c8bc), NPC_INFO's block (0x473e48) and a player's
+// extended info (0x517af0). The hook notes each call with the actor's spot anims as it left them, for GraphicChanged.
+constexpr uintptr_t kSpotAnimAdd = 0x479a54;
+constexpr uint32_t kSpotAnimAddCode[4] = {0xd10283ff, 0xa9047bfd, 0xa9056ffc, 0xa90667fa};
+using SpotAnimAddFn = void (*)(uintptr_t, int, int, int, int, int, int);
+static SpotAnimAddFn g_spot_add = nullptr;
+static std::vector<std::vector<int32_t>> g_graphic_changes;  // game thread; what no host takes is dropped, oldest first
+constexpr size_t kGraphicChanges = 1024;
+
+// {is a player, index} of an actor of the top-level world view; also while the scene loads, as a teleport's packets come then.
+static bool actor_index(uintptr_t a, std::vector<int32_t>& out) {
+    uintptr_t c = client(), wv = c ? read_at<uintptr_t>(c + g_build->f_world_view) : 0;
+    if (!wv) return false;
+    int players = read_at<int32_t>(c + g_build->f_gpi);
+    for (int i = 0; players <= 2048 && i < players; i++) {
+        int index = read_at<int32_t>(c + g_build->f_gpi + 4 + i * 4);
+        if (player_lookup(wv, index) == a) { out = {1, index}; return true; }
+    }
+    int npcs = read_at<int32_t>(wv + g_build->wv_npc_count);
+    auto indices = read_at<const int32_t*>(wv + g_build->wv_npc_indices);
+    for (int i = 0; indices && npcs <= 65535 && i < npcs; i++)
+        if (npc_lookup(wv, indices[i]) == a) { out = {0, indices[i]}; return true; }
+    return false;
+}
+
+static void hook_spot_anim_add(uintptr_t a, int slot, int id, int height, int delay, int cyc, int loop) {
+    g_spot_add(a, slot, id, height, delay, cyc, loop);
+    std::vector<int32_t> change, anims;
+    if (!actor_index(a, change) || !actor_spot_anims(a, anims)) return;
+    change.push_back(static_cast<int32_t>(anims.size()));
+    change.insert(change.end(), anims.begin(), anims.end());
+    if (g_graphic_changes.size() >= kGraphicChanges) g_graphic_changes.erase(g_graphic_changes.begin());
+    g_graphic_changes.push_back(std::move(change));
+}
+
+void install_spot_anim_hook() {
+    g_spot_add = reinterpret_cast<SpotAnimAddFn>(
+        inline_hook(g_base + kSpotAnimAdd, kSpotAnimAddCode, reinterpret_cast<void*>(hook_spot_anim_add)));
+    LOGI("game: spot anim hook %s", g_spot_add ? "installed" : "FAILED");
+}
+
+std::vector<int32_t> take_graphic_changes() {
+    std::vector<int32_t> out;
+    for (const auto& c : g_graphic_changes) out.insert(out.end(), c.begin(), c.end());
+    g_graphic_changes.clear();
+    return out;
+}
+
+// Past the hook: as on desktop, a plugin's own spot anim posts no GraphicChanged.
 bool actor_create_spot_anim(uintptr_t a, int slot, int id, int height, int delay) {
-    if (!a || !g_build) return false;
-    reinterpret_cast<void (*)(uintptr_t, int, int, int, int, int, int)>(g_base + 0x479a54)(a, slot, id, height, delay, cycle(), 0);
+    if (!a || !g_spot_add) return false;
+    g_spot_add(a, slot, id, height, delay, cycle(), 0);
     return true;
 }
 

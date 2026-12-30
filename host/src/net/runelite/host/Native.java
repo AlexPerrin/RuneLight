@@ -443,6 +443,9 @@ final class Native {
     static native boolean actorSet(boolean player, int index, int what, int value);
     /** {slot, id, height, start cycle, frame, frame cycle} per spot anim, or null; client thread only. */
     static native int[] actorSpotAnims(boolean player, int index);
+    /** The game's own spot anim changes since the last call, in order, or null: {1 a player / 0 an NPC, index, n, then
+     *  the n ints actorSpotAnims gave right after the change} each; client thread only. */
+    static native int[] takeGraphicChanges();
     /** Writes one spot anim field (0 id, 1 height, 2 start cycle, 3 frame, 4 frame cycle); client thread only. */
     static native boolean actorSpotAnimSet(boolean player, int index, int slot, int field, int value);
     /** The game's spot anim adder: replaces the slot's spot anim (id -1 removes it); client thread only. */

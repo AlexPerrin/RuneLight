@@ -231,7 +231,7 @@ public class AndroidNPC extends NPCStub {
     @Override public void setRunAnimation(int id) { setPose(7, id); }
 
     // Spot anims (Actor +0x6f0, live); the deprecated graphic accessors work on slot 0, as desktop.
-    private final ActorSpotAnims spotAnims;
+    final ActorSpotAnims spotAnims;
     @Override public net.runelite.api.IterableHashTable<net.runelite.api.ActorSpotAnim> getSpotAnims() { return spotAnims; }
     @Override public boolean hasSpotAnim(int id) { return spotAnims.has(id); }
     @Override public void createSpotAnim(int slot, int id, int height, int delay) { spotAnims.create(slot, id, height, delay); }

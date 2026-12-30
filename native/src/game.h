@@ -85,6 +85,9 @@ bool actor_set(uintptr_t actor, bool player, int what, int value);
 bool actor_spot_anims(uintptr_t actor, std::vector<int32_t>& out);
 bool actor_spot_anim_set(uintptr_t actor, int slot, int field, int value);
 bool actor_create_spot_anim(uintptr_t actor, int slot, int id, int height, int delay);  // id -1 removes the slot
+// The game's calls of its spot anim adder since the last take, in order: {is a player, index, n, then the n ints
+// actor_spot_anims gave right after the call} each. Game thread only.
+std::vector<int32_t> take_graphic_changes();
 // Pending friend login/logout notices (game.cpp pending_logins), uncancelled ones in queue order. Game thread.
 struct PendingLogin { std::string name; int world; int time; };
 bool pending_logins(std::vector<PendingLogin>& out);

@@ -6,20 +6,38 @@ import java.util.HashMap;
 import java.util.Iterator;
 import java.util.List;
 import java.util.Map;
+import net.runelite.api.Actor;
 import net.runelite.api.ActorSpotAnim;
 import net.runelite.api.IterableHashTable;
 import net.runelite.api.Model;
 import net.runelite.api.Node;
+import net.runelite.api.events.GraphicChanged;
+import net.runelite.client.eventbus.EventBus;
 
 /**
  * An actor's spot anims, keyed by slot as desktop: the game's Actor +0x6f0 vector read live on the
- * client thread (the last read elsewhere). Adding and removing go through the game's spot anim adder.
+ * client thread (the last read elsewhere), or while its GraphicChanged is posted, as the change left it. Adding and removing go through the game's spot anim adder.
  */
 final class ActorSpotAnims implements IterableHashTable<ActorSpotAnim> {
     private final boolean player;
     private final int index;
     private final Map<Integer, SpotAnim> views = new HashMap<>();  // one view per slot
     private List<ActorSpotAnim> last = Collections.emptyList();
+
+    // One cycle can hold several changes of an actor, and its update drops a spot anim without a sequence.
+    private int[] posted;
+
+    /** Posts the actor's GraphicChanged with its spot anims (Native.actorSpotAnims' ints) as the change left them. */
+    void post(EventBus bus, Actor actor, int[] anims) {
+        GraphicChanged e = new GraphicChanged();
+        e.setActor(actor);
+        posted = anims;
+        try {
+            bus.post(e);
+        } finally {
+            posted = null;
+        }
+    }
 
     ActorSpotAnims(boolean player, int index) {
         this.player = player;
@@ -28,7 +46,7 @@ final class ActorSpotAnims implements IterableHashTable<ActorSpotAnim> {
 
     synchronized List<ActorSpotAnim> entries() {
         if (!Native.isClientThread()) return last;
-        int[] v = Native.actorSpotAnims(player, index);
+        int[] v = posted != null ? posted : Native.actorSpotAnims(player, index);
         List<ActorSpotAnim> out = new ArrayList<>();
         if (v != null)
             for (int i = 0; i + 5 < v.length; i += 6) {
@@ -52,6 +70,7 @@ final class ActorSpotAnims implements IterableHashTable<ActorSpotAnim> {
     @Override public Iterator<ActorSpotAnim> iterator() { return entries().iterator(); }
 
     void create(int slot, int id, int height, int delay) {
+        posted = null;  // a write shows at once
         Host.invoke(() -> Native.actorCreateSpotAnim(player, index, slot, id, height, delay));
     }
 
@@ -77,6 +96,7 @@ final class ActorSpotAnims implements IterableHashTable<ActorSpotAnim> {
         SpotAnim(int slot) { this.slot = slot; }
 
         private void set(int field, int value) {
+            posted = null;  // a write shows at once
             f[field] = value;
             Host.invoke(() -> Native.actorSpotAnimSet(player, index, slot, field, value));
         }

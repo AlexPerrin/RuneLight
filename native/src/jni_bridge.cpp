@@ -1879,6 +1879,14 @@ jintArray n_actor_spot_anims(JNIEnv* env, jclass, jboolean player, jint index) {
     if (!v.empty()) env->SetIntArrayRegion(arr, 0, static_cast<jsize>(v.size()), v.data());
     return arr;
 }
+jintArray n_take_graphic_changes(JNIEnv* env, jclass) {
+    std::vector<int32_t> v;
+    if (client_thread::on_client_thread()) v = game::take_graphic_changes();
+    if (v.empty()) return nullptr;
+    jintArray arr = env->NewIntArray(static_cast<jsize>(v.size()));
+    env->SetIntArrayRegion(arr, 0, static_cast<jsize>(v.size()), v.data());
+    return arr;
+}
 jboolean n_actor_spot_anim_set(JNIEnv*, jclass, jboolean player, jint index, jint slot, jint field, jint value) {
     return client_thread::on_client_thread() && game::actor_spot_anim_set(live_actor(player, index), slot, field, value);
 }
@@ -2296,6 +2304,7 @@ const JNINativeMethod kNatives[] = {
     {"modIconSizes", "()[I", reinterpret_cast<void*>(n_mod_icon_sizes)},
     {"actorSetOverhead", "(ZILjava/lang/String;I)Z", reinterpret_cast<void*>(n_actor_set_overhead)},
     {"actorSet", "(ZIII)Z", reinterpret_cast<void*>(n_actor_set)},
+    {"takeGraphicChanges", "()[I", reinterpret_cast<void*>(n_take_graphic_changes)},
     {"actorSpotAnims", "(ZI)[I", reinterpret_cast<void*>(n_actor_spot_anims)},
     {"actorSpotAnimSet", "(ZIIII)Z", reinterpret_cast<void*>(n_actor_spot_anim_set)},
     {"actorCreateSpotAnim", "(ZIIIII)Z", reinterpret_cast<void*>(n_actor_create_spot_anim)},
