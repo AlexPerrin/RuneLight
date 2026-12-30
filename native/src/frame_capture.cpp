@@ -9,6 +9,7 @@
 
 namespace {
 std::atomic<bool> g_requested{false};
+std::atomic<int> g_count{0};
 std::mutex g_mutex;
 std::vector<uint32_t> g_frame;
 int g_width = 0, g_height = 0;
@@ -17,7 +18,10 @@ bool g_ready = false;
 
 void frame_capture_request() { g_requested.store(true); }
 
+int frame_count() { return g_count.load(); }
+
 void frame_capture_frame(EGLDisplay display, EGLSurface surface) {
+    g_count.fetch_add(1);
     if (!g_requested.exchange(false)) return;
     EGLint w = 0, h = 0;
     if (!eglQuerySurface(display, surface, EGL_WIDTH, &w) || !eglQuerySurface(display, surface, EGL_HEIGHT, &h) ||

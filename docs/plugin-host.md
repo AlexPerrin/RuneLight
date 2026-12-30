@@ -496,7 +496,9 @@ in the host so agents can drive device tests. Off by default and never in the de
     down does), then builds the long-press menu there without showing it (`0x58fa84`) and runs the
     entry through the game's select (vtable slot 1, so MenuOptionClicked fires), as picking that row.
     It completes a frame or two later: it tries points across the target (hull grid) until the entry
-    is there, and looks for the target again while it is not on screen, for 90 cycles. `AndroidClient.lastMenuAction()` is
+    is there, and looks for the target again while it is not on screen, until 90 frames
+    are drawn (not cycles: those run in a burst, with no frame, while the game catches up after a load) or the app's
+    window is no longer shown: in the background cycles go on and no frame comes. `AndroidClient.lastMenuAction()` is
     what became of it; a devtools tool waits for that and answers with an error that says why an action was not done
     (`wrong-if-not-done.patch`), as "is not on screen". A widget's op (CC_OP) runs within the call through the game's widget-op handler (`0x4d9674`, where the game's own
     menu pick ends), after MenuOptionClicked: the widget may be covered or its tab closed. A walk (WALK, param0/param1 the scene tile) runs within

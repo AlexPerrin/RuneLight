@@ -19,7 +19,7 @@ import net.runelite.api.coords.LocalPoint;
  * picking that row. So a menuAction completes a frame or two later (on desktop the action is also
  * only sent with the next tick). The point is the virtual mouse (DevInput) when fresh, else points
  * across the target (NPC/player hull, object, tile, widget), tried in turn, and looked for again while
- * there is none, until the entry is there or PENDING_CYCLES are over.
+ * there is none, until the entry is there or PENDING_FRAMES are drawn.
  * A widget's op (CC_OP) and a walk (WALK, param0/param1 the scene tile) need no point: the game's own handler of
  * the entry runs within the call, as desktop's. What became of an action is its outcome (last).
  */
@@ -27,7 +27,7 @@ final class DevMenu {
     private DevMenu() {}
 
     private static final String TAG = Host.TAG;
-    private static final int PENDING_CYCLES = 90;  // ~3 s at 30 fps
+    private static final int PENDING_FRAMES = 90;  // ~3 s at 30 fps; a pick is done by a drawn frame, and cycles run in a burst without one after a load
 
     // --- picking ---
     private static java.awt.Point picked;  // canvas point of the last pickAt
@@ -109,7 +109,8 @@ final class DevMenu {
         List<java.awt.Point> points;
         String why;  // what stands in the way so far
         final boolean longPress;  // widget target verb or a use on a widget: wait for the menu a long-press opens
-        int index, cycles;
+        final int since = Native.frameCount();
+        int index;
 
         Pending(int p0, int p1, MenuAction type, int id, String option, CompletableFuture<Void> outcome, java.awt.Point widget) {
             this.p0 = p0;
@@ -149,7 +150,11 @@ final class DevMenu {
         }
 
         void step() {
-            if (++cycles > PENDING_CYCLES) {
+            if (!shown()) {
+                end(name(p0, p1, type, id) + ": the app is in the background, where the game draws no frame");
+                return;
+            }
+            if (Native.frameCount() - since > PENDING_FRAMES) {
                 end(why);
                 return;
             }
@@ -187,6 +192,17 @@ final class DevMenu {
                 return;
             }
             DevMenu.pick(points.get(index));
+        }
+    }
+
+    /** Whether the app's window is shown. In the background it is not: cycles go on and no frame is drawn. */
+    private static boolean shown() {
+        try {
+            android.app.Activity a = Sidebar.currentActivity();
+            return a != null && a.getWindow().getDecorView().getWindowVisibility() == android.view.View.VISIBLE;
+        } catch (Exception e) {
+            Log.e(TAG, "menuAction: the app's window cannot be read", e);
+            return false;
         }
     }
 
