@@ -1485,6 +1485,7 @@ jboolean n_menu_select(JNIEnv*, jclass, jint index) {
     return client_thread::select_menu_node(index) ? JNI_TRUE : JNI_FALSE;
 }
 void n_request_frame(JNIEnv*, jclass) { frame_capture_request(); }
+jint n_frame_count(JNIEnv*, jclass) { return frame_count(); }
 // {width, height, argb...} of the frame captured since requestFrame(), or null.
 jintArray n_take_frame(JNIEnv* env, jclass) {
     std::vector<uint32_t> px;
@@ -2228,6 +2229,7 @@ const JNINativeMethod kNatives[] = {
     {"pickReady", "()Z", reinterpret_cast<void*>(n_pick_ready)},
     {"menuSelect", "(I)Z", reinterpret_cast<void*>(n_menu_select)},
     {"requestFrame", "()V", reinterpret_cast<void*>(n_request_frame)},
+    {"frameCount", "()I", reinterpret_cast<void*>(n_frame_count)},
     {"takeFrame", "()[I", reinterpret_cast<void*>(n_take_frame)},
     {"menuTapping", "()Z", reinterpret_cast<void*>(n_menu_tapping)},
     {"revision", "()I", reinterpret_cast<void*>(n_revision)},

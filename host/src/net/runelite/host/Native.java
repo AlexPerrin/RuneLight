@@ -524,6 +524,8 @@ final class Native {
     static native boolean menuSelect(int index);
     /** Asks the next frame to be captured (glReadPixels); takeFrame() returns it once. */
     static native void requestFrame();
+    /** How many frames were drawn. Cycles run without one while the game catches up after a load. */
+    static native int frameCount();
     /** {width, height, argb...} of the captured frame, or null while none is ready. */
     static native int[] takeFrame();
 

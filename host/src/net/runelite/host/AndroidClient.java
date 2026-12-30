@@ -975,6 +975,8 @@ public class AndroidClient extends ClientStub {
     @Override public void menuAction(int p0, int p1, net.runelite.api.MenuAction action, int id, int itemId, String option, String target) {
         DevMenu.menuAction(p0, p1, action, id, itemId, option, target);
     }
+    /** What became of the last menuAction, which runs a frame or more after its call; the devtools plugin reads it by name. Game thread. */
+    public java.util.concurrent.Future<?> lastMenuAction() { return DevMenu.last(); }
     /** RuneLite's 3D zoom is the viewport zoom (same value as getScale). */
     @Override public int get3dZoom() { return getScale(); }
     @Override public int getViewportXOffset() { int[] z = gameViewport(); return z != null ? z[1] : 0; }
