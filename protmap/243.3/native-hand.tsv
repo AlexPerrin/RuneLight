@@ -69,3 +69,7 @@ game.cpp	kPileRaise	off	0x5f8	objdump: the tile draw 0x6fcde0 draws an item pile
 game.cpp	kWalkHere	text	0x5747d0	Ghidra (ELF + 0x100000), read back: function 0x6747d0, the callback the world menu's builder 0x672404 binds to its "Walk here" entry (0x673a24): x0 unread, x1 = {plane, world x, world y}; it writes opcode 28 MOVE_GAMECLICK and sets the map flag (0x5498ec); 242.3 0x56afa0
 game.cpp	kSpotAnimAdd	text	0x479a54	objdump: the function the adder's inline row (242.3 0x47745c) was matched to; its four calls are 0x44bea4, 0x44c8bc, 0x473e48 and the tail call 0x517af0
 game.cpp	kSpotAnimAddCode	code	{0xd10283ff, 0xa9047bfd, 0xa9056ffc, 0xa90667fa}	read at 0x479a54
+game.cpp	kTouchesDown	off	0x40e9e4	objdump: the touch struct Client+0x40e9d0 +0x14, the fingers down, which its reset 0x3f9838 tests (0x3f98b4 ldr w10, [x0, #20]) before it takes the pointer off the canvas
+game.cpp	kPointerX	off	0x40ea10	objdump: the touch struct Client+0x40e9d0 +0x40, set to -1 by the reset 0x3f9838 once no finger is down (0x3f9904 stp q0, q0, [x0, #64])
+game.cpp	kPointerY	off	0x40ea20	objdump: the touch struct Client+0x40e9d0 +0x50, by the same store as kPointerX (0x3f9904)
+game.cpp	kPointerOverScene	off	0x40ea33	objdump: the touch struct Client+0x40e9d0 +0x63, set by the interface pass where the pointer is over the viewport (0x4550c4 strb w8, [x24, #115]), cleared by the reset 0x3f9838 (0x3f98d0), which the idle state leaves early (0x3f98c8)

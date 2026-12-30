@@ -4709,11 +4709,48 @@ struct MinimapTap { uintptr_t minimap; uintptr_t widget[2]; int x, y; uint32_t o
 bool g_in_pass = false, g_tap_waits = false;  // game thread only
 MinimapTap g_tap;
 
+// A wheel notch turns where its point is, as desktop's mouse over the widget, while the game's own pointer is where the
+// last touch left it (off the canvas once lifted). So the pass of a notch's cycle, and the scripts it queues, have the
+// notch's point as the pointer, and the next cycle has the game's again: the pass takes a finished scene pick (0x455098)
+// in every cycle the pointer is over the viewport, and the idle touch state's reset (0x3f9838) keeps the pointer. That
+// pass itself is to leave a pick the host has yet to read, so it finds none finished. With a finger down the pointer is
+// the finger's, and the notch turns there.
+constexpr uint32_t kTouchesDown = 0x40e9e4, kPointerX = 0x40ea10, kPointerY = 0x40ea20, kPointerOverScene = 0x40ea33;
+struct Notch { bool waits, set; int32_t x, y, was_x, was_y; uint8_t was_over; };
+Notch g_notch{};  // game thread only
+
+bool notch_point_set(uintptr_t c) {
+    if (!g_notch.waits) return false;
+    g_notch.waits = false;
+    if (g_notch.x < 0 || touch_state() != 0 || read_at<int32_t>(c + kTouchesDown) != 0) return false;
+    g_notch.was_x = read_at<int32_t>(c + kPointerX);
+    g_notch.was_y = read_at<int32_t>(c + kPointerY);
+    g_notch.was_over = read_at<uint8_t>(c + kPointerOverScene);
+    *reinterpret_cast<volatile int32_t*>(c + kPointerX) = g_notch.x;
+    *reinterpret_cast<volatile int32_t*>(c + kPointerY) = g_notch.y;
+    return g_notch.set = true;
+}
+
+// At the start of a cycle, before the game reads its touches: a finger put down since is never overwritten.
+void notch_point_restore(uintptr_t c) {
+    if (!g_notch.set) return;
+    g_notch.set = false;
+    *reinterpret_cast<volatile uint8_t*>(c + kPointerOverScene) = g_notch.was_over;
+    if (read_at<int32_t>(c + kPointerX) != g_notch.x || read_at<int32_t>(c + kPointerY) != g_notch.y) return;  // the game moved it
+    *reinterpret_cast<volatile int32_t*>(c + kPointerX) = g_notch.was_x;
+    *reinterpret_cast<volatile int32_t*>(c + kPointerY) = g_notch.was_y;
+}
+
 void hook_interface_pass(uintptr_t c, uintptr_t list, int64_t first, int64_t last, int a4, int a5, int a6, int a7, int a8, int a9, int a10, int a11) {
     bool root = reinterpret_cast<uintptr_t>(__builtin_return_address(0)) == g_base + kInterfacePassRet;
-    if (root) g_in_pass = true, g_tap_waits = false;
+    volatile int32_t* hidden = nullptr;
+    if (root) {
+        g_in_pass = true, g_tap_waits = false;
+        if (notch_point_set(c) && pick_ready()) *(hidden = reinterpret_cast<int32_t*>(g_base + g_build->pick_mode)) = 0;
+    }
     g_interface_pass(c, list, first, last, a4, a5, a6, a7, a8, a9, a10, a11);
     if (!root) return;
+    if (hidden && *hidden == 0) *hidden = 3;
     g_in_pass = false;
     if (g_tap_waits) g_minimap_click(g_tap.minimap, g_tap.widget, g_tap.x, g_tap.y, g_tap.over);
     g_tap_waits = false;
@@ -4764,18 +4801,14 @@ std::atomic<int> g_wheel{0}, g_wheel_x{-1}, g_wheel_y{-1};
 
 int hook_after_wheel_reset(uintptr_t x0) {
     if (reinterpret_cast<uintptr_t>(__builtin_return_address(0)) == g_base + kAfterWheelResetRet) {
+        uintptr_t c = x0 - 0x1c80;  // x0 = Client + 0x1c80
+        notch_point_restore(c);
         int r = g_wheel.exchange(0);
+        g_notch.waits = r != 0;  // for this cycle's interface pass, and no later one's
         if (r) {
-            uintptr_t c = x0 - 0x1c80;  // x0 = Client + 0x1c80
             *reinterpret_cast<volatile int32_t*>(c + 0x413298) = r;
-            // a wheel turns where the mouse is: a touch released left the game's mouse off the widget, so the
-            // notch's own point is the mouse for this cycle's interface pass, as desktop's mouse over the widget
-            int x = g_wheel_x.load(), y = g_wheel_y.load();
-            LOGI("game: wheel %d at %d,%d (mouse was %d,%d)", r, x, y, read_at<int32_t>(c + 0x40ea20), read_at<int32_t>(c + 0x40ea20));
-            if (x >= 0) {
-                *reinterpret_cast<volatile int32_t*>(c + 0x40ea10) = x;
-                *reinterpret_cast<volatile int32_t*>(c + 0x40ea20) = y;
-            }
+            g_notch.x = g_wheel_x.load(), g_notch.y = g_wheel_y.load();
+            LOGI("game: wheel %d at %d,%d (mouse is %d,%d)", r, g_notch.x, g_notch.y, read_at<int32_t>(c + kPointerX), read_at<int32_t>(c + kPointerY));
         }
     }
     return g_after_wheel_reset(x0);

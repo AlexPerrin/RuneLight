@@ -1,0 +1,51 @@
+--- a/src/main/java/com/openrune/devtools/McpTools.java	2026-12-30 14:55:00.595540137 -0500
++++ b/src/main/java/com/openrune/devtools/McpTools.java	2026-12-30 14:55:00.637444223 -0500
+@@ -38,6 +38,7 @@
+ import java.awt.event.InputEvent;
+ import java.awt.event.KeyEvent;
+ import java.awt.event.MouseEvent;
++import java.awt.event.MouseWheelEvent;
+ import java.awt.image.BufferedImage;
+ import java.io.ByteArrayOutputStream;
+ import java.io.IOException;
+@@ -357,6 +358,16 @@
+ 				"childIndex", "integer", "Optional dynamic child index")),
+ 			this::hover);
+ 
++		register("scroll",
++			"Turn the mouse wheel at canvas coordinates or over a widget's center, without clicking.",
++			schema(props(
++				"notches", "integer", "Wheel notches: positive turns it down, negative up (default 1)",
++				"x", "integer", "Canvas x (no point and no componentId: the middle of the canvas)",
++				"y", "integer", "Canvas y",
++				"componentId", "integer", "Packed component id to turn it over (used instead of x/y)",
++				"childIndex", "integer", "Optional dynamic child index")),
++			this::scroll);
++
+ 		register("drag",
+ 			"Press at the source, drag through intermediate points, release at the target. Source/target are either packed component ids or canvas coordinates.",
+ 			schema(props(
+@@ -1874,6 +1885,23 @@
+ 		return textResult("Hovering at " + p.x + "," + p.y);
+ 	}
+ 
++	private JsonObject scroll(JsonObject args) throws Exception
++	{
++		int notches = optInt(args, "notches", 1);
++		Canvas canvas = client.getCanvas();
++		if (canvas == null)
++		{
++			throw new IllegalStateException("Client canvas is not available");
++		}
++		boolean middle = !args.has("componentId") && !args.has("x") && !args.has("y");
++		Point p = middle ? new Point(canvas.getWidth() / 2, canvas.getHeight() / 2)
++			: resolvePoint(args, "componentId", "childIndex", "x", "y");
++		MouseWheelEvent event = new MouseWheelEvent(canvas, MouseEvent.MOUSE_WHEEL, System.currentTimeMillis(), 0,
++			p.x, p.y, 0, false, MouseWheelEvent.WHEEL_UNIT_SCROLL, 1, notches);
++		SwingUtilities.invokeAndWait(() -> canvas.dispatchEvent(event));
++		return textResult("Turned the wheel " + notches + " at " + p.x + "," + p.y);
++	}
++
+ 	private JsonObject drag(JsonObject args) throws Exception
+ 	{
+ 		Point from = resolvePoint(args, "fromComponentId", "fromChildIndex", "fromX", "fromY");
