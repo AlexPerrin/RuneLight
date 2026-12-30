@@ -3,6 +3,8 @@ package net.runelite.host;
 import android.util.Log;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.Future;
 import net.runelite.api.MenuAction;
 import net.runelite.api.MenuEntry;
 import net.runelite.api.Perspective;
@@ -16,9 +18,10 @@ import net.runelite.api.coords.LocalPoint;
  * without being shown (Native.menuBuildAt) and an entry runs through the game's select, exactly as
  * picking that row. So a menuAction completes a frame or two later (on desktop the action is also
  * only sent with the next tick). The point is the virtual mouse (DevInput) when fresh, else points
- * across the target (NPC/player hull, object, tile, widget), tried in turn until the entry is there.
+ * across the target (NPC/player hull, object, tile, widget), tried in turn, and looked for again while
+ * there is none, until the entry is there or PENDING_CYCLES are over.
  * A widget's op (CC_OP) and a walk (WALK, param0/param1 the scene tile) need no point: the game's own handler of
- * the entry runs within the call, as desktop's.
+ * the entry runs within the call, as desktop's. What became of an action is its outcome (last).
  */
 final class DevMenu {
     private DevMenu() {}
@@ -88,41 +91,66 @@ final class DevMenu {
 
     // --- menuAction ---
     private static Pending pending;
+    private static CompletableFuture<Void> last;
+
+    /** The outcome of the last menuAction: done once its entry ran, else an exception that says why it did not. Game thread. */
+    static Future<?> last() { return last; }
+
+    private static void fail(CompletableFuture<Void> outcome, String why) {
+        Log.w(TAG, "menuAction: " + why);
+        outcome.completeExceptionally(new IllegalStateException(why));
+    }
 
     private static final class Pending {
         final int p0, p1, id;
         final MenuAction type;
         final String option;
-        final List<java.awt.Point> points;
+        final CompletableFuture<Void> outcome;
+        List<java.awt.Point> points;
+        String why;  // what stands in the way so far
         final boolean longPress;  // widget target verb or a use on a widget: wait for the menu a long-press opens
         int index, cycles;
 
-        Pending(int p0, int p1, MenuAction type, int id, String option, java.awt.Point widget) {
+        Pending(int p0, int p1, MenuAction type, int id, String option, CompletableFuture<Void> outcome, java.awt.Point widget) {
             this.p0 = p0;
             this.p1 = p1;
             this.type = type;
             this.id = id;
             this.option = option;
+            this.outcome = outcome;
             this.points = java.util.Collections.singletonList(widget);
+            this.why = name(p0, p1, type, id) + ": the widget's menu did not open";
             this.longPress = true;
             DevInput.longPress(widget.x, widget.y);
         }
 
-        Pending(int p0, int p1, MenuAction type, int id, String option, List<java.awt.Point> points) {
+        Pending(int p0, int p1, MenuAction type, int id, String option, CompletableFuture<Void> outcome, List<java.awt.Point> points) {
             this.p0 = p0;
             this.p1 = p1;
             this.type = type;
             this.id = id;
             this.option = option;
-            this.points = points;
+            this.outcome = outcome;
             this.longPress = false;
-            pick(points.get(0));
+            aim(points);
+        }
+
+        void aim(List<java.awt.Point> at) {
+            if (at.isEmpty()) why = name(p0, p1, type, id) + " is not on screen";
+            else if (points == null || points.isEmpty()) why = name(p0, p1, type, id) + ": the game did not pick the scene there";
+            points = at;
+            index = 0;
+            if (!at.isEmpty()) pick(at.get(0));
+        }
+
+        void end(String why) {
+            pending = null;
+            fail(outcome, why);
         }
 
         void step() {
             if (++cycles > PENDING_CYCLES) {
-                Log.w(TAG, "menuAction " + type + " id " + id + ": timed out");
-                pending = null;
+                end(why);
                 return;
             }
             if (longPress) {
@@ -130,12 +158,18 @@ final class DevMenu {
                 pending = null;
                 AndroidMenuEntry[] es = AndroidMenuEntry.fromNative(Native.menuEntries());
                 AndroidMenuEntry e = find(es, p0, p1, type, id, option);
-                if (e == null) Log.w(TAG, "menuAction: no entry " + type + " id " + id + " '" + option + "' in the widget's menu:" + describe(es));
+                if (e == null) fail(outcome, "no entry " + type + " id " + id + " '" + option + "' in the widget's menu:" + describe(es));
                 else {
                     Log.i(TAG, "menuAction -> " + e);
                     Native.menuSelect(e.nativeIndex);
+                    outcome.complete(null);
                 }
                 Native.menuClose();
+                return;
+            }
+            if (index >= points.size()) {  // no point yet, or none with the entry: the target or the camera may have moved
+                List<java.awt.Point> at = targetPoints(p0, p1, type, id);
+                if (!at.isEmpty() || !points.isEmpty()) aim(at);
                 return;
             }
             java.awt.Point p = points.get(index);
@@ -144,27 +178,30 @@ final class DevMenu {
             AndroidMenuEntry pick = es == null ? null : find(es, p0, p1, type, id, option);
             if (pick != null) {
                 pending = null;
-                runAt(p, pick);
+                if (runAt(p, pick)) outcome.complete(null);
+                else fail(outcome, "the entry " + pick + " was gone when it was to run");
                 return;
             }
             if (++index >= points.size()) {
-                Log.w(TAG, "menuAction: no entry " + type + " id " + id + " '" + option + "' at " + points.size() + " points; last:" + describe(es));
-                pending = null;
+                why = "no entry " + type + " id " + id + " '" + option + "' at " + points.size() + " points; last:" + describe(es);
                 return;
             }
             DevMenu.pick(points.get(index));
         }
     }
 
-    /** Builds at p again (picked), selects the entry like `pick`, discards. */
-    private static void runAt(java.awt.Point p, AndroidMenuEntry want) {
-        if (!Native.menuBuildAt(p.x, p.y)) return;
+    private static String name(int p0, int p1, MenuAction type, int id) { return type + " id " + id + " (" + p0 + ", " + p1 + ")"; }
+
+    /** Builds at p again (picked), selects the entry like `pick`, discards. False when it is not there. */
+    private static boolean runAt(java.awt.Point p, AndroidMenuEntry want) {
+        if (!Native.menuBuildAt(p.x, p.y)) return false;
         try {
             AndroidMenuEntry[] es = AndroidMenuEntry.fromNative(Native.menuEntries());
             AndroidMenuEntry e = find(es, want.getParam0(), want.getParam1(), want.getType(), want.getIdentifier(), want.getOption());
-            if (e == null) return;
+            if (e == null) return false;
             Log.i(TAG, "menuAction -> " + e);
             Native.menuSelect(e.nativeIndex);
+            return true;
         } finally {
             Native.menuDiscard();
         }
@@ -176,36 +213,43 @@ final class DevMenu {
         return sb.toString();
     }
 
-    /** Client.menuAction. Game thread. */
+    /** Client.menuAction. Game thread; what became of it is last(). */
     static void menuAction(int p0, int p1, MenuAction type, int id, int itemId, String option, String target) {
         if (!Native.isClientThread()) {
             Log.w(TAG, "menuAction off the game thread ignored: " + type);
             return;
         }
-        if (!DevInput.inputAllowed()) return;
+        CompletableFuture<Void> outcome = last = new CompletableFuture<>();
+        if (!DevInput.inputAllowed()) {
+            fail(outcome, "input is refused unless LOGGED_IN");
+            return;
+        }
         if (type == MenuAction.CC_OP || type == MenuAction.CC_OP_LOW_PRIORITY) {
-            widgetOp(p0, p1, type, id, itemId, option, target);
+            widgetOp(p0, p1, type, id, itemId, option, target, outcome);
             return;
         }
         if (type == MenuAction.WALK) {
-            walk(p0, p1);
+            walk(p0, p1, outcome);
             return;
         }
         // Widget continue is what a tap on the widget does.
         if (type == MenuAction.WIDGET_CONTINUE) {
             java.awt.Point c = widgetPoint(p0, p1);
             if (c == null) {
-                Log.w(TAG, "menuAction: widget " + (p1 >>> 16) + ":" + (p1 & 0xffff) + "[" + p0 + "] not visible");
+                fail(outcome, "widget " + (p1 >>> 16) + ":" + (p1 & 0xffff) + "[" + p0 + "] is not visible");
                 return;
             }
             Log.i(TAG, "menuAction " + type + " -> tap " + c);
             DevInput.tap(c.x, c.y);
+            outcome.complete(null);
             return;
         }
         if (Native.menuOpen()) {  // an open menu: pick the row
             AndroidMenuEntry e = find(AndroidMenuEntry.fromNative(Native.menuEntries()), p0, p1, type, id, option);
-            if (e != null) Native.menuSelect(e.nativeIndex);
-            else Log.w(TAG, "menuAction: no entry " + type + " in the open menu");
+            if (e != null) {
+                Native.menuSelect(e.nativeIndex);
+                outcome.complete(null);
+            } else fail(outcome, "no entry " + type + " in the open menu");
             Native.menuClose();
             return;
         }
@@ -216,53 +260,54 @@ final class DevMenu {
             // A widget's target verb, or a use on it: long-press the widget (the game opens its menu), then pick the row.
             java.awt.Point c = widgetPoint(p0, p1);
             if (c == null) {
-                Log.w(TAG, "menuAction: widget " + (p1 >>> 16) + ":" + (p1 & 0xffff) + "[" + p0 + "] not visible");
+                fail(outcome, "widget " + (p1 >>> 16) + ":" + (p1 & 0xffff) + "[" + p0 + "] is not visible");
                 return;
             }
-            if (pending != null) Log.w(TAG, "menuAction: replacing pending " + pending.type);
-            pending = new Pending(p0, p1, type, id, option, c);
+            if (pending != null) pending.end(pending.type + " was replaced by " + type);
+            pending = new Pending(p0, p1, type, id, option, outcome, c);
             return;
         }
         java.awt.Point m = DevInput.virtualMouse();
         if (m != null && pickedAt(m)) {  // hover flow: the menu under the mouse
             AndroidMenuEntry[] es = buildAndRead(m);
             AndroidMenuEntry e = es == null ? null : find(es, p0, p1, type, id, option);
-            if (e != null) {
-                runAt(m, e);
+            if (e != null && runAt(m, e)) {
+                outcome.complete(null);
                 return;
             }
         }
         List<java.awt.Point> points = new ArrayList<>();
         if (m != null) points.add(m);
         points.addAll(targetPoints(p0, p1, type, id));
-        if (points.isEmpty()) {
-            Log.w(TAG, "menuAction: " + type + " id " + id + " (" + p0 + ", " + p1 + ") is not on screen");
-            return;
-        }
-        if (pending != null) Log.w(TAG, "menuAction: replacing pending " + pending.type);
-        pending = new Pending(p0, p1, type, id, option, points);
+        if (pending != null) pending.end(pending.type + " was replaced by " + type);
+        pending = new Pending(p0, p1, type, id, option, outcome, points);
     }
 
     /** The widget's op now, wherever the widget is and whatever the game draws: MenuOptionClicked, then, unless consumed, the game's handler. */
-    private static void widgetOp(int p0, int p1, MenuAction type, int id, int itemId, String option, String target) {
+    private static void widgetOp(int p0, int p1, MenuAction type, int id, int itemId, String option, String target, CompletableFuture<Void> outcome) {
         AndroidMenuEntry e = AndroidMenuEntry.widgetOp(p0, p1, type, id, itemId, option, target);
         Log.i(TAG, "menuAction -> " + e);
-        if (Host.menuOptionClicked(e)) return;
-        if (!Native.widgetOp(p1, p0, id)) Log.w(TAG, "menuAction: no widget " + (p1 >>> 16) + ":" + (p1 & 0xffff) + "[" + p0 + "]");
+        if (Host.menuOptionClicked(e) || Native.widgetOp(p1, p0, id)) outcome.complete(null);
+        else fail(outcome, "no widget " + (p1 >>> 16) + ":" + (p1 & 0xffff) + "[" + p0 + "]");
     }
 
     /** "Walk here" on the scene tile now, whatever is drawn over it: MenuOptionClicked, then, unless consumed, the game's handler. */
-    private static void walk(int sceneX, int sceneY) {
+    private static void walk(int sceneX, int sceneY, CompletableFuture<Void> outcome) {
         net.runelite.api.WorldView v = Host.client().getTopLevelWorldView();
         if (sceneX < 0 || sceneY < 0 || sceneX >= v.getSizeX() || sceneY >= v.getSizeY()) {
-            Log.w(TAG, "menuAction: no tile " + sceneX + "," + sceneY + " in the scene");
+            fail(outcome, "no tile " + sceneX + "," + sceneY + " in the scene");
             return;
         }
         AndroidMenuEntry e = AndroidMenuEntry.walk(v.getPlane(), v.getBaseX() + sceneX, v.getBaseY() + sceneY);
         Log.i(TAG, "menuAction -> " + e);
-        if (Host.menuOptionClicked(e)) return;
-        Native.endTargetMode();  // as the game's select does
-        if (!Native.walk(e.raw[6], e.raw[7], e.raw[8])) Log.w(TAG, "menuAction: the game's walk is not known in this build");
+        if (!Host.menuOptionClicked(e)) {
+            Native.endTargetMode();  // as the game's select does
+            if (!Native.walk(e.raw[6], e.raw[7], e.raw[8])) {
+                fail(outcome, "the game's walk is not known in this build");
+                return;
+            }
+        }
+        outcome.complete(null);
     }
 
     private static String plain(String s) { return s == null ? "" : s.replaceAll("<[^>]*>", "").trim(); }

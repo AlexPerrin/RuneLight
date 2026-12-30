@@ -1,0 +1,107 @@
+diff --git a/README.md b/README.md
+index e74f900..81d801a 100644
+--- a/README.md
++++ b/README.md
+@@ -89,7 +89,8 @@ model: observe, pick an action, act, a few times per 600 ms game tick. What work
+ - **Act directly.** `interact_npc`, `item_action`, `set_prayer` and `pickup_item` invoke the
+   client's own menu action: no mouse movement and no tab has to be open, so they are safe to
+   fire mid-fight. Hover-based tools (`interact_object`, `widget_action`) need the target on
+-  screen.
++  screen, and on a mobile so does every action on something in the scene: one that was not
++  done is an error that says why.
+ - **One call at a time.** A new call cancels the one in flight, so keep your loop sequential.
+   Don't park on `wait_for` while something time-critical still needs polling.
+ - **Keep reflexes in code.** Anything an if-statement can decide (switch prayer on an attack
+@@ -175,7 +176,7 @@ anything by itself.
+ | `click_menu_option` | Click an entry of the currently built mini-menu |
+ | `item_action` | Right-click an inventory item and invoke an option (Drop, Eat, Wield...) in one call — no screenshot needed; the inventory tab must be visible |
+ | `interact_object` | Nearest matching object, hover, play its own option (Chop down, Mine, Open...) |
+-| `object_action` | Invoke a scene object's op directly by objectId + world x/y — object need not be on screen, mouse never moves |
++| `object_action` | Invoke a scene object's op directly by objectId + world x/y — mouse never moves; on a desktop the object need not be on screen, on a mobile one that is not is an error |
+ | `interact_player` | Hover a player and play its own option (Trade with, Follow...) |
+ | `widget_action` | Right-click any widget and click a menu option (spells, prayers, buttons) |
+ | `widget_op` | Invoke a named widget action directly — resolve `componentId` (+optional `childIndex`), find `option` in its actions list (or `opIndex`), fire CC_OP. No mouse, works for any actioned widget |
+diff --git a/src/main/java/com/openrune/devtools/McpTools.java b/src/main/java/com/openrune/devtools/McpTools.java
+index e327c75..1eb1a86 100644
+--- a/src/main/java/com/openrune/devtools/McpTools.java
++++ b/src/main/java/com/openrune/devtools/McpTools.java
+@@ -57,9 +57,10 @@ import java.util.Objects;
+ import java.util.Set;
+ import java.util.concurrent.Callable;
+ import java.util.concurrent.CompletableFuture;
+-import java.util.concurrent.ExecutionException;
+ import java.util.concurrent.TimeUnit;
+ import java.util.concurrent.CountDownLatch;
++import java.util.concurrent.ExecutionException;
++import java.util.concurrent.Future;
+ import java.util.concurrent.atomic.AtomicBoolean;
+ import java.util.concurrent.atomic.AtomicReference;
+ import java.util.function.Predicate;
+@@ -528,7 +529,7 @@ class McpTools
+ 			args -> textResult(interactObject(args)));
+ 
+ 		register("object_action",
+-			"Invoke a scene object's option directly at its world coordinates - the object need not be on screen and the mouse never moves. Same menu entry the client sends (scene x/y + object id). Use interact_object instead when you want a real hover+click.",
++			"Invoke a scene object's option directly at its world coordinates - the mouse never moves. On a desktop the object need not be on screen; on a mobile one that is not is an error. Same menu entry the client sends (scene x/y + object id). Use interact_object instead when you want a real hover+click.",
+ 			schema(props(
+ 				"objectId", "integer", "Object id from list_objects or observe",
+ 				"x", "integer", "World x of the object's tile",
+@@ -7862,7 +7863,58 @@ class McpTools
+ 	 * thread was busy too long or the tool was cancelled, takes the supplier back, so what nobody waits for never
+ 	 * runs. One that already runs can't be taken back: its answer is waited for.
+ 	 */
++	/**
++	 * What became of the client's last menuAction. A mobile plays one through the menu at the target, frames after the
++	 * call, or not at all when the target is not on screen: its client says which. Null on a desktop, whose menuAction
++	 * needs no such thing. Client thread only.
++	 */
++	private Future<?> lastMenuAction()
++	{
++		if (!ANDROID)
++		{
++			return null;
++		}
++		try
++		{
++			return (Future<?>) client.getClass().getMethod("lastMenuAction").invoke(client);
++		}
++		catch (ReflectiveOperationException e)
++		{
++			throw new IllegalStateException("This client does not say what became of a menu action", e);
++		}
++	}
++
++	/** Runs on the client thread and, off it, holds until a menu action played there is done: one that is not is an error. */
+ 	private <T> T onClientThread(Supplier<T> supplier) throws Exception
++	{
++		if (client.isClientThread())
++		{
++			return supplier.get();
++		}
++		AtomicReference<Future<?>> action = new AtomicReference<>();
++		T result = callOnClientThread(() ->
++		{
++			Future<?> before = lastMenuAction();
++			T value = supplier.get();
++			Future<?> after = lastMenuAction();
++			action.set(after != before ? after : null);
++			return value;
++		});
++		if (action.get() != null)
++		{
++			try
++			{
++				action.get().get();
++			}
++			catch (ExecutionException e)
++			{
++				throw new IllegalStateException("The client did not do it: " + e.getCause().getMessage());
++			}
++		}
++		return result;
++	}
++
++	private <T> T callOnClientThread(Supplier<T> supplier) throws Exception
+ 	{
+ 		AtomicBoolean taken = new AtomicBoolean();
+ 		AtomicReference<T> result = new AtomicReference<>();
