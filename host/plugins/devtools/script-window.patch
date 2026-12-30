@@ -1,0 +1,159 @@
+diff --git a/README.md b/README.md
+index e74f900..e4408a2 100644
+--- a/README.md
++++ b/README.md
+@@ -309,7 +309,7 @@ listed — use `item_action`/`invoke_menu_action` for those deliberately.
+ 
+ | Tool | Description |
+ |---|---|
+-| `get_script_history` | Clientscripts fired recently: per-script counts + events with tick and args |
++| `get_script_history` | Clientscripts fired recently: per-script counts + events with tick and args. The newest 500 of each script id are kept; `whole` is false where the window asked reaches past them |
+ | `get_var_history` | Varbit/varp/varc changes with old/new values, tick, timestamp |
+ | `get_var` | Current value of a varbit, varp, varc int or varc string; varp/varbit also report `serverValue` — the last value the server sent, so client-side overrides are visible |
+ | `set_var` | Write a varp/varbit/varcint/varcstr client-side (UI/state testing). Server overwrites it on next sync — compare with `get_var.serverValue` |
+diff --git a/src/main/java/com/openrune/devtools/McpEventRecorder.java b/src/main/java/com/openrune/devtools/McpEventRecorder.java
+index 1875b3f..692e4c9 100644
+--- a/src/main/java/com/openrune/devtools/McpEventRecorder.java
++++ b/src/main/java/com/openrune/devtools/McpEventRecorder.java
+@@ -47,7 +47,7 @@ import net.runelite.client.util.Text;
+  */
+ class McpEventRecorder
+ {
+-	private static final int SCRIPT_BUFFER = 5000;
++	private static final int SCRIPT_BUFFER_PER_ID = 500;
+ 	private static final int VAR_BUFFER = 3000;
+ 	private static final int VARC_BUFFER = 1500;
+ 	private static final int PROJECTILE_BUFFER = 1000;
+@@ -70,7 +70,7 @@ class McpEventRecorder
+ 	private static final int MAX_ARGS_LENGTH = 160;
+ 	private static final int MAX_COUNT_ROWS = 50;
+ 
+-	private final Deque<JsonObject> scripts = new ArrayDeque<>();
++	private final Map<Integer, ScriptLog> scripts = new HashMap<>();
+ 	private final Deque<JsonObject> vars = new ArrayDeque<>();
+ 	private final Deque<JsonObject> varcs = new ArrayDeque<>();
+ 	private final Deque<JsonObject> projectiles = new ArrayDeque<>();
+@@ -151,7 +151,7 @@ class McpEventRecorder
+ 			}
+ 			entry.addProperty("args", args);
+ 		}
+-		push(scripts, SCRIPT_BUFFER, entry);
++		scripts.computeIfAbsent(scriptId, id -> new ScriptLog()).add(entry);
+ 	}
+ 
+ 	synchronized void recordVar(String type, int id, int value, int tick)
+@@ -864,20 +864,30 @@ class McpEventRecorder
+ 		long cutoff = System.currentTimeMillis() - sinceMs;
+ 		List<JsonObject> matched = new ArrayList<>();
+ 		Map<Integer, Integer> counts = new HashMap<>();
+-		for (JsonObject entry : scripts)
++		long dropped = 0;
++		for (Map.Entry<Integer, ScriptLog> script : scripts.entrySet())
+ 		{
+-			if (entry.get("timeMs").getAsLong() < cutoff)
++			int id = script.getKey();
++			if (scriptId != null && id != scriptId)
+ 			{
+ 				continue;
+ 			}
+-			int id = entry.get("scriptId").getAsInt();
+-			if (scriptId != null && id != scriptId)
++			ScriptLog log = script.getValue();
++			if (log.dropped > 0 && log.lastDroppedMs >= cutoff)
+ 			{
+-				continue;
++				dropped += log.dropped;
++			}
++			for (JsonObject entry : log.entries)
++			{
++				if (entry.get("timeMs").getAsLong() < cutoff)
++				{
++					continue;
++				}
++				matched.add(entry);
++				counts.merge(id, 1, Integer::sum);
+ 			}
+-			matched.add(entry);
+-			counts.merge(id, 1, Integer::sum);
+ 		}
++		matched.sort((a, b) -> Long.compare(a.get("seq").getAsLong(), b.get("seq").getAsLong()));
+ 
+ 		JsonArray countRows = new JsonArray();
+ 		counts.entrySet().stream()
+@@ -894,7 +904,8 @@ class McpEventRecorder
+ 		JsonObject result = new JsonObject();
+ 		result.addProperty("windowMs", sinceMs);
+ 		result.addProperty("total", matched.size());
+-		result.addProperty("dropped", droppedFor("script"));
++		result.addProperty("dropped", dropped);
++		result.addProperty("whole", dropped == 0);
+ 		result.add("counts", countRows);
+ 		result.add("events", tail(matched, limit));
+ 		return result;
+@@ -1073,11 +1084,12 @@ class McpEventRecorder
+ 
+ 	private List<Deque<JsonObject>> allBuffers()
+ 	{
+-		return List.of(scripts, vars, varcs, projectiles, effects, chat,
+-			combat, experience, containers, sounds, spawns, loot, overheads,
+-			interfaces, actions, objects, gfx, interact, social, world);
++		List<Deque<JsonObject>> buffers = new ArrayList<>(channelBuffers().values());
++		scripts.values().forEach(log -> buffers.add(log.entries));
++		return buffers;
+ 	}
+ 
++	/** The buffer of each channel but script, which has one for each script id. */
+ 	private Map<String, Deque<JsonObject>> channelBuffers;
+ 
+ 	private Map<String, Deque<JsonObject>> channelBuffers()
+@@ -1085,8 +1097,7 @@ class McpEventRecorder
+ 		if (channelBuffers == null)
+ 		{
+ 			channelBuffers = Map.ofEntries(
+-				Map.entry("script", scripts), Map.entry("var", vars),
+-				Map.entry("varc", varcs), Map.entry("projectile", projectiles),
++				Map.entry("var", vars), Map.entry("varc", varcs), Map.entry("projectile", projectiles),
+ 				Map.entry("effect", effects), Map.entry("chat", chat),
+ 				Map.entry("combat", combat), Map.entry("experience", experience),
+ 				Map.entry("container", containers), Map.entry("sound", sounds),
+@@ -1199,6 +1210,27 @@ class McpEventRecorder
+ 		return entry;
+ 	}
+ 
++	/**
++	 * The newest runs of one script id. Kept apart, as the client runs thousands of scripts a second from its
++	 * interfaces' own timers: in one buffer they would push out within a second what the server sent.
++	 */
++	private final class ScriptLog
++	{
++		private final Deque<JsonObject> entries = new ArrayDeque<>();
++		private long dropped;
++		private long lastDroppedMs;
++
++		private void add(JsonObject entry)
++		{
++			if (entries.size() == SCRIPT_BUFFER_PER_ID)
++			{
++				dropped++;
++				lastDroppedMs = entries.getFirst().get("timeMs").getAsLong();
++			}
++			push(entries, SCRIPT_BUFFER_PER_ID, entry);
++		}
++	}
++
+ 	private void push(Deque<JsonObject> buffer, int max, JsonObject entry)
+ 	{
+ 		buffer.addLast(entry);
+diff --git a/src/main/java/com/openrune/devtools/McpTools.java b/src/main/java/com/openrune/devtools/McpTools.java
+index e327c75..ba592f9 100644
+--- a/src/main/java/com/openrune/devtools/McpTools.java
++++ b/src/main/java/com/openrune/devtools/McpTools.java
+@@ -602,7 +602,7 @@ class McpTools
+ 		// ---- history and vars ----
+ 
+ 		register("get_script_history",
+-			"Report clientscripts fired recently: per-script fire counts plus individual events with game tick, timestamp and root-script arguments.",
++			"Report clientscripts fired recently: per-script fire counts plus individual events with game tick, timestamp and root-script arguments. The newest 500 of each script id are kept. whole is false where some of the window asked are no longer kept, and dropped then counts all those scripts lost this session; dropped is 0 where the window is whole.",
+ 			schema(props(
+ 				"sinceMs", "integer", "Window in milliseconds looking back from now (default 5000)",
+ 				"scriptId", "integer", "Only this clientscript id",
