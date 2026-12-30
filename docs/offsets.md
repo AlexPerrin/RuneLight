@@ -32,6 +32,11 @@ project, `FUN_006916c4` starts there.
   widget the pass asks `0x55be7c` (a menu is built) at `0x4544a4`; it clears the touch's menu (`0x3f99dc`) only when none
   was built while the finger was held. `hook_minimap_click` (game.cpp) keeps the
   tap until the pass ends and gives it to the minimap only when no such widget covered it.
+- **Pointer** `+0x40ea10/+0x40ea20`, in the touch struct `+0x40e9d0` (state `+8`, fingers down `+0x14`): the last touch's
+  point, -1 once lifted. The reset each cycle (`0x3f9838`) leaves it alone in the idle state. In every cycle it is over the
+  viewport the interface pass takes a finished scene pick (`0x746e78`, called at `0x455098`), which `DevMenu` then never sees,
+  and may set `+0x40ea33`, which the idle state does not clear either. So a wheel notch's point is the pointer from its cycle's
+  pass to the next cycle's start only, and that pass finds no finished pick (`hook_interface_pass`, game.cpp).
 - **Touch on a draggable widget** of a list, `0x3f99f0` (Ghidra `0x4f99f0`): decided at the finger's first move past 12 UI
   units. Before min(150 ms, 2/3 of the int setting `+0x46c`) of the press it scrolls the list (touch state 5), after it holds
   the widget (state 3). With no such move by 300 ms it is a long press, which ends the touch.

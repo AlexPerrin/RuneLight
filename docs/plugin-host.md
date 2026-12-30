@@ -509,6 +509,8 @@ in the host so agents can drive device tests. Off by default and never in the de
   - `drag` holds the press 200 ms and then clears the game's 12 units at once (`drag.patch`; docs/offsets.md "Touch on a
     draggable widget"), so it takes with any steps and delay. `adb shell input swipe` has to cross them in that window by
     itself: on a 2400x1080 mobile a 3000 ms swipe did, 800, 1500 and 6000 ms did not.
+  - `scroll` turns the mouse wheel at a point, or over a widget (`scroll.patch`); the game's pointer is there for that
+    cycle alone (docs/offsets.md "Pointer").
   - `walk_to` is that walk on a tile of the loaded scene, on the player's plane (`walk-to.patch`); it answers with an error when
     the tile is not one, or when the client did not take the walk.
   - `interact_npc` needs a point where the NPC can be picked: from a low camera a wall or a tree hides it (`menuAction: no
