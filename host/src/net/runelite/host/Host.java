@@ -48,11 +48,26 @@ public final class Host {
     private static final PlayerCache playerCache = new PlayerCache();
     static AndroidNPC npc(int index) { return npcCache.get(index); }
 
-    /** AnimationChanged / InteractingChanged / OverheadTextChanged from the per-cycle snapshots. */
+    /** GraphicChanged, as desktop: once per spot anim the server adds to or removes from an actor, the same id again
+     *  included, and none when one ends or a plugin sets one. Held while a scene loads. */
+    private static void postGraphicChanges(EventBus bus) {
+        int[] v = Native.takeGraphicChanges();
+        if (v == null) return;
+        for (int i = 0; i + 2 < v.length; i += 3 + v[i + 2]) {
+            net.runelite.api.Actor a = v[i] == 1 ? playerCache.get(v[i + 1]) : npcCache.get(v[i + 1]);
+            if (a == null) continue;  // gone since
+            ActorSpotAnims anims = a instanceof AndroidNPC ? ((AndroidNPC) a).spotAnims : ((AndroidPlayer) a).spotAnims;
+            anims.post(bus, a, java.util.Arrays.copyOfRange(v, i + 3, i + 3 + v[i + 2]));
+        }
+    }
+
+    /** GraphicChanged, then AnimationChanged / InteractingChanged / OverheadTextChanged from the per-cycle snapshots. */
     private static void postActorChanges(EventBus bus) {
+        if (client.getGameState().getState() < GameState.LOADING.getState()) Native.takeGraphicChanges();  // logged out: dropped
         if (client.getGameState() != GameState.LOGGED_IN) return;
         List<Object[]> all = new java.util.ArrayList<>(npcCache.drainChanges());
         all.addAll(playerCache.drainChanges());
+        postGraphicChanges(bus);
         boolean log = !all.isEmpty() && "1".equals(Native.property("debug.osrsrl.actorlog"));
         for (Object[] c : all) {
             net.runelite.api.Actor a = (net.runelite.api.Actor) c[0];
