@@ -301,6 +301,41 @@ same; a sign-in after Sign out 0, 30, 10. After a force-stop the server can stil
 again at (1197,620) repeats it until the player has left. On every page the footer links (Terms and Conditions, Privacy Policy, Software
 Licence, Do Not Sell) are at y 960-1012 and World / Tap to switch at [450,925][655,995]: never tap there.
 
+### What the sign-in asks the server
+
+A `LOCAL_AUTH=1` build signs in with no Jagex account, against the server its jav_config names:
+
+- jav_config params 11, 20, 22 and 28 (auth.jagex.com, social.auth.jagex.com, auth.runescape.com, account.jagex.com) carry the
+  server's own HTTP base.
+- The Java SDK (AppAuth) runs OpenID Connect there: discovery (`.well-known/openid-configuration`), `oauth2/auth`, which opens
+  in the browser and redirects back with a code, and `oauth2/token`, whose ID token echoes the nonce.
+- Native code then calls the game-session API on the same base: `POST game-session/v1/sessions`, `GET .../accounts` (the
+  characters) and `POST .../tokens`, whose token is what the game login presents.
+- The client ID, scope and redirect URI are hard-coded in native code. What the repack changes for it is in
+  `tools/patch_local_auth.py`.
+
+## Mobile gameframe
+
+The top level is `toplevel_osm` (601), with the orbs in 897 (898 while the minimap is minimised) and the hotkeys in
+`osm_hotkeys` (892).
+
+The logout panel is opened from the door icon in the top-left corner, 601:44 (libosrsrl's debug overlay covers it;
+`setprop debug.osrsrl.overlay 0` hides the overlay). Its "Tap here to logout" button, 182:8, arrives as IF_BUTTONX on interface
+182, as on desktop, and ends on the login screen's signed-in page, where Play Now logs in again. 182:3 opens the World
+Switcher (69).
+
+The side panel's tabs are two columns of stones in 601: the inventory's is 601:97, the stats' 601:71, the spellbook's
+601:100 (`tools/api-probe.sh` clicks the first two as `INV_TAB` and `SKILLS_TAB`). The chat's keyboard button is 601:48.
+
+- **Shown from the login on**: the hotkeys (601:40) and the XP orb (897:2) need varp 281 or 2686 at 1000, which the test
+  server sends at every login.
+- **Hotkeys**: the settings panel (891, the master toggle's Customise) and the toggle's Swap-to Loadout and Lock ops set the
+  hotkey varbits on client and server alike, kept over a relogin. On a hotkey a tap is op 1; a long press opens the menu,
+  whose second line is op 2. In single-tap mode a tap on a widget with more than one op opens its menu.
+- **Orbs**: run, prayer and special attack are 897:24, 16 and 32 with the minimap shown, 898:25, 17 and 33 with it minimised.
+  A tap flips varp 173, varbit 4103 (with the selected quick-prayers) or varp 301 on client and server, a second tap flips
+  it back. The prayer orb's Setup opens quickprayer (77) in 601:side5.
+
 ## What works (2026-10-14, Android emulator, test server)
 
 | API | Backed by |

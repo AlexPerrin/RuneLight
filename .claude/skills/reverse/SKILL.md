@@ -5,7 +5,10 @@ context: fork
 ---
 # Reverse the Android client
 
-Addresses: docs/offsets.md uses ELF addresses; Ghidra is ELF + 0x100000. Protocol notes: docs/android-protocol.md.
+Addresses: docs/offsets.md uses ELF addresses; Ghidra is ELF + 0x100000. Packets: docs/android-protocol.md.
+A layout there is `<offset>:<name>` per field, named as RSProt's writes: `p1` to `p4` big-endian by width; `p1Alt1` is v + 128,
+`p1Alt2` -v, `p1Alt3` 128 - v; `p2Alt1` little-endian, `p2Alt2` and `p2Alt3` big- and little-endian with 128 added to the low
+byte; `p4Alt1` little-endian; the other 3- and 4-byte Alts are mixed byte orders. `w<n>?` is a width whose transform is not read.
 
 ## Ghidra (headless, project `re/ghidra`, program `osclient`)
 Use `-readOnly` unless the task is to update the project; only one writer at a time.

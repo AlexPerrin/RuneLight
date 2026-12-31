@@ -55,6 +55,14 @@ lint() {
   while read -r mode _ _ f; do
     [ "$mode" = 100755 ] || fail "lint/mode check runs $f as a program and git holds it as $mode -> git update-index --chmod=+x $f"
   done < <(sed -E 's/"[^"]*"//g; s/(^|\s)#.*//; s/(^|[ (])(python3|bash|\.)( -\S+)* \S+//g' check | grep -oE '[[:alnum:]_][[:alnum:]_./-]*/[[:alnum:]_.-]+\.(sh|py)' | sort -u | xargs -r git ls-tree HEAD --)
+  # the protocol document a release attaches is of the build it repacks: its heading names that build, its packet rows are that build's
+  local doc=docs/android-protocol.md build odd
+  build=$(sed -n 's|.* \([0-9.]*\)/base\.apk$|\1|p' store.sha256)
+  local make="python3 <the harness>/tracks/client/protocol_doc.py $build protmap/$build 241.4 protmap/241.4 > $doc"
+  [ "$(head -1 "$doc")" = "# Android protocol, official build $build" ] || fail "lint/protocol-doc $doc is not headed by build $build, which store.sha256 pins: $(head -1 "$doc") -> $make"
+  odd=$(diff <(awk '/^## /{side=/Client->server/?"c2s":"s2c"} /^\| [0-9]+ \|/{print side, $2, $4, $6}' "$doc" | sort) \
+    <(awk '!/^#/{print $1, $2, $3, $4}' "protmap/$build/mapping.tsv" | sort) | grep -m1 '^[<>]')
+  [ -z "$odd" ] || fail "lint/protocol-doc $doc and protmap/$build/mapping.tsv differ (< the document, > the table): $odd -> $make"
 }
 
 native() {  # every address and offset native/ uses is a row of protmap/, and each code address is in the function it names

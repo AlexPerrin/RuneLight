@@ -134,7 +134,8 @@ app update.
 | Every packet of build 243.3 | [`protmap/243.3/mapping.md`](protmap/243.3/mapping.md) |
 | The process, with the figures for each build | [`protmap/PROCESS.md`](protmap/PROCESS.md) |
 | The finished codecs | [`android/243`](https://github.com/AlexPerrin/rsprot/tree/android/243) in our fork of RSProt |
-| Research notes, begun on build 241.4 | [`docs/android-protocol.md`](docs/android-protocol.md) and [`docs/offsets.md`](docs/offsets.md) |
+| The packets of build 243.3 and what changed since 241.4 | [`docs/android-protocol.md`](docs/android-protocol.md) |
+| The offsets of build 243.3, and the research notes begun on 241.4 | [`docs/offsets.md`](docs/offsets.md) |
 
 ## Privacy
 

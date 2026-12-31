@@ -22,7 +22,15 @@ project, `FUN_006916c4` starts there.
 - **NPC_INFO reader** `0x471864`: an added NPC reads 16-bit index, jump, type (2-bit size {12,14,17,24}), dx, direction,
   dz, spawn clock flag (2-bit size {18,19,20,32}), extended info; `host/tools/npc_info_decode.py` decodes the
   `debug.osrsrl.npcprobe` lines in this order. A count above the client's list length reads updates for NPCs it does not
-  hold: a server that skips the count-0 packet of a reconnect leaves the lists out of step, and the game can crash.
+  hold.
+- **Reconnect**: the client presents the previous session's XTEA seed and is answered with the login protocol's `ReconnectOk`
+  and the gpi init block, as on desktop. The first tick after it arrives as one PACKET_GROUP_START (opcode 4, length `p2`):
+  rebuild, world entity info, player info, NPC info and zones, applied together. The server has reset its NPC list by then, so
+  that NPC_INFO opens with high-res count 0 and adds every NPC again. If the group never arrives, the client keeps its old list
+  and reads every later NPC_INFO out of step: ghost NPCs, then a SIGSEGV. Check it with `setprop debug.osrsrl.npcprobe 1`
+  before the app starts: the first `npcprobe large` line after the resumed LOGGED_IN starts `part 0 00`, and its `end` equals
+  its `len`. The server needs RSProt 1.0.0-ALPHA-20261211.96 or later: older Android modules do not send the first packets of
+  a reconnect.
 - **Interface pass** `0x453518(client, widgets, first, last, ...)` (241.4 `0x44ae24`), called by the cycle at `0x42809c` with
   the top level's root and by itself for every layer and open interface, in drawing order. The minimap (content type
   1338) runs its click handler `0x556974(minimap, shared_ptr<Widget>*, x, y, over)` (241.4 `0x58d438`) as it is reached:
