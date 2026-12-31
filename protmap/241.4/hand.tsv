@@ -1,4 +1,4 @@
-# side	opcode	prot (or dead)	reason. Rev 241 bootstraps from the hand map of docs/android-protocol.md (2026-10-16): no earlier Android revision to carry over from
+# side	opcode	prot (or dead)	reason. Rev 241 bootstraps from the hand map of docs/android-protocol.md (2026-10-16; the file at commit 791aeee): no earlier Android revision to carry over from
 c2s	0	IGNORELIST_DEL	241 hand map
 c2s	2	OPNPCT	241 hand map
 c2s	3	OPLOC4	241 hand map

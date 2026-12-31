@@ -5,7 +5,7 @@ context: fork
 ---
 # Reverse the Android client
 
-Addresses: docs/offsets.md uses ELF addresses; Ghidra is ELF + 0x100000. Protocol notes: docs/android-protocol.md.
+Addresses: docs/offsets.md uses ELF addresses; Ghidra is ELF + 0x100000. Packets: docs/android-protocol.md; what a layout's transform names mean: tools/protmap/README.md.
 
 ## Ghidra (headless, project `re/ghidra`, program `osclient`)
 Use `-readOnly` unless the task is to update the project; only one writer at a time.

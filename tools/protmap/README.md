@@ -94,6 +94,9 @@ extracted JSON) lives under `re/protmap/<build>/`.
 - anchors.json: .so, Ghidra project, dispatcher, RSProt tree, revision, previous build, reference module, extinfo readers
 - tables.json, extracted.tsv: the size tables and the client's fields per opcode
 - mapping.tsv, mapping.md, enums.kt.txt: the prot per opcode, how identified, the docs table, the enum rows
+  A layout is `<offset>:<name>` per field, named as RSProt's writes: `p1` to `p4` big-endian by width; `p1Alt1` is v + 128,
+  `p1Alt2` -v, `p1Alt3` 128 - v; `p2Alt1` little-endian, `p2Alt2` and `p2Alt3` big- and little-endian with 128 added to the low
+  byte; `p4Alt1` little-endian; the other 3- and 4-byte Alts are mixed byte orders. `w<n>?` is a width whose transform is not read
 - hand.tsv: a person's rows, each with its reason (a twin, a zone index)
 - roles.tsv: the message property of each part of a codec (fields of one width, strings), from the verified module at the same wire position
 - extinfo.tsv: the extended-info blocks (flag, block, fields, transforms)
