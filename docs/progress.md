@@ -14,14 +14,14 @@ interfaces the plugin host backs (new interfaces raise the denominator, like Any
 | mapped of the opcodes the client can actually send/handle (entries tagged `// dead: evidence` excluded) | | | | |
 | **Mobile packets mapped, verified** | 249 | 263 | 94.7% | `███████████████████░` |
 | mapped minus entries tagged `// unverified` (identity/layout not read from the client code) | | | | |
-| **Mobile packets implemented** | 243 | 263 | 92.4% | `██████████████████░░` |
+| **Mobile packets implemented** | 246 | 263 | 93.5% | `███████████████████░` |
 | opcodes with an Android codec bound on the server | | | | |
 | **Server→client mapped** | 149 | 153 | 97.4% | `███████████████████░` |
 | AndroidGameServerProt | | | | |
 | **Client→server mapped** | 100 | 110 | 90.9% | `██████████████████░░` |
 | AndroidGameClientProt (not OP_n / UNKNOWN_*) | | | | |
-| **Zone sub-prots implemented** | 15 | 15 | 100.0% | `████████████████████` |
-| rows of docs/android-protocol.md's zone table with a payload layout | | | | |
+| **Zone sub-prots implemented** | 15 | 16 | 93.8% | `███████████████████░` |
+| AndroidZoneProts: the zone handler's indices whose payload the server writes | | | | |
 | **RuneLite API implemented** | 857 | 866 | 99.0% | `████████████████████` |
 | abstract methods of the interfaces below | | | | |
 | **Plugins running on Android** | 89 | 90 | 98.9% | `████████████████████` |
@@ -52,6 +52,3 @@ interfaces the plugin host backs (new interfaces raise the denominator, like Any
 
 - Client→server (10): 0, 11, 35, 39, 54, 76, 79, 84, 85, 92
 - Server→client (4): 103, 112, 121, 135
-
-Some server→client opcodes are recognised in `docs/android-protocol.md` but not yet in the
-enum; they count once added there.
