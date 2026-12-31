@@ -48,7 +48,7 @@ PREFS="'files/Old School Runescape/preferences_client.dat'" PREFS0=files/prefere
 SPOT="3222 3218 0"   # Lumbridge's courtyard, open to the sky
 AWAY="3213 3424 0"   # Varrock's square, out of every dummy's reach: its hits close a modal and the drop's dialogue, and hitting back earns xp
 SCYTHE=22325; INV_TAB=39387233; WORN_TAB=39387234; SKILLS_TAB=39387207; FRIENDS_TAB=39387211   # 601: the mobile toplevel's side tabs
-ADD_FRIEND=28114958; DEL_FRIEND=28114960; MAP_ORB=58785842; MAP_CLOSE=38993958; WORN_WEAPON=25362450   # 429:14, 429:16, 897:50 (the mobile gameframe's), 595:38, 387:18
+ADD_FRIEND=28114958; DEL_FRIEND=28114960; MAP_ORB=10485809; MAP_CLOSE=38993958; WORN_WEAPON=25362450   # 429:14, 429:16, 160:49 (the mobile gameframe's of 242), 595:38, 387:18
 why=
 fail() { why=$1; echo "api-probe: $1" >&2; return 1; }   # the reason; a run that ends on it says it again last, after its undo
 adb() { "$ADB" -s "$ANDROID_SERIAL" "$@"; }

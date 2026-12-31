@@ -1,6 +1,6 @@
 # Releasing
 
-Releases are one universal arm64-v8a APK of the official OSRS app (build 243.3 at present) with `libosrsrl.so` and the
+Releases are one universal arm64-v8a APK of the official OSRS app (build 242.4 on this branch) with `libosrsrl.so` and the
 plugin host added, plus the notices and the mapping of that build.
 
 **Name.** `<OSRS build>-v<n>`: tag `243.3-v1`, title `osrs-runelite 243.3-v1`, asset `osrs-runelite-243.3-v1.apk`.
