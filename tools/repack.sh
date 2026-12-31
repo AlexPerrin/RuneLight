@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Rebuilds the official OSRS app with libosrsrl.so injected.
-#   tools/repack.sh            -> re/out/osrs-runelite.apk (ONE universal arm64 APK, the release artifact) and
+#   tools/repack.sh            -> re/out/RuneLight.apk (ONE universal arm64 APK, the release artifact) and
 #                                 the split pair re/out/{base,split}.apk, all signed with re/debug.keystore
 #   tools/repack.sh --install  -> also replaces the app on the connected device (the single APK, `adb install -r`)
 #   tools/repack.sh --install-split -> the same with the split pair (`adb install-multiple -r`)
@@ -141,7 +141,7 @@ EOF
 #     as patched in step 3, the hook library, crashlytics, ...). The split's manifest, signature and stamp
 #     files are not carried over.
 #     THIRD_PARTY_NOTICES.md travels inside it as assets/THIRD_PARTY_NOTICES.md (next to assets/LICENCE.txt).
-python3 -I - "$OUT/single-unsigned.apk" "$OUT/split-unsigned.apk" "$OUT/osrs-runelite-unsigned.apk" "$ROOT/THIRD_PARTY_NOTICES.md" <<'EOF'
+python3 -I - "$OUT/single-unsigned.apk" "$OUT/split-unsigned.apk" "$OUT/RuneLight-unsigned.apk" "$ROOT/THIRD_PARTY_NOTICES.md" <<'EOF'
 import re, sys, zipfile
 base, split, dst, notices = sys.argv[1:]
 with zipfile.ZipFile(base) as zb, zipfile.ZipFile(split) as zs, zipfile.ZipFile(dst, "w") as zout:
@@ -166,12 +166,12 @@ if [[ ! -f $KEYSTORE ]]; then
     keytool -genkeypair -keystore "$KEYSTORE" -storepass $KS_PASS -keypass $KS_PASS -alias osrsrl \
         -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=osrsrl" >/dev/null
 fi
-for name in base split osrs-runelite; do
+for name in base split RuneLight; do
     zipalign -p -f 4 "$OUT/$name-unsigned.apk" "$OUT/$name.apk"
     apksigner sign --ks "$KEYSTORE" --ks-pass pass:$KS_PASS "$OUT/$name.apk"
     rm "$OUT/$name-unsigned.apk"
 done
-echo "built $OUT/osrs-runelite.apk (single) and $OUT/base.apk $OUT/split.apk (split pair)"
+echo "built $OUT/RuneLight.apk (single) and $OUT/base.apk $OUT/split.apk (split pair)"
 
 if [[ ${1:-} == --install || ${1:-} == --install-split ]]; then
     # Under WSL the emulator is only visible to Windows adb: ADB=/mnt/c/.../adb.exe
@@ -180,7 +180,7 @@ if [[ ${1:-} == --install || ${1:-} == --install-split ]]; then
     # Update in place so app data (the Jagex sign-in) survives. Only when the installed app has a
     # different signer (e.g. the Play build) does it have to be uninstalled first.
     if [[ ${1:-} == --install ]]; then
-        install() { "$ADB" "${SERIAL_ARGS[@]}" install -r "$(apk_path "$OUT/osrs-runelite.apk")"; }
+        install() { "$ADB" "${SERIAL_ARGS[@]}" install -r "$(apk_path "$OUT/RuneLight.apk")"; }
     else
         install() { "$ADB" "${SERIAL_ARGS[@]}" install-multiple -r "$(apk_path "$OUT/base.apk")" "$(apk_path "$OUT/split.apk")"; }
     fi

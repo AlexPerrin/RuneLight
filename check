@@ -23,7 +23,7 @@ cannot() { echo "could not run: $*"; exit 75; }
 store=${OSRS_RE:-$(dirname "$(git rev-parse --path-format=absolute --git-common-dir)")/re}
 server=${SERVER:-127.0.0.1:8443}
 modulus=${MODULUS:-$(sed -n 's/^Modulus: //p' "${KEY_PAIR:-/nonexistent}/client.key" 2>/dev/null)}
-apk=re/out/osrs-runelite.apk
+apk=re/out/RuneLight.apk
 
 store() {  # re/: the store's inputs linked, what a build writes this checkout's own
   local s=$store e n
@@ -55,7 +55,7 @@ lint() {
   while read -r mode _ _ f; do
     [ "$mode" = 100755 ] || fail "lint/mode check runs $f as a program and git holds it as $mode -> git update-index --chmod=+x $f"
   done < <(sed -E 's/"[^"]*"//g; s/(^|\s)#.*//; s/(^|[ (])(python3|bash|\.)( -\S+)* \S+//g' check | grep -oE '[[:alnum:]_][[:alnum:]_./-]*/[[:alnum:]_.-]+\.(sh|py)' | sort -u | xargs -r git ls-tree HEAD --)
-  # the protocol document a release attaches is of the build it repacks: its heading names that build, its packet rows are that build's
+  # the protocol document a release's notes link is of the build it repacks: its heading names that build, its packet rows are that build's
   local doc=docs/android-protocol.md build odd
   build=$(sed -n 's|.* \([0-9.]*\)/base\.apk$|\1|p' store.sha256)
   local make="python3 <the harness>/tracks/client/protocol_doc.py $build protmap/$build 241.4 protmap/241.4 > $doc"

@@ -1,17 +1,18 @@
 # Releasing
 
 Releases are one universal arm64-v8a APK of the official OSRS app (build 243.3 at present) with `libosrsrl.so` and the
-plugin host added, plus the notices and the mapping of that build.
+plugin host added, plus the third-party notices.
 
-**Name.** `<OSRS build>-v<n>`: tag `243.3-v1`, title `osrs-runelite 243.3-v1`, asset `osrs-runelite-243.3-v1.apk`.
+**Name.** `<OSRS build>-v<n>`: tag `243.3-v1`, title `RuneLight 243.3-v1`, asset `RuneLight-243.3-v1.apk`.
 The OSRS build is the repacked `base.apk`'s `versionName`; its major number is the game revision the build speaks, so a
 243.3 build needs a revision-243 server. `n` is the next count among the published releases of that same build: after
 243.3-v1 the next of 243.3 is 243.3-v2, and build 243.4 starts at 243.4-v1.
 
 **Assets.** Every release attaches:
-- `osrs-runelite-<tag>.apk`, the APK;
-- `THIRD_PARTY_NOTICES.md`, the licences of the third-party code inside `libosrsrl.so` (also embedded in the APK);
-- `offsets.md` and `android-protocol.md`, the offset map and protocol spec for exactly this build.
+- `RuneLight-<tag>.apk`, the APK;
+- `THIRD_PARTY_NOTICES.md`, the licences of the third-party code inside `libosrsrl.so` (also embedded in the APK).
+
+The notes link `docs/offsets.md` and `docs/android-protocol.md` at the tag: the offset map and protocol of exactly this build.
 
 **Build and checks.** `./check --release` in a clean checkout of the commit to release builds `build/check/client.apk`, the
 APK to attach. It refuses one whose repack log lacks any of the 10 `telemetry:` lines, that is debuggable, that does
