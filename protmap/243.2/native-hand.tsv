@@ -1,0 +1,12 @@
+# native offsets decided by hand for this build, applied by rematch.py over its own reading (native.tsv is generated only)
+# <file>:<line> is a line of the 243.3 sources at 91e8f47 (native/src and tools/agent.py): regenerate from those
+# file	name	kind	value	reason
+game.cpp	kPileRaise	off	0x5f8	the tile draw 0x6fccc8 is 243.3's 0x6fcde0 instruction for instruction
+game.cpp:579	0x1298aa0	data	0x1298910	the .bss block of the config caches: ObjType's cache is 0x1297418 (its clear 0x65cb9c takes the address) and this one lies +0x14f8 behind it in 242.3 and 243.3
+game.cpp:579	0x1299b38	data	0x12999a8	the .bss block of the config caches: ObjType's cache is 0x1297418 (its clear 0x65cb9c takes the address) and this one lies +0x2590 behind it in 242.3 and 243.3
+game.cpp:3928	0x968	off	0x968	the same in 242.3 and 243.3, and in every function matched between; the votes are another struct's
+game.cpp:4012	0x968	off	0x968	the same in 242.3 and 243.3, and in every function matched between; the votes are another struct's
+game.cpp:4544	0x968	off	0x968	the same in 242.3 and 243.3, and in every function matched between; the votes are another struct's
+game.cpp:4585	0x968	off	0x968	the same in 242.3 and 243.3, and in every function matched between; the votes are another struct's
+game.cpp:4603	0x968	off	0x968	the same in 242.3 and 243.3, and in every function matched between; the votes are another struct's
+game.cpp:5515	0x968	off	0x968	the same in 242.3 and 243.3, and in every function matched between; the votes are another struct's

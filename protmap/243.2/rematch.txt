@@ -1,4 +1,4 @@
-functions 243.1 -> 243.2: 23811 old, 23861 new; matched 23787 (same 13590, calls 1782, window 7956, order 459), of which code changed 902; unmatched old 24, new without a match 74
-dispatcher 0x549384 -> 0x54a4f8 (Ghidra), protmap/243.2/anchors.json
-native addresses carried through 243.1: 139 agree with the direct port, 0 differ
-native offsets 242.3 -> 243.2: 600 items, 239 changed, 360 unchanged, 1 undecided: 0x2f18
+functions 243.3 -> 243.2: 23861 old, 23861 new; matched 23851 (same 14077, calls 1831, window 7485, order 458), of which code changed 419; unmatched old 10, new without a match 10
+dispatcher 0x54a554 -> 0x54a4f8 (Ghidra), protmap/243.2/anchors.json
+native-hand.tsv: 9 rows applied, 0 the tool now gives too, 6 the tool contradicts: game.cpp:3928 0x968 hand 0x968, tool 0x7e8 fields; game.cpp:4012 0x968 hand 0x968, tool 0x7e8 fields; game.cpp:4544 0x968 hand 0x968, tool 0x7e8 fields; game.cpp:4585 0x968 hand 0x968, tool 0x7e8 fields; game.cpp:4603 0x968 hand 0x968, tool 0x7e8 fields; game.cpp:5515 0x968 hand 0x968, tool 0x7e8 fields
+native offsets 243.3 -> 243.2: 772 items, 194 changed, 578 unchanged, 0 undecided

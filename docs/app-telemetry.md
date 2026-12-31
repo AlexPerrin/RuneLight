@@ -133,7 +133,8 @@ Recommended: **S1** (same patch step as the telemetry switches, applied to every
 
 A lookup counts as contact, so each switch acts before the SDK asks for a name; no host or key is blanked. All three are
 in `tools/patch_telemetry.py`, which finds its targets by string, signature and SDK class, and stops the repack when one is
-not there exactly once. The names below are those of 243.3.
+not there exactly once. The names below are those of 243.3; the same patches are applied to build
+243.2.
 
 **OneTrust** (`telemetry: OneTrust never starts, its callback answers no consent`). `initialiseMobileCMP` (native) starts
 the CMP run, `va.h0.d(activity, host, id, callback)`, with and without a signed-in identity. That method now calls the

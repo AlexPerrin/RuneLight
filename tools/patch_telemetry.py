@@ -215,23 +215,44 @@ def patch_firebase_messaging(root: pathlib.Path) -> None:
     print("telemetry: Firebase Messaging asks for no token, auto-init off, push receiver disabled")
 
 
-def patch_braze(root: pathlib.Path) -> None:
-    what = "Braze"
-    flag = '"Setting Braze SDK disabled to: "'
-    cls = [c for p in root.glob("smali*/**/*.smali") if flag in (t := p.read_text(errors="ignore")) for c in re.findall(r"^\.class [^\n]*?(L[^;\s]+;)$", t, re.M)]
+def braze_flag(root: pathlib.Path) -> str:
+    """The class that reads the SDK's stored "disabled" flag (preference appboy_sdk_disabled): itself (Braze of builds 242),
+    or through the constant that names the preference (243)."""
+    texts = {p: p.read_text(errors="ignore") for p in root.glob("smali*/**/*.smali")}
+    named = [t for t in texts.values() if '"appboy_sdk_disabled"' in t]
+    if len(named) != 1:
+        sys.exit(f"telemetry: Braze: expected one smali file with \"appboy_sdk_disabled\", found {len(named)}")
+    name = re.escape('"appboy_sdk_disabled"')
+    if constant := re.search(name + r".*?sput-object [vp]\d+, (L[^;]+;->\w+:)", named[0], re.S):
+        name = re.escape(constant[1])
+    reads = re.compile(r"^\.method public final \w+\(\)Z\n(?:(?!^\.end method).)*?" + name, re.S | re.M)
+    cls = [re.search(r"^\.class [^\n]*?(L[^;\s]+;)$", t, re.M)[1] for t in texts.values() if reads.search(t)]
     if len(cls) != 1:
-        sys.exit(f"telemetry: Braze: expected one smali file with {flag}, found {len(cls)}")
-    patch_method(root, what, flag, r"public final \w+\(\)Z", r"Ljava/lang/Boolean;->TRUE:", 1, "const/4 v0, 0x1", "return v0")
-    patch_method(root, what, '"SDK is disabled. Actions will not be performed on the SDK."', r"public final \w+\(\)Z",
-                 re.escape(cls[0]) + r"->\w+\(\)Z", 1, "const/4 v0, 0x1", "return v0")
+        sys.exit(f"telemetry: Braze: expected one class that reads the \"disabled\" flag, found {len(cls)}")
+    return cls[0]
+
+
+def patch_braze(root: pathlib.Path) -> None:
+    what, flag = "Braze", braze_flag(root)
+    asks = re.escape(flag) + r"->\w+\(\)Z"
+    patch_method(root, what, f".class public final {flag}", r"public final \w+\(\)Z", r"getBoolean|readBoolean", 1, "const/4 v0, 0x1", "return v0")
+    companion = [t for p in root.glob("smali*/**/*.smali") if re.search(r"^\.method public final \w+\(\)" + re.escape(flag) + "$", t := p.read_text(errors="ignore"), re.M) and re.search(asks, t)]
+    if len(companion) != 1:
+        sys.exit(f"telemetry: Braze: expected one class that holds {flag} and asks it, found {len(companion)}")
+    patch_method(root, what, re.search(r"^\.class [^\n]*$", companion[0], re.M)[0] + "\n", r"public final \w+\(\)Z", asks, 1, "const/4 v0, 0x1", "return v0")
     service = "com.jagex.mobilesdk.notifications.MobileNotificationService"
     holder = f".class public L{service.replace('.', '/')};"
     patch_method(root, what, holder, r"public static \w+\(Landroid/content/Context;\)V", r"FirebaseMessaging;->getToken\(\)", 0, "return-void")
-    patch_method(root, what, ".class public Lcom/jagex/android/JagexMobileSDKWrapper;", r"private \w+\(J\)V",
+    patch_method(root, what, ".class public Lcom/jagex/android/JagexMobileSDKWrapper;", r"(?:private|protected) \w+\(J\)V",
                  r"MobileNotificationService;->\w+\(Landroid/content/Context;Ljava/lang/String;\)V", 0, "return-void")
-    disable_components(root, what, "com.braze.", {
-        "com.braze.ui.BrazeWebViewActivity", "com.braze.ui.activities.ContentCardsActivity", "com.braze.push.NotificationTrampolineActivity",
-        "com.braze.push.BrazePushReceiver", "com.braze.BrazeFlushPushDeliveryReceiver"})
+    components = {"com.braze.ui.BrazeWebViewActivity", "com.braze.ui.activities.ContentCardsActivity",
+                  "com.braze.push.NotificationTrampolineActivity", "com.braze.push.BrazePushReceiver"}
+    if any((d / "com/appboy").is_dir() for d in root.glob("smali*")):  # Braze of builds 242
+        disable_components(root, what, "com.appboy.", {
+            "com.appboy.ui.AppboyWebViewActivity", "com.appboy.ui.activities.AppboyFeedActivity", "com.appboy.ui.activities.AppboyContentCardsActivity"})
+        disable_components(root, what, "com.braze.", {*components, "com.braze.receivers.BrazeActionReceiver"})
+    else:
+        disable_components(root, what, "com.braze.", {*components, "com.braze.BrazeFlushPushDeliveryReceiver"})
     disable_components(root, what, service, {service})
     print("telemetry: Braze disabled, never started, its components and the push service disabled")
 

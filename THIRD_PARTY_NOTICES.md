@@ -13,9 +13,10 @@ that plugins link against them; they are written for this project, not copied fr
 
 ## Not covered: Jagex's Old School RuneScape app
 
-**The release APK also contains Jagex's Old School RuneScape Android app** (build 241.4: `classes*.dex`, the
-manifest, resources and assets in the base APK, and `liblibs.hal.system.osclient.so`, `libcrashlytics*.so` and
-`libdatastore_shared_counter.so` in the split APK), with the patches `tools/repack.sh` applies. That app and its
+**The release APK also contains Jagex's Old School RuneScape Android app** (the build the
+repository's `store.sha256` pins: `classes*.dex`, the manifest, resources and assets in the base APK, and
+`liblibs.hal.system.osclient.so`, `libcrashlytics*.so` and `libdatastore_shared_counter.so` in the split APK),
+with the patches `tools/repack.sh` applies. That app and its
 content are Jagex Ltd's property. They are **not** covered by this file, by the licences below or by this
 repository's ISC licence, and nothing here grants any right to them. Old School RuneScape and RuneScape are
 trademarks of Jagex Ltd. This project is not affiliated with or endorsed by Jagex.

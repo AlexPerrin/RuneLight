@@ -1907,7 +1907,7 @@ public class AndroidClient extends ClientStub {
         return out.toArray(new net.runelite.api.widgets.Widget[0]);
     }
 
-    /** The revision of the build the native library recognised (243 on 243.3). */
+    /** The revision of the build the native library recognised (243 on 243.2). */
     @Override public int getRevision() { return Native.revision(); }
 
     /**

@@ -4,49 +4,48 @@ Addresses are ELF virtual addresses of `liblibs.hal.system.osclient.so` (as show
 readelf/objdump). The Ghidra project in `re/ghidra` loads the library at image base
 `0x100000`, so Ghidra address = ELF vaddr + `0x100000`.
 
-## Build 243.3 (GNU build id `d7f217eccf81d33dfe78f7e41c54a5287566f4f6`), the build the code targets
+## Build 243.2 (GNU build id `84ae1e761348e594272e8cd225526b4da2a73337`), the build the code targets
 
-`store.sha256` pins its APK pair under `re/`; the `.so` and Ghidra project are in `re/243.3/`. Every offset of the code,
-242.3 beside 243.3 and how it was found, is a row of `protmap/243.3/native.tsv`; the rows decided by hand, with their
+`store.sha256` pins its APK pair under `re/`; the `.so` and Ghidra project are in `re/243.2/`. Every offset of the code,
+243.2 beside 243.3 and how it was found, is a row of `protmap/243.2/native.tsv`; the rows decided by hand, with their
 evidence, are in `native-hand.tsv`. `./check native` (`tools/protmap/check_native.py`) reads the pinned library and refuses
 an address that is not in the function its row names, and a name or value of `native/` that the rows do not hold.
-`kRunScriptEvent`, the function `script_hooks.cpp` hooks, is ELF `0x5916c4` = Ghidra `0x6916c4`: read back in the 243.3
-project, `FUN_006916c4` starts there.
+`kRunScriptEvent`, the function `script_hooks.cpp` hooks, is ELF `0x5915e8` = Ghidra `0x6915e8`, where a function starts.
 
 - **Client**: the sprite array pointers moved +0x18 (crosses `+0x2560`, mapscenes `+0x2508`), the fields from the camera
   block `+0x894d8` up +0x10.
 - **MenuManager** (`*(Client+0x413300)`): the menu model moved to `+0x170` with its view (`+0x2c8`, scroll `+0x2e8`), the
-  display to `+0x580`, shown to `+0x800`, the target state to `+0x810` (getter `0x469438`).
-- **Layouts changed**: the ambient sound vectors hold 8-byte owning pointers, the world list (`0xb0b810`) 16-byte entries
+  display to `+0x580`, shown to `+0x800`, the target state to `+0x810` (getter `0x4693cc`).
+- **Layouts changed**: the ambient sound vectors hold 8-byte owning pointers, the world list (`0xb0b680`) 16-byte entries
   with the World* at `+8`; the menu model's `select` is vtable slot 3.
-- **NPC_INFO reader** `0x471864`: an added NPC reads 16-bit index, jump, type (2-bit size {12,14,17,24}), dx, direction,
+- **NPC_INFO reader** `0x4717f8`: an added NPC reads 16-bit index, jump, type (2-bit size {12,14,17,24}), dx, direction,
   dz, spawn clock flag (2-bit size {18,19,20,32}), extended info; `host/tools/npc_info_decode.py` decodes the
   `debug.osrsrl.npcprobe` lines in this order. A count above the client's list length reads updates for NPCs it does not
   hold: a server that skips the count-0 packet of a reconnect leaves the lists out of step, and the game can crash.
-- **Interface pass** `0x453518(client, widgets, first, last, ...)` (241.4 `0x44ae24`), called by the cycle at `0x42809c` with
+- **Interface pass** `0x4534bc(client, widgets, first, last, ...)` (241.4 `0x44ae24`), called by the cycle at `0x428040` with
   the top level's root and by itself for every layer and open interface, in drawing order. The minimap (content type
-  1338) runs its click handler `0x556974(minimap, shared_ptr<Widget>*, x, y, over)` (241.4 `0x58d438`) as it is reached:
+  1338) runs its click handler `0x556898(minimap, shared_ptr<Widget>*, x, y, over)` (241.4 `0x58d438`) as it is reached:
   in touch state (`+0x40e9d8`) 1, 0xb or 0xe (a finger lifted without a drag; its point `+0x413258/+0x41325c`) it sends
   MOVE_MINIMAPCLICK at once. A no-click-through widget (`+0xb98`) under the finger drops the clicks queued below it,
   too late for that walk: the stock client walks when the world map 595 is closed over the minimap of 601. For each such
-  widget the pass asks `0x55be7c` (a menu is built) at `0x4544a4`; it clears the touch's menu (`0x3f99dc`) only when none
+  widget the pass asks `0x55bda0` (a menu is built) at `0x454448`; it clears the touch's menu (`0x3f99ac`) only when none
   was built while the finger was held. `hook_minimap_click` (game.cpp) keeps the
   tap until the pass ends and gives it to the minimap only when no such widget covered it.
 - **Pointer** `+0x40ea10/+0x40ea20`, in the touch struct `+0x40e9d0` (state `+8`, fingers down `+0x14`): the last touch's
-  point, -1 once lifted. The reset each cycle (`0x3f9838`) leaves it alone in the idle state. In every cycle it is over the
-  viewport the interface pass takes a finished scene pick (`0x746e78`, called at `0x455098`), which `DevMenu` then never sees,
+  point, -1 once lifted. The reset each cycle (`0x3f9808`) leaves it alone in the idle state. In every cycle it is over the
+  viewport the interface pass takes a finished scene pick (`0x746d60`, called at `0x45503c`), which `DevMenu` then never sees,
   and may set `+0x40ea33`, which the idle state does not clear either. So a wheel notch's point is the pointer from its cycle's
   pass to the next cycle's start only, and that pass finds no finished pick (`hook_interface_pass`, game.cpp).
-- **Touch on a draggable widget** of a list, `0x3f99f0` (Ghidra `0x4f99f0`): decided at the finger's first move past 12 UI
+- **Touch on a draggable widget** of a list, `0x3f99c0` (Ghidra `0x4f99c0`): decided at the finger's first move past 12 UI
   units. Before min(150 ms, 2/3 of the int setting `+0x46c`) of the press it scrolls the list (touch state 5), after it holds
   the widget (state 3). With no such move by 300 ms it is a long press, which ends the touch.
 - **HTTPS** (OpenSSL 1.0.2o and libcurl linked in, requests on the game's worker threads): the game never calls
-  `CRYPTO_set_locking_callback` `0x267f08` (no call, pointer or relocation names it; the callback is `0xac32a8`, the
-  lock count 41 at `0x2679a4`) nor `curl_global_init` `0x275178` (its first `curl_easy_init` `0x275308` does the work).
-  Unlocked, requests that end together free the error-state table `0xac3be0` twice in `ERR_remove_thread_state`
-  `0x269254` and the app aborts, the official app's code included. `https_locks.cpp` calls both at load.
+  `CRYPTO_set_locking_callback` `0x267ed8` (no call, pointer or relocation names it; the callback is `0xac3128`, the
+  lock count 41 at `0x267974`) nor `curl_global_init` `0x275148` (its first `curl_easy_init` `0x2752d8` does the work).
+  Unlocked, requests that end together free the error-state table `0xac3a60` twice in `ERR_remove_thread_state`
+  `0x269224` and the app aborts, the official app's code included. `https_locks.cpp` calls both at load.
 
-## Build 242.3 (GNU build id `fd48d175738b53127a4859bf54cd6498929c6205`), the previous build
+## Build 242.3 (GNU build id `fd48d175738b53127a4859bf54cd6498929c6205`), beside 241.4
 
 The 242.3 `.so`, its Ghidra
 project and objdump are in `re/242/`). The 241.4 table below is the reference: its addresses map to 242.3 with
@@ -154,9 +153,9 @@ Addresses the code uses, 241.4 → 242.3: `0x1127c20`→`0x1136ca8` `0x1127c38`�
 | Scene tiles (`WorldView +0x10` = Scene) | | `+0x968` tile slots (0x10 each, Tile* at `+8`) indexed `((plane * sx) + x) * sy + y`; `+0x980` = a plane-less variant (used when the level argument is -1). Accessors `0x6dce64` wall (`tile+0x108`), `0x6dcf44` wall decoration (`+0x110`), `0x6dd024` ground decoration (`+0x118`), `0x6dd104` game object on (x, y) (`+0x34` count, `+0x38` slots 0x10 each, object at `+8`); from LOC_ANIM (zone prot 2 in `0x46edb0`; ELF vaddrs). Verified live 2026-10-15 (Barrel 14866 at 3210,3217 matches the menu entry) |
 | Scene object | | Wall/decoration/ground object: tag u64 at `+0x38`. Game object: tag at `+0x1f0`, scene min x `+0x210`, max x `+0x214`, min y `+0x218`, max y `+0x21c` (listed on every tile it covers). Tag: scene x bits 0-6, y bits 7-13, bits 14-19 shape/rotation/type (unverified), loc id bits 20-35 (`0x70d0f8`) |
 | Ground items | `WorldView +0x140` | Vector of planes (0x18 each) → `+0x10` vector of x columns (0x18) → `+0x10` array of y list heads (0x18 each, libc++ `std::list` {prev, next, size}); nodes `{prev, next, Obj*, ctrl}`; Obj (0x88 bytes, `0x45775c`) `+0x40` id, `+0x44` quantity, `+0x48`/`+0x4c` visible/despawn tick (server tick + timer), `+0x50` ownership, `+0x54` private flag. Verified live (egg ×3 via `::zobj`) |
-| Actor (Npc and Player) | | Shared base, ctor `0x474a2c` (NPC_INFO's create path and the Player ctor `0x476230`). `+0x270` current orientation (0..2047, turned by `+0x3e8` per tick toward `+0x3e0` target orientation, face tick `0x435240`); `+0x3ec` path length (steps still to walk) with int[10] path x `+0x3f0` and y `+0x418`, scene tiles, newest first: element 0 is the server's tile (south-west of a larger actor), written by an add, a step and a teleport (243.3 `0x474c84`, `0x474d6c`), while the per-cycle movement walks `+0x268/+0x26c` towards element length - 1 (243.3 `0x43e120`); `+0x2d8` overhead text (24-byte string, NPC_INFO mask 0x4) with `+0x2f4` timer (100 on say, decremented per tick); `+0x3a4` face command (parser `0x3fb10c`, mask 0x40): `+0x3a5` kind (0 entity, 1 loc, 2 angle, 3 reset), `+0x3a7` entity type (1 NPC, 2 player, 3 world entity), `+0x3a8` target index (-1 none), `+0x3ac` fallback angle; `+0x4c8/+0x4d0` SeqType shared_ptr, `+0x4d8` animation id (-1 none; mask 0x1 → `0x46e020`), `+0x4dc` frame cycle, `+0x4de` frame (s16), `+0x4e8` start delay; `+0x4b8` pose animation; `+0x388` head bar std::list (nodes {next, prev, ctrl, HealthBar*}; HealthBar: HealthBarType* `+8` (width `+0x28`), updates list `+0x10` of {start cycle, health, health2, cycle offset}, adder `0x472780`/`0x475130`), `+0x330/+0x338` hitmark vector of 12-byte {type, amount, end cycle} slots (-1 empty, adder `0x472240`; verified 2026-10-16), `+0x6f0` spot anim vector. From static RE (2026-10-15), not yet verified live |
+| Actor (Npc and Player) | | Shared base, ctor `0x474a2c` (NPC_INFO's create path and the Player ctor `0x476230`). `+0x270` current orientation (0..2047, turned by `+0x3e8` per tick toward `+0x3e0` target orientation, face tick `0x435240`); `+0x3ec` path length (steps still to walk) with int[10] path x `+0x3f0` and y `+0x418`, scene tiles, newest first: element 0 is the server's tile (south-west of a larger actor), written by an add, a step and a teleport (243.2 `0x474c18`, `0x474d00`), while the per-cycle movement walks `+0x268/+0x26c` towards element length - 1 (243.2 `0x43e0c4`); `+0x2d8` overhead text (24-byte string, NPC_INFO mask 0x4) with `+0x2f4` timer (100 on say, decremented per tick); `+0x3a4` face command (parser `0x3fb10c`, mask 0x40): `+0x3a5` kind (0 entity, 1 loc, 2 angle, 3 reset), `+0x3a7` entity type (1 NPC, 2 player, 3 world entity), `+0x3a8` target index (-1 none), `+0x3ac` fallback angle; `+0x4c8/+0x4d0` SeqType shared_ptr, `+0x4d8` animation id (-1 none; mask 0x1 → `0x46e020`), `+0x4dc` frame cycle, `+0x4de` frame (s16), `+0x4e8` start delay; `+0x4b8` pose animation; `+0x388` head bar std::list (nodes {next, prev, ctrl, HealthBar*}; HealthBar: HealthBarType* `+8` (width `+0x28`), updates list `+0x10` of {start cycle, health, health2, cycle offset}, adder `0x472780`/`0x475130`), `+0x330/+0x338` hitmark vector of 12-byte {type, amount, end cycle} slots (-1 empty, adder `0x472240`; verified 2026-10-16), `+0x6f0` spot anim vector. From static RE (2026-10-15), not yet verified live |
 | Actor pose animations | | `+0x280` idle, `+0x284` idle rotate left, `+0x288` idle rotate right (players: both = the turn anim), `+0x28c` walk, `+0x290` walk 180, `+0x294` walk left, `+0x298` walk right, `+0x29c` run (NPC_INFO copies NpcType `+0x58..+0x74`: ops 13, 15, 16, 14/17, 17, 17, 17, 114); `+0x4b8` current pose sequence, `+0x4be` its frame. Static RE 2026-10-16 |
-| Actor spot anims and sequence writes | | Spot anims: `+0x6f0/+0x6f8/+0x700` std::vector of 0x18-byte `{int slot; ctrl +8; SpotAnim* +0x10}` sorted by slot; adder `0x4714e8(actor, slot, id, height, delay, cycle, loop)` (243.3 `0x479a54`, hooked for GraphicChanged; its only callers, 243.3: PLAYER_SPOTANIM_SPECIFIC `0x44bea4`, NPC_SPOTANIM_SPECIFIC `0x44c8bc`, NPC_INFO's block `0x473e48`, the player extended info's `0x517af0`; id -1/0xffff removes the slot), objects from a 0x2c0-byte pool. SpotAnim (ctor `0x5855b4`): `+0x25c` spotanim id, `+0x264` height, `+0x268` start cycle (cycle + delay), `+0x26c` loop flag, AnimationState `+0x270` (u16 frame cycle `+0x284`, u16 frame `+0x286`). The actor update `0x435240` drops a started entry whose id is -1, whose SeqType is null or whose sequence ended; `0x43701c` draws started ones. Sequence states: AnimationState `{ctrl, SeqType*, id +0x10, u16 frame cycle +0x14, u16 frame +0x16}` at `+0x4c8` (animation, delay `+0x4e8`; mask-0x1 setter `0x46e020` with the priority check) and `+0x4a8` (pose); setSequence `0x659274`, restart `0x65950c` (+0x14/+0x18 = 0). Player skull icon `+0x730`. Host: `game::actor_set`, `actor_spot_anims`, `actor_create_spot_anim` (verified 2026-10-25, client-api-actor-anim: probe round trips, spot anim 199 created/removed on the local player) |
+| Actor spot anims and sequence writes | | Spot anims: `+0x6f0/+0x6f8/+0x700` std::vector of 0x18-byte `{int slot; ctrl +8; SpotAnim* +0x10}` sorted by slot; adder `0x4714e8(actor, slot, id, height, delay, cycle, loop)` (243.2 `0x4799e8`, hooked for GraphicChanged; its only callers, 243.2: PLAYER_SPOTANIM_SPECIFIC `0x44be48`, NPC_SPOTANIM_SPECIFIC `0x44c860`, NPC_INFO's block `0x473ddc`, the player extended info's `0x517a6c`; id -1/0xffff removes the slot), objects from a 0x2c0-byte pool. SpotAnim (ctor `0x5855b4`): `+0x25c` spotanim id, `+0x264` height, `+0x268` start cycle (cycle + delay), `+0x26c` loop flag, AnimationState `+0x270` (u16 frame cycle `+0x284`, u16 frame `+0x286`). The actor update `0x435240` drops a started entry whose id is -1, whose SeqType is null or whose sequence ended; `0x43701c` draws started ones. Sequence states: AnimationState `{ctrl, SeqType*, id +0x10, u16 frame cycle +0x14, u16 frame +0x16}` at `+0x4c8` (animation, delay `+0x4e8`; mask-0x1 setter `0x46e020` with the priority check) and `+0x4a8` (pose); setSequence `0x659274`, restart `0x65950c` (+0x14/+0x18 = 0). Player skull icon `+0x730`. Host: `game::actor_set`, `actor_spot_anims`, `actor_create_spot_anim` (verified 2026-10-25, client-api-actor-anim: probe round trips, spot anim 199 created/removed on the local player) |
 | Player appearance | | PLAYER_INFO extended mask 0x10, applied later by a queued closure (`0x57b964` → decoder `0x4762d4`, wire order = rsprot's AndroidPlayerAppearanceEncoder). Player: `+0x720/+0x728` shared_ptr Appearance (null before the first block), `+0x730` skull icon, `+0x734` prayer icon (-1 none), `+0x738/+0x750/+0x768` name prefix/suffix strings, `+0x780` combat level, `+0x784` skill total, `+0x790` team, `+0x794` hidden, `+0x79c` index. Appearance: `+0x00` equipment[12] (0 empty, kit + 0x100, item + 0x800: RuneLite's encoding), `+0x30` ident kits[12], `+0x60` colours[5], `+0x74` transformed NPC id (-1), `+0x78` u64 model hash, `+0xa4` pronoun, `+0xa8` gender. Static RE 2026-10-16 (subagent), not yet checked live |
 | `getStructType(id)` → `shared_ptr<StructType>` | `0x64a69c` | Loads config group 34 (x8 result); StructType `+0x00` id, `+0x08` params map (same layout as the definition params below). Static RE 2026-10-16, unverified |
 | Definition params (opcode 249) | | Decoder `0x62d550(buffer, map)`; maps at ObjType `+0x2d8`, NpcType `+0x170`, LocType `+0x160`: `{+0x08 buckets, +0x10 bucket count, +0x18 size}`, bucket = key % count, nodes (0x40) `{+0x00 u64 key, +0x08 int, +0x10 string (24-byte), +0x28 long, +0x30 is-string byte, +0x38 next}`. Static RE 2026-10-16; ParamType defaults not read |
@@ -201,7 +200,7 @@ rewriting vtable slot 5 (`0xa6a008`, in .data.rel.ro) after checking that it hol
 
 | What | Where | Notes |
 |---|---|---|
-| "Walk here" (243.3) | `0x5747d0(_, const int[3] {plane, world x, world y})` | The callback of the world menu's walk entry (bound by the menu builder `0x572404`): sends MOVE_GAMECLICK (28), sets the map flag (`0x4498ec`). `game::walk` calls it |
+| "Walk here" (243.2) | `0x5746f4(_, const int[3] {plane, world x, world y})` | The callback of the world menu's walk entry (bound by the menu builder `0x572328`): sends MOVE_GAMECLICK (28), sets the map flag (`0x449890`). `game::walk` calls it |
 | Map flag (walk destination) | `*(Client+0x40e970)` → {int scene x, y}, 0,0 when cleared | setter `0x4410b0` (SET_MAP_FLAG_V2 case 0x8f, -1 clears). Verified on OpenRune. `Client+0xecdc/+0xece0` stays -1 there |
 | DB fields | DBRowType `0x64f824` (table `+0x30`), DBTableType `0x5eb2c4`, column types `0x5ec320`, VM op handler `0x4cd7f4(vm, 7502)` | gen 7 used the Ghidra addresses (+0x100000) and crashed; verified after the fix |
 | FriendSystem | `*(Client+0x46c0)`: state `+0x150` (0/1 loaded/2 list), friends container `+0x08`, ignores `+0xb8`; container: count `+0xc`, Element** `+0x20`; element name `+0x08`, previous `+0x38`, world `+0x68`, rank `+0x88` | static RE of CS2 ops `0x4ebdb0`, parsers `0x56e448`/`0x56ee54` |

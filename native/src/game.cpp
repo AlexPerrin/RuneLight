@@ -131,9 +131,9 @@ struct Build {
 };
 
 constexpr Build kBuilds[] = {
-    {"243.3",
-     {0xd7, 0xf2, 0x17, 0xec, 0xcf, 0x81, 0xd3, 0x3d, 0xfe, 0x78, 0xf7, 0xe4, 0x1c, 0x54, 0xa5, 0x28, 0x75, 0x66, 0xf4, 0xf6},
-     0xb0b828, 0xb0b808, 0x2020, 0xa85f10, 0x41a5bc, 0x1145818, 0x11457e8, 0x30b0, 0x413cac, 0x413d2c, 0xed2c, 0xed30, 0xcbc8, 0xcbcc, 0xcbd0, 0x8955c, 0x89564, 0x5e7d7c, 0xc9a0, 0x18, 0x24, 0x28, 0x98, 0xa0, 0xd0, 0xd8, 0x68, 0x70, 0xcb5c, 0x718, 0xcbe0, 0x730, 0x1fc, 0x200, 0x0, 0x8, 0x894d8, 0x413ae8, 0x413ad8, 0x413ab0, 0x413ab8, 0x78, 0x158, 0x5c, 0x60, 0x64, 0x68, 0x74, 0x6, 0x3268, 0x32cc, 0x3330, 0xac8768, 0xac8730, 0xac8700, 0xb0c680, 0x5916c4, 0x655fdc, 0x650330, 0x676618, 0x6fa168, 0x676948, 0x413300, 0xa8d2b0, 0x56daac, 0x648218, 0x4431e8, 0x5e7e38, 0x3ffee0, 0x400304, 0x6652a8, 0x559758, 0x559b94, 0x56197c, 0x55cd00, 0x746eb0, 0x1d8e39d, 0x1ddcc60, 0x1900458, 0x3f8768, 0x413db4, 0x413e34, 0x6730f4, 0x738f7c, 0xaa0e80, 0x65e5f8, 0x64c5c0},
+    {"243.2",
+     {0x84, 0xae, 0x1e, 0x76, 0x13, 0x48, 0xe5, 0x94, 0x27, 0x2e, 0x8c, 0xd2, 0x25, 0x52, 0x6b, 0x4d, 0xa2, 0xa7, 0x33, 0x37},
+     0xb0b698, 0xb0b678, 0x2020, 0xa85d90, 0x41a594, 0x1145688, 0x1145658, 0x30b0, 0x413cac, 0x413d2c, 0xed2c, 0xed30, 0xcbc8, 0xcbcc, 0xcbd0, 0x8955c, 0x89564, 0x5e7c64, 0xc9a0, 0x18, 0x24, 0x28, 0x98, 0xa0, 0xd0, 0xd8, 0x68, 0x70, 0xcb5c, 0x718, 0xcbe0, 0x730, 0x1fc, 0x200, 0x0, 0x8, 0x894d8, 0x413ae8, 0x413ad8, 0x413ab0, 0x413ab8, 0x78, 0x158, 0x5c, 0x60, 0x64, 0x68, 0x74, 0x6, 0x3268, 0x32cc, 0x3330, 0xac85e0, 0xac85a8, 0xac8578, 0xb0c4f0, 0x5915e8, 0x655ec4, 0x650218, 0x676500, 0x6fa050, 0x676830, 0x413300, 0xa8d130, 0x56d9d0, 0x648100, 0x44318c, 0x5e7d20, 0x3ffeb0, 0x4002d4, 0x665190, 0x55967c, 0x559ab8, 0x5618a0, 0x55cc24, 0x746d98, 0x1d8e20d, 0x1ddcad0, 0x19002c8, 0x3f8738, 0x413db4, 0x413e34, 0x672fdc, 0x738e64, 0xaa0d00, 0x65e4e0, 0x64c4a8},
 };
 
 constexpr const char* kGameLib = "liblibs.hal.system.osclient.so";
@@ -266,13 +266,13 @@ namespace { std::string read_string(uintptr_t addr); }
 // read only on the game thread, like the game's own doCycle readers (offsets.md "World list").
 std::pair<uintptr_t, uint64_t> world_list_key() {
     if (!g_build) return {0, 0};
-    return {read_at<uintptr_t>(g_base + 0xb0b820), read_at<uint64_t>(g_base + 0xb0b818)};
+    return {read_at<uintptr_t>(g_base + 0xb0b690), read_at<uint64_t>(g_base + 0xb0b688)};
 }
 
 bool world_entry(int id, WorldEntry& out) {
     if (!g_build || id <= 0) return false;
-    auto count = read_at<uint64_t>(g_base + 0xb0b818);
-    auto list = read_at<uintptr_t>(g_base + 0xb0b820);
+    auto count = read_at<uint64_t>(g_base + 0xb0b688);
+    auto list = read_at<uintptr_t>(g_base + 0xb0b690);
     if (list && count <= 4096) {
         for (uint64_t i = 0; i < count; i++) {
             auto w = read_at<uintptr_t>(list + i * 16 + 8);  // 243.3: 16-byte entries, the World* at +8 (setWorld 0x43ad74)
@@ -471,9 +471,9 @@ bool add_chat_message(int type, const std::string& name, const std::string& text
 // (offsets.md "World list"); it copies them, so a World on the stack is enough.
 bool change_world(int id, int flags, const std::string& host) {
     if (!g_build || !client() || id <= 0) return false;
-    auto set_world = reinterpret_cast<void (*)(const void*)>(g_base + 0x43ad74);
-    auto count = read_at<uint64_t>(g_base + 0xb0b818);
-    auto list = read_at<uintptr_t>(g_base + 0xb0b820);
+    auto set_world = reinterpret_cast<void (*)(const void*)>(g_base + 0x43ad18);
+    auto count = read_at<uint64_t>(g_base + 0xb0b688);
+    auto list = read_at<uintptr_t>(g_base + 0xb0b690);
     for (uint64_t i = 0; list && count <= 4096 && i < count; i++) {
         auto w = read_at<uintptr_t>(list + i * 16 + 8);  // 243.3: 16-byte entries, the World* at +8 (setWorld 0x43ad74)
         if (w && read_at<int32_t>(w) == id) {
@@ -575,8 +575,8 @@ bool varc_string(int id, std::string& out) {
 namespace {
 struct GameCache { uintptr_t base, base2, clear; };
 constexpr GameCache kCaches[] = {
-    {0x12975a8, 0, 0x65ccb4}, {0x1177220, 0, 0x64dacc}, {0x18d3c78, 0, 0x66205c},
-    {0x1298aa0, 0, 0x65ccb4}, {0x1299b38, 0, 0x65ceb4}, {0x18f7230, 0x18f8728, 0x67a350},
+    {0x1297418, 0, 0x65cb9c}, {0x1177090, 0, 0x64d9b4}, {0x18d3ae8, 0, 0x661f44},
+    {0x1298910, 0, 0x65cb9c}, {0x12999a8, 0, 0x65cd9c}, {0x18f70a0, 0x18f8598, 0x67a238},
 };
 }  // namespace
 
@@ -646,8 +646,8 @@ bool archive_file(int id, int group, int file, std::vector<uint8_t>& out) {
     unsigned keep = read_at<uintptr_t>(f + 0x18) ? 1 : 0;
     struct { uintptr_t ctrl, obj; } sp = {0, 0};
     using Fn = uintptr_t (*)(uintptr_t, void*, int, int, const int*, unsigned);
-    uintptr_t status = reinterpret_cast<Fn>(g_base + 0x6d9934)(a, &sp, group, file, nullptr, keep);
-    uintptr_t ok = read_at<uintptr_t>(read_at<uintptr_t>(g_base + 0xa9f918));
+    uintptr_t status = reinterpret_cast<Fn>(g_base + 0x6d981c)(a, &sp, group, file, nullptr, keep);
+    uintptr_t ok = read_at<uintptr_t>(read_at<uintptr_t>(g_base + 0xa9f798));
     bool good = status == ok && sp.obj;
     if (good) {
         uint64_t size = read_at<uint64_t>(sp.obj + 8), pos = read_at<uint64_t>(sp.obj + 0x18);
@@ -977,7 +977,7 @@ bool play_sound_effect(int id, int loops, int delay) {
     // Report whether the game actually queued it, so a muted setting shows up as false.
     uintptr_t sys = c + 0x2660;
     uintptr_t before = read_at<uintptr_t>(sys + 0xc8);
-    reinterpret_cast<void (*)(uintptr_t, uint32_t, char, int)>(g_base + 0x4bc46c)(sys, id, static_cast<char>(std::min(loops, 127)), delay);
+    reinterpret_cast<void (*)(uintptr_t, uint32_t, char, int)>(g_base + 0x4bc408)(sys, id, static_cast<char>(std::min(loops, 127)), delay);
     bool queued = read_at<uintptr_t>(sys + 0xc8) != before;
     static int logs = 0;
     if (logs < 10) {
@@ -998,7 +998,7 @@ bool play_area_sound(int id, int x, int y, int range, int delay) {
     uintptr_t sys = c + 0x2660;
     uintptr_t before = read_at<uintptr_t>(sys + 0xc8);
     reinterpret_cast<void (*)(uintptr_t, uint32_t, uint32_t, uint32_t, uint32_t, uint32_t, uint32_t, uint32_t, uint32_t, uint32_t)>(
-        g_base + 0x4bc5b4)(sys, static_cast<uint32_t>(read_at<int16_t>(wv)), id, x & 0xff, y & 0xff, range & 0xff, 0, 1, delay, 0);
+        g_base + 0x4bc550)(sys, static_cast<uint32_t>(read_at<int16_t>(wv)), id, x & 0xff, y & 0xff, range & 0xff, 0, 1, delay, 0);
     return read_at<uintptr_t>(sys + 0xc8) != before;
 }
 
@@ -1016,17 +1016,17 @@ bool play_sound_at_volume(int id, int volume) {
                         read_at<uint8_t>(c + 0x2f40)};
     if (!ctx[0] || !ctx[1]) return false;
     uintptr_t handle = 0;
-    reinterpret_cast<void (*)(uintptr_t*, uintptr_t*, int, int, int)>(g_base + 0x4bb3e4)(&handle, ctx, id, vol, 0);
+    reinterpret_cast<void (*)(uintptr_t*, uintptr_t*, int, int, int)>(g_base + 0x4bb384)(&handle, ctx, id, vol, 0);
     if (!handle) return false;
     // The mixer holds its own reference; drop the handle as the ambient code does when it replaces one
     // (release the control block at handle +0: counts at +8/+0xc, then the game's free 0xa02534).
-    auto add = reinterpret_cast<int (*)(int, uintptr_t)>(g_base + 0x3e3f00);
+    auto add = reinterpret_cast<int (*)(int, uintptr_t)>(g_base + 0x3e3ed0);
     if (uintptr_t cb = read_at<uintptr_t>(handle); cb && add(-1, cb + 8) == 1) {
         auto vt = read_at<uintptr_t>(cb);
         reinterpret_cast<void (*)(uintptr_t)>(read_at<uintptr_t>(vt + 0x10))(cb);
         if (add(-1, cb + 0xc) == 1) reinterpret_cast<void (*)(uintptr_t)>(read_at<uintptr_t>(vt + 0x18))(cb);
     }
-    reinterpret_cast<void (*)(uintptr_t)>(g_base + 0xa0ff90)(handle);
+    reinterpret_cast<void (*)(uintptr_t)>(g_base + 0xa0fe30)(handle);
     static int logs = 0;
     if (logs < 10) {
         logs++;
@@ -1196,7 +1196,7 @@ bool widget_set_text(uintptr_t w, const std::string& text) {
     if (!w || read_at<int32_t>(w + 0x28) == 12) return false;  // type 12 keeps its text elsewhere (+0xba8)
     GameString s(text);
     // CC_SETTEXT 1112: string assign 0x3f68a8(widget +0x158, &text)
-    reinterpret_cast<void* (*)(uintptr_t, const void*)>(g_base + 0x3f91fc)(w + g_build->w_text, s.bytes);
+    reinterpret_cast<void* (*)(uintptr_t, const void*)>(g_base + 0x3f91cc)(w + g_build->w_text, s.bytes);
     widget_mark_dirty(w);
     return true;
 }
@@ -1215,13 +1215,13 @@ bool widget_set_string(uintptr_t w, int which, const std::string& text) {
         if (static_cast<uint64_t>(which) >= read_at<uint64_t>(w + 0x2e0)) {
             if (text.empty()) return true;
             GameString empty{std::string()};
-            reinterpret_cast<void (*)(uintptr_t, int, void*)>(g_base + 0x5f7824)(w, which, empty.bytes);
+            reinterpret_cast<void (*)(uintptr_t, int, void*)>(g_base + 0x5f770c)(w, which, empty.bytes);
             if (static_cast<uint64_t>(which) >= read_at<uint64_t>(w + 0x2e0)) return false;
         }
         dst = read_at<uintptr_t>(w + 0x2e8) + static_cast<size_t>(which) * 0x18;
     }
     GameString s(text);
-    reinterpret_cast<void* (*)(uintptr_t, const void*)>(g_base + 0x3f91fc)(dst, s.bytes);
+    reinterpret_cast<void* (*)(uintptr_t, const void*)>(g_base + 0x3f91cc)(dst, s.bytes);
     return true;
 }
 
@@ -1385,18 +1385,18 @@ bool widget_revalidate(int component, int index) {
     uintptr_t slot = widget_slot(component, index);
     uintptr_t w = slot ? read_at<uintptr_t>(slot + 8) : 0;
     if (!c || !w) return false;
-    reinterpret_cast<void (*)(uintptr_t, uintptr_t)>(g_base + 0x452e7c)(c, slot);
-    reinterpret_cast<void (*)(uintptr_t, uintptr_t)>(g_base + 0x46621c)(c, slot);
-    uintptr_t im = reinterpret_cast<uintptr_t (*)(uintptr_t)>(g_base + 0x4619b4)(c);
+    reinterpret_cast<void (*)(uintptr_t, uintptr_t)>(g_base + 0x452e20)(c, slot);
+    reinterpret_cast<void (*)(uintptr_t, uintptr_t)>(g_base + 0x4661b0)(c, slot);
+    uintptr_t im = reinterpret_cast<uintptr_t (*)(uintptr_t)>(g_base + 0x461948)(c);
     if (read_at<int32_t>(w + 0x28) == 0 && im) {
         uintptr_t children;
         if (read_at<int32_t>(w + 8) == -1) {
-            children = reinterpret_cast<uintptr_t (*)(uintptr_t, long)>(g_base + 0x5eb600)(im, read_at<int16_t>(w + 6));
+            children = reinterpret_cast<uintptr_t (*)(uintptr_t, long)>(g_base + 0x5eb4e8)(im, read_at<int16_t>(w + 6));
         } else {
-            uintptr_t parent = reinterpret_cast<uintptr_t (*)(uintptr_t, int)>(g_base + 0x5e9814)(im, read_at<int32_t>(w + 0x74));
+            uintptr_t parent = reinterpret_cast<uintptr_t (*)(uintptr_t, int)>(g_base + 0x5e96fc)(im, read_at<int32_t>(w + 0x74));
             children = parent ? read_at<uintptr_t>(parent + 8) + 0xb48 : 0;
         }
-        if (children) reinterpret_cast<void (*)(uintptr_t, uintptr_t, uintptr_t, int)>(g_base + 0x466b0c)(c, children, slot, 0);
+        if (children) reinterpret_cast<void (*)(uintptr_t, uintptr_t, uintptr_t, int)>(g_base + 0x466aa0)(c, children, slot, 0);
     }
     return true;
 }
@@ -1442,21 +1442,21 @@ int widget_create_child(int component, int index, int type) {
     uintptr_t parent = slot ? read_at<uintptr_t>(slot + 8) : 0;
     if (!parent || read_at<int32_t>(parent + 0x28) != 0) return -1;
     if (index < 0) index = widget_dynamic_count(parent);
-    if (!(reinterpret_cast<uint64_t (*)(uintptr_t, int, bool)>(g_base + 0x5a4cb4)(slot, index, false) & 1)) return -1;
+    if (!(reinterpret_cast<uint64_t (*)(uintptr_t, int, bool)>(g_base + 0x5a4bd8)(slot, index, false) & 1)) return -1;
     struct SharedPtr {
         uintptr_t ctrl, obj;
         ~SharedPtr() {}
     };
     // Not an x8 return: the out pointer is x0 and the id pointer x1 (disassembly at 0x59bd60).
     SharedPtr sp{0, 0};
-    reinterpret_cast<void (*)(SharedPtr*, const int32_t*)>(g_base + 0x5a4d28)(&sp, reinterpret_cast<const int32_t*>(parent + 4));
+    reinterpret_cast<void (*)(SharedPtr*, const int32_t*)>(g_base + 0x5a4c4c)(&sp, reinterpret_cast<const int32_t*>(parent + 4));
     if (!sp.obj) return -1;
     *reinterpret_cast<uint8_t*>(sp.obj) = 1;
     *reinterpret_cast<int32_t*>(sp.obj + 8) = index;
     *reinterpret_cast<int32_t*>(sp.obj + 0x28) = type;
     *reinterpret_cast<int32_t*>(sp.obj + 0x74) = read_at<int32_t>(parent + 4);
     uintptr_t dst = read_at<uintptr_t>(parent + 0xb58) + static_cast<size_t>(index) * 0x10;
-    reinterpret_cast<void* (*)(uintptr_t, SharedPtr*)>(g_base + 0x452c2c)(dst, &sp);  // moves sp out
+    reinterpret_cast<void* (*)(uintptr_t, SharedPtr*)>(g_base + 0x452bd0)(dst, &sp);  // moves sp out
     return index;
 }
 
@@ -1470,7 +1470,7 @@ bool widget_truncate_children(int component, int count) {
     if (!client() || !w || count < 0) return false;
     int n = widget_dynamic_count(w);
     if (count >= n) return count == n;
-    reinterpret_cast<void (*)(uintptr_t, uint64_t, uint32_t)>(g_base + 0x41216c)(w + 0xb48, static_cast<uint64_t>(count), 3);
+    reinterpret_cast<void (*)(uintptr_t, uint64_t, uint32_t)>(g_base + 0x412144)(w + 0xb48, static_cast<uint64_t>(count), 3);
     return true;
 }
 
@@ -1481,8 +1481,8 @@ bool widget_delete_children(int component) {
     uintptr_t slot = widget_slot(component, -1);
     uintptr_t w = slot ? read_at<uintptr_t>(slot + 8) : 0;
     if (!c || !w) return false;
-    reinterpret_cast<void (*)(uintptr_t)>(g_base + 0x5f761c)(w);
-    reinterpret_cast<void (*)(uintptr_t, uintptr_t)>(g_base + 0x452e7c)(c, slot);
+    reinterpret_cast<void (*)(uintptr_t)>(g_base + 0x5f7504)(w);
+    reinterpret_cast<void (*)(uintptr_t, uintptr_t)>(g_base + 0x452e20)(c, slot);
     return true;
 }
 
@@ -1568,7 +1568,7 @@ bool close_sub_interface(int component, int group, bool unload) {
     bool open = false;
     for (const SubInterface& s : open_sub_interfaces()) open |= s.component == component && s.group == group;
     if (!open) return false;
-    reinterpret_cast<void (*)(uintptr_t, int, uint32_t, uint64_t)>(g_base + 0x46a29c)(c, component, static_cast<uint32_t>(group), unload ? 1 : 0);
+    reinterpret_cast<void (*)(uintptr_t, int, uint32_t, uint64_t)>(g_base + 0x46a230)(c, component, static_cast<uint32_t>(group), unload ? 1 : 0);
     return true;
 }
 
@@ -1580,7 +1580,7 @@ bool trigger_dialog_abort() {
     if (!c) return false;
     int root = read_at<int32_t>(c + 0x413ad8);
     if (root == -1) return false;
-    reinterpret_cast<void (*)(uintptr_t, int, int)>(g_base + 0x448d4c)(c, root, 0x17);
+    reinterpret_cast<void (*)(uintptr_t, int, int)>(g_base + 0x448cf0)(c, root, 0x17);
     return true;
 }
 
@@ -1593,7 +1593,7 @@ bool open_sub_interface(int component, int group, int mode) {
     if (!c || group < 0 || group > 0xffff || !widget_slot(component, -1)) return false;
     auto im = read_at<uintptr_t>(c + g_build->f_interfaces);
     if (!im || static_cast<uint64_t>(group) >= read_at<uint64_t>(im + 0x6888)) return false;
-    reinterpret_cast<uintptr_t (*)(uintptr_t, int, int, int)>(g_base + 0x46a558)(c, component, group, mode);
+    reinterpret_cast<uintptr_t (*)(uintptr_t, int, int, int)>(g_base + 0x46a4ec)(c, component, group, mode);
     return true;
 }
 
@@ -1617,7 +1617,7 @@ bool draw_minimap(int plane, std::vector<int32_t>& out) {
     if (!px || zoom < 2 || zoom > 8 || w != size || h != size || count != static_cast<uint64_t>(size) * size) return false;
     int shown = read_at<int32_t>(mm + 0xc);
     using Render = void (*)(uintptr_t, int, uintptr_t);
-    auto render = reinterpret_cast<Render>(g_base + 0x5526d4);
+    auto render = reinterpret_cast<Render>(g_base + 0x5525f8);
     render(mm, plane, scene);
     // Desktop layout: the extended scene (184 tiles, 4 px each = 736 px); the mobile scene's 104
     // tiles are its middle (5 chunks in: 160 px), which is what Instance Map crops with
@@ -1713,7 +1713,7 @@ bool message_set_text(int id, const std::string& text) {
         auto msg = read_at<uintptr_t>(node + 0x10);
         if (!msg) return false;
         GameString s(text);
-        reinterpret_cast<void* (*)(uintptr_t, const void*)>(g_base + 0x3f91fc)(msg + 0xa0, s.bytes);
+        reinterpret_cast<void* (*)(uintptr_t, const void*)>(g_base + 0x3f91cc)(msg + 0xa0, s.bytes);
         return true;
     }
     return false;
@@ -1724,11 +1724,11 @@ bool message_set_text(int id, const std::string& text) {
 // index (0x3ef964 adds). 0x44141c(client) bumps the chat cycle (Client +0x413e6c) so the chatbox
 // rebuilds, as after any new message.
 namespace {
-constexpr uintptr_t kChatChannels = 0xac86b8, kChatChanged = 0x4432f4;
+constexpr uintptr_t kChatChannels = 0xac8530, kChatChanged = 0x443298;
 // All messages in arrival order: libc++ std::list {prev, next, size} at 0xaba590, newest first
 // (push_front in the Message constructor 0x3f5e14); node {prev, next, int id}; Message +0 = node.
 // The chatbox's All tab walks it by uid (chat_getprevuid 0x3f061c / chat_getnextuid 0x3f0694).
-constexpr uintptr_t kChatList = 0xac86e8;
+constexpr uintptr_t kChatList = 0xac8560;
 uintptr_t chat_channel(int type) {
     uintptr_t map = g_base + kChatChannels;
     auto buckets = read_at<uintptr_t>(map + 8);
@@ -1809,7 +1809,7 @@ int world_map_contains(int map, int level, int x, int z) {
 bool world_map_jump(int level, int x, int z) {
     uintptr_t wm = world_map();
     if (!g_build || !wm) return false;
-    reinterpret_cast<void (*)(uintptr_t, int, int, int)>(g_base + 0x4c92ec)(wm, level, x, z);
+    reinterpret_cast<void (*)(uintptr_t, int, int, int)>(g_base + 0x4c9270)(wm, level, x, z);
     return true;
 }
 
@@ -1878,8 +1878,8 @@ bool world_map_icons(int& rows, int& cols, std::vector<int>& out) {
 // 0x1212620 (filled by the config loader 0x634394; opcode 19 = category +0x180, sprite +4, textsize +0x30).
 bool map_element(int id, int& category, int& sprite) {
     if (!g_build || id < 0) return false;
-    uint64_t count = read_at<uint64_t>(g_base + 0x12921a0);
-    uintptr_t data = read_at<uintptr_t>(g_base + 0x12921a8);
+    uint64_t count = read_at<uint64_t>(g_base + 0x1292010);
+    uintptr_t data = read_at<uintptr_t>(g_base + 0x1292018);
     if (!data || static_cast<uint64_t>(id) >= count) return false;
     uintptr_t mel = read_at<uintptr_t>(data + static_cast<uintptr_t>(id) * 8);
     if (!mel) return false;
@@ -1909,8 +1909,8 @@ bool set_afk_timeout_minutes(int minutes) {
 bool world_list(std::vector<WorldEntry>& out) {
     out.clear();
     if (!g_build) return false;
-    auto count = read_at<uint64_t>(g_base + 0xb0b818);
-    auto list = read_at<uintptr_t>(g_base + 0xb0b820);
+    auto count = read_at<uint64_t>(g_base + 0xb0b688);
+    auto list = read_at<uintptr_t>(g_base + 0xb0b690);
     if (!list || count > 4096) return false;
     for (uint64_t i = 0; i < count; i++) {
         auto w = read_at<uintptr_t>(list + i * 16 + 8);  // 243.3: 16-byte entries, the World* at +8 (setWorld 0x43ad74)
@@ -1998,7 +1998,7 @@ bool set_music_volume(int v) {
     uintptr_t c = client();
     if (!g_build || !c || v < 0 || v > 255) return false;
     *reinterpret_cast<volatile int32_t*>(c + 0x2fa8) = v;
-    if (reinterpret_cast<bool (*)()>(g_base + 0x6a9eb0)()) reinterpret_cast<void (*)(int)>(g_base + 0x6ab4b8)(v);
+    if (reinterpret_cast<bool (*)()>(g_base + 0x6a9d98)()) reinterpret_cast<void (*)(int)>(g_base + 0x6ab3a0)(v);
     return true;
 }
 
@@ -2030,7 +2030,7 @@ int ui_scaling() {
 bool relayout() {
     uintptr_t c = client();
     if (!c || !read_at<uintptr_t>(c + 0x90) || !settings_obj()) return false;
-    reinterpret_cast<void (*)(uintptr_t)>(g_base + 0x44a308)(c);
+    reinterpret_cast<void (*)(uintptr_t)>(g_base + 0x44a2ac)(c);
     return true;
 }
 bool set_ui_scaling(int percent) {
@@ -2042,15 +2042,15 @@ bool set_ui_scaling(int percent) {
 // The frame limit the frame function 0x86bdc8 sleeps to (Engine +0x18680, Engine = *(0x1ff0d40); 60 at start,
 // 0 = no wait); the FpsLimit setting (settings +0x45c, console fpslimit) is pushed into it by 0x41c524 through
 // 0x5a8c74. Static RE run 302 (re/decomp/006a8c74.c). Written directly: the setting itself is left as it is.
-static uintptr_t engine_obj() { return g_build ? read_at<uintptr_t>(g_base + 0x1fffee0) : 0; }
+static uintptr_t engine_obj() { return g_build ? read_at<uintptr_t>(g_base + 0x1fffd50) : 0; }
 int fps_limit() {
     uintptr_t e = engine_obj();
-    return e ? read_at<int32_t>(e + 0x18688) : -1;
+    return e ? read_at<int32_t>(e + 0x18680) : -1;
 }
 bool set_fps_limit(int fps) {
     uintptr_t e = engine_obj();
     if (!e || fps < 0) return false;
-    *reinterpret_cast<volatile int32_t*>(e + 0x18688) = fps;
+    *reinterpret_cast<volatile int32_t*>(e + 0x18680) = fps;
     return true;
 }
 
@@ -2058,7 +2058,7 @@ bool set_fps_limit(int fps) {
 // each redraw. Static RE run 302 (re/decomp/00689180.c): it calls the tile draw 0x6de9d4 for tiles 1..102 at
 // pixel offset 48*size + 48 + x*zoom + (103-y)*zoom*size.
 namespace {
-constexpr uintptr_t kMinimapBuild = 0x5526d4;
+constexpr uintptr_t kMinimapBuild = 0x5525f8;
 constexpr uint32_t kMinimapBuildCode[4] = {0xd10203ff, 0xa9027bfd, 0xa9036ffc, 0xa90467fa};
 using MinimapBuildFn = void (*)(uintptr_t, int, uintptr_t);
 MinimapBuildFn g_minimap_build = nullptr;
@@ -2104,7 +2104,7 @@ bool midi_requests(std::vector<std::pair<int, bool>>& out) {
     out.clear();
     uintptr_t c = client();
     if (!g_build || !c) return false;
-    auto begin = read_at<uintptr_t>(g_base + 0x18ffff0), end = read_at<uintptr_t>(g_base + 0x18ffff8);
+    auto begin = read_at<uintptr_t>(g_base + 0x18ffe60), end = read_at<uintptr_t>(g_base + 0x18ffe68);
     if (end < begin || end - begin > 16 * 64) return false;
     uintptr_t jingles = read_at<uintptr_t>(c + 0x23f0);
     for (uintptr_t e = begin; e < end; e += 16) {
@@ -2155,7 +2155,7 @@ void invert_camera_drag(bool pitch, bool yaw) {
 // client 0x1136cc0) and a per-id flag table (0x1136ca8, 1 = the varp is long: readers take the long
 // table, else the int one), all {?, u64 count, data*}. Values are read as the game's readers do.
 namespace {
-constexpr uintptr_t kVarpLongServer = 0x1145800, kVarpLongClient = 0x11457c0, kVarpIsLong = 0x11457a8;
+constexpr uintptr_t kVarpLongServer = 0x1145670, kVarpLongClient = 0x1145630, kVarpIsLong = 0x1145618;
 }
 bool varps_long(bool server, std::vector<int64_t>& out) {
     out.clear();
@@ -2196,14 +2196,14 @@ bool cross_world_ids(int64_t out[100], int& index) {
 
 // Login screen globals (desktop's static Login fields): page 0xadd5f8 (the draw 0x4233b0 and input
 // handler 0x41615c switch on it at gameState 10), input field 0xabd474 (0 username, 1 password).
-int login_index() { return g_build ? read_at<int32_t>(g_base + 0xaeb758) : -1; }
-int login_field() { return g_build ? read_at<int32_t>(g_base + 0xacb5d4) : -1; }
+int login_index() { return g_build ? read_at<int32_t>(g_base + 0xaeb5c8) : -1; }
+int login_field() { return g_build ? read_at<int32_t>(g_base + 0xacb444) : -1; }
 
 // The login screen's text (desktop's Login.username/password/otp): global 24-byte strings, username
 // 0xadd5e0, password 0xafdb38, authenticator PIN 0xafdb68 (typed by 0x479adc, drawn by 0x4233b0, sent by
 // the submit 0x47bfd0). Written with the game's string assign 0x3f68a8, as CC_SETTEXT. Game thread only.
 // shortcut: an Android text field already showing (0x479770) keeps its old text until refocused.
-constexpr uintptr_t kLoginUser = 0xaeb740, kLoginPassword = 0xb0bc78, kLoginPin = 0xb0bca8;
+constexpr uintptr_t kLoginUser = 0xaeb5b0, kLoginPassword = 0xb0bae8, kLoginPin = 0xb0bb18;
 static const uintptr_t kLoginText[3] = {kLoginUser, kLoginPassword, kLoginPin};
 std::string login_text(int which) {
     return g_build && which >= 0 && which < 3 ? read_string(g_base + kLoginText[which]) : std::string();
@@ -2211,7 +2211,7 @@ std::string login_text(int which) {
 bool set_login_text(int which, const std::string& text) {
     if (!g_build || which < 0 || which > 2) return false;
     GameString s(text);
-    reinterpret_cast<void* (*)(uintptr_t, const void*)>(g_base + 0x3f91fc)(g_base + kLoginText[which], s.bytes);
+    reinterpret_cast<void* (*)(uintptr_t, const void*)>(g_base + 0x3f91cc)(g_base + kLoginText[which], s.bytes);
     return true;
 }
 
@@ -2227,7 +2227,7 @@ int g_bg_w, g_bg_h;
 bool g_bg_dirty;
 uintptr_t g_bg_applied;      // the left Sprite the plugin's pixels are in, 0 = none
 std::vector<uint32_t> g_bg_saved[2];
-uintptr_t title_sprite(int i) { return read_at<uintptr_t>(g_base + (i ? 0xb0b998 : 0xb0b988)); }
+uintptr_t title_sprite(int i) { return read_at<uintptr_t>(g_base + (i ? 0xb0b808 : 0xb0b7f8)); }
 }  // namespace
 void set_login_background(const int32_t* rgb, int w, int h) {
     std::lock_guard lock(g_bg_mutex);
@@ -2293,7 +2293,7 @@ std::atomic<bool> g_fire_on{true};
 void hook_fire(void* anim, int x, int cycle, void* r) {
     if (g_fire_on.load(std::memory_order_relaxed)) g_fire_orig(anim, x, cycle, r);
 }
-constexpr uintptr_t kFireDraw = 0x532614;
+constexpr uintptr_t kFireDraw = 0x532590;
 constexpr uint32_t kFireDrawCode[4] = {0xa9bd7bfd, 0xf9000bf5, 0xa9024ff4, 0x910003fd};
 }  // namespace
 void install_fire_hook() {
@@ -2314,7 +2314,7 @@ int minimap_zoom() {
 bool set_minimap_zoom(int zoom) {
     uintptr_t c = client();
     if (!g_build || !c || !read_at<uintptr_t>(c + 0x40e9c0) || !read_at<uintptr_t>(c + 0xc990)) return false;
-    reinterpret_cast<void (*)(uintptr_t, int)>(g_base + 0x46b440)(c, zoom);
+    reinterpret_cast<void (*)(uintptr_t, int)>(g_base + 0x46b3d4)(c, zoom);
     return true;
 }
 int minimap_zoom_input() {
@@ -2376,7 +2376,7 @@ void sync_members_world() {
     auto* cached = reinterpret_cast<uint8_t*>(c + 0x2070);
     if (static_cast<bool>(*cached & 1) == members) return;
     *cached = members ? 1 : 0;
-    reinterpret_cast<void (*)(bool)>(g_base + 0x65cf0c)(members);
+    reinterpret_cast<void (*)(bool)>(g_base + 0x65cdf4)(members);
     LOGI("game: members world %d (flags %#x)", members ? 1 : 0, read_at<int32_t>(c + 0x2fb4));
 }
 
@@ -2444,7 +2444,7 @@ bool actor_set_overhead(uintptr_t a, const std::string* text, int cycle) {
     if (!a) return false;
     if (text) {
         GameString s(*text);
-        reinterpret_cast<void* (*)(uintptr_t, const void*)>(g_base + 0x3f91fc)(a + 0x2d8, s.bytes);
+        reinterpret_cast<void* (*)(uintptr_t, const void*)>(g_base + 0x3f91cc)(a + 0x2d8, s.bytes);
     }
     if (cycle >= 0) *reinterpret_cast<int32_t*>(a + 0x2f4) = cycle;
     return true;
@@ -2521,7 +2521,7 @@ bool actor_spot_anim_set(uintptr_t a, int slot, int field, int value) {
 // cycle + delay; id -1 removes the slot. Every spot anim the server puts on an actor goes through it: its callers are
 // PLAYER_SPOTANIM_SPECIFIC (0x44bea4), NPC_SPOTANIM_SPECIFIC (0x44c8bc), NPC_INFO's block (0x473e48) and a player's
 // extended info (0x517af0). The hook notes each call with the actor's spot anims as it left them, for GraphicChanged.
-constexpr uintptr_t kSpotAnimAdd = 0x479a54;
+constexpr uintptr_t kSpotAnimAdd = 0x4799e8;
 constexpr uint32_t kSpotAnimAddCode[4] = {0xd10283ff, 0xa9047bfd, 0xa9056ffc, 0xa90667fa};
 using SpotAnimAddFn = void (*)(uintptr_t, int, int, int, int, int, int);
 static SpotAnimAddFn g_spot_add = nullptr;
@@ -2577,7 +2577,7 @@ bool actor_create_spot_anim(uintptr_t a, int slot, int id, int height, int delay
 bool reload_scene() {
     uintptr_t c = client();
     if (!c || game_state() != 30) return false;
-    reinterpret_cast<void (*)(uintptr_t)>(g_base + 0x431db8)(c);
+    reinterpret_cast<void (*)(uintptr_t)>(g_base + 0x431d5c)(c);
     return true;
 }
 
@@ -2926,7 +2926,7 @@ bool set_script_string(int index, const std::string& text) {
     uintptr_t v = vm + 0xff8 + static_cast<uintptr_t>(index) * 0x28;
     if (read_at<uint32_t>(v + 0x20) != 2) return false;
     GameString s(text);
-    reinterpret_cast<void* (*)(uintptr_t, const void*)>(g_base + 0x3f91fc)(v, s.bytes);
+    reinterpret_cast<void* (*)(uintptr_t, const void*)>(g_base + 0x3f91cc)(v, s.bytes);
     return true;
 }
 
@@ -2937,10 +2937,10 @@ bool set_script_string(int index, const std::string& text) {
 int text_width(int font_id, const std::string& text) {
     uintptr_t c = client();
     if (!c || font_id < 0) return -1;
-    uintptr_t font = reinterpret_cast<uintptr_t (*)(uintptr_t, int)>(g_base + 0x445508)(c, font_id);
+    uintptr_t font = reinterpret_cast<uintptr_t (*)(uintptr_t, int)>(g_base + 0x4454ac)(c, font_id);
     if (!font) return -1;
     GameString s(text);
-    return reinterpret_cast<int (*)(uintptr_t, const void*, int)>(g_base + 0x69faf8)(font, s.bytes, 1);
+    return reinterpret_cast<int (*)(uintptr_t, const void*, int)>(g_base + 0x69f9e0)(font, s.bytes, 1);
 }
 
 // A game font's ascent (RuneLite FontTypeFace.getBaseline): Font +0x00, written by the metrics decoder
@@ -2949,7 +2949,7 @@ int text_width(int font_id, const std::string& text) {
 int font_ascent(int font_id) {
     uintptr_t c = client();
     if (!c || font_id < 0) return -1;
-    uintptr_t font = reinterpret_cast<uintptr_t (*)(uintptr_t, int)>(g_base + 0x445508)(c, font_id);
+    uintptr_t font = reinterpret_cast<uintptr_t (*)(uintptr_t, int)>(g_base + 0x4454ac)(c, font_id);
     return font ? read_at<int32_t>(font) : -1;
 }
 
@@ -3002,7 +3002,7 @@ int db_row_table(int row) {
         uintptr_t ctrl, obj;
         ~SharedPtr() {}
     };
-    SharedPtr r = reinterpret_cast<SharedPtr (*)(int)>(g_base + 0x669698)(row);
+    SharedPtr r = reinterpret_cast<SharedPtr (*)(int)>(g_base + 0x669580)(row);
     int table = r.obj ? read_at<int32_t>(r.obj + 0x30) : -1;
     release_shared_ptr(r.ctrl);
     return table;
@@ -3019,9 +3019,9 @@ int db_field_count(int row, int column) {
         ~SharedPtr() {}
     };
     // The column must exist (the handler reads its type list).
-    SharedPtr t = reinterpret_cast<SharedPtr (*)(int)>(g_base + 0x6031d4)(table);
+    SharedPtr t = reinterpret_cast<SharedPtr (*)(int)>(g_base + 0x6030bc)(table);
     if (!t.obj) { release_shared_ptr(t.ctrl); return -1; }
-    uintptr_t types = reinterpret_cast<uintptr_t (*)(uintptr_t, int)>(g_base + 0x604230)(t.obj, column);
+    uintptr_t types = reinterpret_cast<uintptr_t (*)(uintptr_t, int)>(g_base + 0x604118)(t.obj, column);
     uint64_t ntypes = types ? read_at<uint64_t>(types + 8) : 0;
     release_shared_ptr(t.ctrl);
     if (ntypes == 0) return -1;
@@ -3029,7 +3029,7 @@ int db_field_count(int row, int column) {
     *reinterpret_cast<int32_t*>(vm + 0xff0) = 2;
     ints[0] = row;
     ints[1] = (table << 12) | (column << 4);
-    int ok = reinterpret_cast<int (*)(uintptr_t, int)>(g_base + 0x529cfc)(vm, 7503);
+    int ok = reinterpret_cast<int (*)(uintptr_t, int)>(g_base + 0x529c78)(vm, 7503);
     int n = read_at<int32_t>(vm + 0xff0);
     int count = ok == 1 && n == 1 ? ints[0] : -1;
     *reinterpret_cast<int32_t*>(vm + 0xff0) = 0;
@@ -3047,16 +3047,16 @@ bool db_field(int row, int column, int tuple, std::vector<DbValue>& out) {
         uintptr_t ctrl, obj;
         ~SharedPtr() {}
     };
-    SharedPtr r = reinterpret_cast<SharedPtr (*)(int)>(g_base + 0x669698)(row);
+    SharedPtr r = reinterpret_cast<SharedPtr (*)(int)>(g_base + 0x669580)(row);
     if (!r.obj) { release_shared_ptr(r.ctrl); return false; }
     int table = read_at<int32_t>(r.obj + 0x30);
     release_shared_ptr(r.ctrl);
-    SharedPtr t = reinterpret_cast<SharedPtr (*)(int)>(g_base + 0x6031d4)(table);
+    SharedPtr t = reinterpret_cast<SharedPtr (*)(int)>(g_base + 0x6030bc)(table);
     if (!t.obj) { release_shared_ptr(t.ctrl); return false; }
-    uintptr_t types = reinterpret_cast<uintptr_t (*)(uintptr_t, int)>(g_base + 0x604230)(t.obj, column);
+    uintptr_t types = reinterpret_cast<uintptr_t (*)(uintptr_t, int)>(g_base + 0x604118)(t.obj, column);
     std::vector<int> kinds;
-    uintptr_t int_t = read_at<uintptr_t>(g_base + 0x1de9e48), long_t = read_at<uintptr_t>(g_base + 0x1de9e50),
-              str_t = read_at<uintptr_t>(g_base + 0x1de9e58);
+    uintptr_t int_t = read_at<uintptr_t>(g_base + 0x1de9cb8), long_t = read_at<uintptr_t>(g_base + 0x1de9cc0),
+              str_t = read_at<uintptr_t>(g_base + 0x1de9cc8);
     uint64_t n = types ? read_at<uint64_t>(types + 8) : 0;
     uintptr_t arr = types ? read_at<uintptr_t>(types + 0x10) : 0;
     for (uint64_t k = 0; arr && k < n && k < 64; k++) {
@@ -3073,7 +3073,7 @@ bool db_field(int row, int column, int tuple, std::vector<DbValue>& out) {
     ints[0] = row;
     ints[1] = (table << 12) | (column << 4);
     ints[2] = tuple;
-    int ok = reinterpret_cast<int (*)(uintptr_t, int)>(g_base + 0x529cfc)(vm, 7502);
+    int ok = reinterpret_cast<int (*)(uintptr_t, int)>(g_base + 0x529c78)(vm, 7502);
     int ni = read_at<int32_t>(vm + 0xff0), no = read_at<int32_t>(vm + 0xac38), nl = read_at<int32_t>(vm + 0xcb80);
     auto reset = [vm] {
         *reinterpret_cast<int32_t*>(vm + 0xff0) = 0;
@@ -3143,7 +3143,7 @@ bool varbit_def(int id, VarbitDef& out) {
 // Static RE (gen 21). // unverified: no plugin path exercised on the device yet
 namespace {
 constexpr uint32_t kGeIds = 0x417bf8, kGeIndex = 0x417c10, kGeCount = 0x417c14;
-constexpr uintptr_t kOperatorNew = 0xa0ff80, kOperatorDelete = 0xa0fff0;
+constexpr uintptr_t kOperatorNew = 0xa0fe20, kOperatorDelete = 0xa0fe90;
 }  // namespace
 
 bool set_ge_search_ids(const int16_t* ids, int n) {
@@ -3201,7 +3201,7 @@ bool minimap_dot_style(int cat, int dot_rgb, int outline_rgb, int thickness) {
     if (cat < 0 || cat > 6 || thickness < 0) return false;
     uintptr_t mm = minimap_ready();
     if (!mm) return false;
-    reinterpret_cast<void (*)(uintptr_t, unsigned, int, int, int)>(g_base + 0x552400)(mm, cat, dot_rgb, outline_rgb, thickness);
+    reinterpret_cast<void (*)(uintptr_t, unsigned, int, int, int)>(g_base + 0x552324)(mm, cat, dot_rgb, outline_rgb, thickness);
     return true;
 }
 
@@ -3274,7 +3274,7 @@ bool sprite(int id, std::vector<uint32_t>& pixels, int& width, int& height) {
     if (!cache || game_state() < 10 || !read_at<uintptr_t>(cache + 0x10)) return false;
     bool ok = false;
     using Fn = const uintptr_t* (*)(uintptr_t, int, int, bool, bool, int, bool*);
-    const uintptr_t* slot = reinterpret_cast<Fn>(g_base + 0x5ebdb0)(cache, id, 0, false, false, 0, &ok);
+    const uintptr_t* slot = reinterpret_cast<Fn>(g_base + 0x5ebc98)(cache, id, 0, false, false, 0, &ok);
     if (!ok || !slot || !slot[1]) return false;
     uintptr_t spr = slot[1];
     width = read_at<int32_t>(spr + 0x18);
@@ -3294,7 +3294,7 @@ bool sprite_info(int id, int out[6]) {
     if (!cache || game_state() < 10 || !read_at<uintptr_t>(cache + 0x10)) return false;
     bool ok = false;
     using Fn = const uintptr_t* (*)(uintptr_t, int, int, bool, bool, int, bool*);
-    const uintptr_t* slot = reinterpret_cast<Fn>(g_base + 0x5ebdb0)(cache, id, 0, false, false, 0, &ok);
+    const uintptr_t* slot = reinterpret_cast<Fn>(g_base + 0x5ebc98)(cache, id, 0, false, false, 0, &ok);
     if (!ok || !slot || !slot[1]) return false;
     uintptr_t spr = slot[1];
     for (int i = 0; i < 6; i++) out[i] = read_at<int32_t>(spr + 0x18 + 4 * i);
@@ -3335,7 +3335,7 @@ uintptr_t texture_provider() {
     uintptr_t c = client();
     if (!g_build || !c || game_state() < 10) return 0;
     uintptr_t p = read_at<uintptr_t>(c + 0x4768);
-    return p && read_at<uintptr_t>(p) == g_base + 0xa92770 ? p : 0;  // its vtable, else not built yet
+    return p && read_at<uintptr_t>(p) == g_base + 0xa925f0 ? p : 0;  // its vtable, else not built yet
 }
 uintptr_t texture_at(uintptr_t p, int id) {
     uintptr_t b = read_at<uintptr_t>(p + 8), e = read_at<uintptr_t>(p + 0x10);
@@ -3372,7 +3372,7 @@ bool texture_pixels(int id, bool load, std::vector<int32_t>& out) {
     };
     uintptr_t ctrl = 0, obj = read_at<uintptr_t>(t + 0x58);
     if (load) {
-        SharedPtr r = reinterpret_cast<SharedPtr (*)(uintptr_t, int)>(g_base + 0x6f00e8)(p, id);
+        SharedPtr r = reinterpret_cast<SharedPtr (*)(uintptr_t, int)>(g_base + 0x6effd0)(p, id);
         ctrl = r.ctrl;
         obj = r.obj;
     }
@@ -3401,7 +3401,7 @@ bool set_skybox_colour(int argb) {
     uintptr_t sc = c ? read_at<uintptr_t>(c + 0x90) : 0;
     if (!sc) return false;
     auto f = [&](int shift) { return static_cast<float>((static_cast<uint32_t>(argb) >> shift) & 0xff) / 255.0f; };
-    reinterpret_cast<void (*)(uintptr_t, float, float, float, float)>(g_base + 0x6cbdcc)(sc, f(16), f(8), f(0), f(24));
+    reinterpret_cast<void (*)(uintptr_t, float, float, float, float)>(g_base + 0x6cbcb4)(sc, f(16), f(8), f(0), f(24));
     return true;
 }
 
@@ -3428,7 +3428,7 @@ bool sprite_write(int id, const uint32_t* pixels, int width, int height) {
     if (!cache || game_state() < 10 || !read_at<uintptr_t>(cache + 0x10)) return false;
     bool ok = false;
     using Fn = const uintptr_t* (*)(uintptr_t, int, int, bool, bool, int, bool*);
-    const uintptr_t* slot = reinterpret_cast<Fn>(g_base + 0x5ebdb0)(cache, id, 0, false, false, 0, &ok);
+    const uintptr_t* slot = reinterpret_cast<Fn>(g_base + 0x5ebc98)(cache, id, 0, false, false, 0, &ok);
     if (!ok || !slot || !slot[1]) return false;
     uintptr_t spr = slot[1];
     auto px = read_at<uintptr_t>(spr + 0x10);
@@ -3457,7 +3457,7 @@ bool item_sprite(int id, int quantity, int border, int shadow, int text_mode, bo
     // Only 36x32 is safe (the note overlay and text assume that stride).
     GameString empty{std::string()};
     using Fn = SharedPtr (*)(int, int, int, int, int, int, int, int, const void*);
-    SharedPtr r = reinterpret_cast<Fn>(g_base + 0x659f90)(id, quantity, border, shadow, text_mode, noted ? 1 : 0, 36, 32, empty.bytes);
+    SharedPtr r = reinterpret_cast<Fn>(g_base + 0x659e78)(id, quantity, border, shadow, text_mode, noted ? 1 : 0, 36, 32, empty.bytes);
     uintptr_t ctrl = r.ctrl, spr = r.obj;
     if (!spr) { release_shared(ctrl); return false; }
     width = read_at<int32_t>(spr + 0x18);
@@ -4001,7 +4001,7 @@ bool object_model(int plane, int sx, int sy, int layer, uint64_t tag, ObjectMode
 // +0x50 seq id (-1 none), +0x54 u16 frame cycle, +0x56 u16 frame}, a second state +0x60 (the replaced loc's
 // animation), +0x80 last cycle (desktop's cycleStart; getModel advances from it and stores the cycle).
 namespace {
-constexpr uintptr_t kDynamicObjectVtable = 0xa94648;
+constexpr uintptr_t kDynamicObjectVtable = 0xa944c8;
 
 uintptr_t object_renderable(int plane, int sx, int sy, int layer, uint64_t tag, int slot) {
     uintptr_t c = client();
@@ -4140,7 +4140,7 @@ static bool with_type(int kind, int id, F f) {
         auto sp = reinterpret_cast<const uintptr_t* (*)(int)>(g_base + g_build->get_loc_type)(id);
         return sp && sp[1] && f(sp[1]);
     }
-    constexpr uintptr_t kGetStructType = 0x6644f4;  // build 243.3
+    constexpr uintptr_t kGetStructType = 0x6643dc;  // build 243.2
     uintptr_t fn = kind == 0 ? g_build->get_obj_type : kind == 1 ? g_build->get_npc_type : kind == 3 ? kGetStructType : 0;
     if (!fn) return false;
     struct SharedPtr {
@@ -4504,7 +4504,7 @@ void set_entry_string(uintptr_t str, const std::string& value) {
         b[23] = 23;
     }
     if (!value.empty())
-        reinterpret_cast<void* (*)(uintptr_t, const char*, const char*)>(g_base + 0x497488)(str, value.data(), value.data() + value.size());
+        reinterpret_cast<void* (*)(uintptr_t, const char*, const char*)>(g_base + 0x49741c)(str, value.data(), value.data() + value.size());
 }
 }  // namespace
 
@@ -4586,7 +4586,7 @@ bool remove_ground_decoration(int plane, int x, int y) {
     if (!slots || plane < 0 || plane >= planes || x < 0 || x >= sx || y < 0 || y >= sy) return false;
     uintptr_t tile = read_at<uintptr_t>(slots + ((static_cast<size_t>(plane) * sx + x) * sy + y) * 0x10 + 8);
     if (!tile || !read_at<uintptr_t>(tile + 0x118)) return false;
-    reinterpret_cast<void (*)(uintptr_t, int, int, int)>(g_base + 0x6f81f0)(scene, plane, x, y);
+    reinterpret_cast<void (*)(uintptr_t, int, int, int)>(g_base + 0x6f80d8)(scene, plane, x, y);
     return read_at<uintptr_t>(tile + 0x118) == 0;
 }
 
@@ -4607,7 +4607,7 @@ uintptr_t scene_tile(uintptr_t scene, int plane, int x, int y) {
 
 // The loader frees the map arrays after the build, so they are copied whenever it builds a plane
 // of the top-level scene (0x71b25c(scene, map data, ..., plane); map data 0x1d60b48).
-constexpr uintptr_t kSceneLoad = 0x728a68, kMapData = 0x1d6fce8;
+constexpr uintptr_t kSceneLoad = 0x728950, kMapData = 0x1d6fb58;
 constexpr uint32_t kSceneLoadCode[4] = {0xd106c3ff, 0x6d1423e9, 0xa9157bfd, 0xa9166ffc};
 using SceneLoadFn = void (*)(uintptr_t, uintptr_t, uint64_t, int, int, int);
 SceneLoadFn g_scene_load = nullptr;
@@ -4682,7 +4682,7 @@ bool scene_terrain(int what, int plane, int x, int y, std::vector<int32_t>& out)
     case 6: {
         uintptr_t m = read_at<uintptr_t>(scene + 0x54dc8);
         // Only a static Model (vptr 0xa86878) has the layout pack_mesh reads.
-        return m && read_at<uintptr_t>(m) == g_base + 0xa94918 && pack_mesh(m, kModel, out);
+        return m && read_at<uintptr_t>(m) == g_base + 0xa94798 && pack_mesh(m, kModel, out);
     }
     default: return false;
     }
@@ -4696,8 +4696,8 @@ bool scene_terrain(int what, int plane, int x, int y, std::vector<int32_t>& out)
 // handler waits for the end of the pass and runs only when no such widget was under the finger: the pass asks 0x55be7c
 // (is a menu built) with return address 0x4544a8 for every one that is, whatever the touch did before.
 namespace {
-constexpr uintptr_t kInterfacePass = 0x453518, kInterfacePassRet = 0x4280a0, kMinimapClick = 0x556974,
-                    kMenuBuilt = 0x55be7c, kNoClickThroughRet = 0x4544a8;
+constexpr uintptr_t kInterfacePass = 0x4534bc, kInterfacePassRet = 0x428044, kMinimapClick = 0x556898,
+                    kMenuBuilt = 0x55bda0, kNoClickThroughRet = 0x45444c;
 constexpr uint32_t kInterfacePassCode[4] = {0xfc180fea, 0x6d0123e9, 0xa9027bfd, 0xa9036ffc};
 constexpr uint32_t kMinimapClickCode[4] = {0xd10443ff, 0xfd0053e8, 0xa90b7bfd, 0xa90c6ffc};
 constexpr uint32_t kMenuBuiltCode[4] = {0xf9415c08, 0xf9415809, 0xeb09011f, 0x1a9f07e0};
@@ -4793,7 +4793,7 @@ void install_minimap_click_hook() {
 // zeroing (0x74d894, return address 0x42380c) is hooked to put the notches the host took from the app's
 // ACTION_SCROLL events there, as desktop's MouseWheel.useRotation at the start of the cycle.
 namespace {
-constexpr uintptr_t kAfterWheelReset = 0x75b0f8, kAfterWheelResetRet = 0x425e08;
+constexpr uintptr_t kAfterWheelReset = 0x75afe0, kAfterWheelResetRet = 0x425dac;
 constexpr uint32_t kAfterWheelResetCode[4] = {0xa9bf7bfd, 0x910003fd, 0x9100a001, 0x2a1f03e0};
 using AfterWheelResetFn = int (*)(uintptr_t);
 AfterWheelResetFn g_after_wheel_reset = nullptr;
@@ -4947,11 +4947,11 @@ uintptr_t projectile_create(const int32_t (&s)[15]) {
     alignas(16) int32_t st[16] = {};
     memcpy(st, s, sizeof s);
     alignas(16) uintptr_t sp[2] = {0, 0};
-    reinterpret_cast<void (*)(uintptr_t*, const int32_t*)>(g_base + 0x47675c)(sp, st);
+    reinterpret_cast<void (*)(uintptr_t*, const int32_t*)>(g_base + 0x4766f0)(sp, st);
     if (!sp[0]) return 0;
-    reinterpret_cast<void (*)(uintptr_t, uintptr_t*)>(g_base + 0x4768a0)(c + 0xcb80, sp);
+    reinterpret_cast<void (*)(uintptr_t, uintptr_t*)>(g_base + 0x476834)(c + 0xcb80, sp);
     uintptr_t obj = sp[1];
-    reinterpret_cast<void (*)(uintptr_t)>(g_base + 0x476918)(sp[0]);
+    reinterpret_cast<void (*)(uintptr_t)>(g_base + 0x4768ac)(sp[0]);
     return obj;
 }
 
@@ -4984,7 +4984,7 @@ std::vector<AmbientSound> ambient_sounds() {
 bool ambient_clear() {
     uintptr_t wv = top_world_view();
     if (!wv) return false;
-    reinterpret_cast<void (*)(uintptr_t)>(g_base + 0x4be6a4)(wv);
+    reinterpret_cast<void (*)(uintptr_t)>(g_base + 0x4be628)(wv);
     return true;
 }
 
@@ -5002,7 +5002,7 @@ bool ambient_remove(uintptr_t obj) {
             *reinterpret_cast<uintptr_t*>(pending[1]) = obj;
             pending[1] += 8;
         } else {
-            reinterpret_cast<void (*)(uintptr_t, uintptr_t)>(g_base + 0x4d1d14)(wv + kAmbientPending, p);
+            reinterpret_cast<void (*)(uintptr_t, uintptr_t)>(g_base + 0x4d1c98)(wv + kAmbientPending, p);
         }
         // Erase from live: the pointer is pending's now.
         std::memmove(reinterpret_cast<void*>(p), reinterpret_cast<void*>(p + 8), live[1] - p - 8);
@@ -5242,7 +5242,7 @@ void install_message_hook() {
 }
 
 namespace {
-constexpr uintptr_t kMenuOpenCheck = 0x556f6c, kDragCheckRet = 0x428c30;
+constexpr uintptr_t kMenuOpenCheck = 0x556e90, kDragCheckRet = 0x428bd4;
 constexpr uint32_t kMenuOpenCheckCode[4] = {0xf9440008, 0xf100011f, 0x1a9f07e0, 0xd65f03c0};
 void (*g_drag_cb)() = nullptr;
 }
@@ -5268,7 +5268,7 @@ void install_drag_hook(void (*cb)()) {
 namespace {
 // 0x4b9028 starts `tst w2, #0xff; b.eq` (PC-relative), so the hook goes at 0x4b9030, where no stack
 // or register has changed yet: returning from the replacement returns to 0x4b9028's caller.
-constexpr uintptr_t kSoundQueueBody = 0x4bc474;
+constexpr uintptr_t kSoundQueueBody = 0x4bc410;
 constexpr uint32_t kSoundQueueBodyCode[4] = {0xd101c3ff, 0xa9037bfd, 0xf90023f7, 0xa90557f6};
 using SoundQueueFn = void (*)(uintptr_t, uint32_t, uint32_t, uint32_t);
 SoundQueueFn g_sound_orig = nullptr;
@@ -5292,13 +5292,13 @@ namespace {
 // 0x28-byte entry to the same queue as 0x4b9028 (x/z are scene tiles, packed as bytes). Callers:
 // the SOUND_AREA zone prot (0x46f9c0, in the zone handler 0x46edb0) and the animation frame-sound
 // handler (0x480168 in 0x486170). Its prologue has no PC-relative code, so the hook sits on entry.
-constexpr uintptr_t kAreaSound = 0x4bc5b4;
+constexpr uintptr_t kAreaSound = 0x4bc550;
 constexpr uint32_t kAreaSoundCode[4] = {0xd10243ff, 0xa9037bfd, 0xa9046ffc, 0xa90567fa};
 // Frame-sound handler: a stack object {vtable 0xa6c5a8, +0x08 plane*, +0x10/+0x14 fine x/z of the
 // animated thing, +0x18 "is the local player", +0x20 sound system} built by the actor update
 // (0x435240: x/z = actor +0x268/+0x26c), loc animations (0x49af40: the loc's x/z) and others, and
 // passed to the sequence advance 0x659534, which calls slot 2 = 0x486170(handler, SeqType*, frame).
-constexpr uintptr_t kFrameSoundSlot = 0xa88578;
+constexpr uintptr_t kFrameSoundSlot = 0xa883f8;
 using AreaSoundFn = void (*)(uintptr_t, uint32_t, uint32_t, uint32_t, uint32_t, uint32_t, uint32_t, uint32_t, uint32_t, uint32_t);
 using FrameSoundFn = void (*)(uintptr_t, uintptr_t, int);
 AreaSoundFn g_area_orig = nullptr;
@@ -5374,7 +5374,7 @@ void install_area_sound_hook(bool (*cb)(const AreaSound&)) {
     g_area_cb = cb;
     g_area_orig = reinterpret_cast<AreaSoundFn>(inline_hook(g_base + kAreaSound, kAreaSoundCode, reinterpret_cast<void*>(hook_area_sound)));
     auto** slot = reinterpret_cast<void**>(g_base + kFrameSoundSlot);
-    if (g_area_orig && *slot == reinterpret_cast<void*>(g_base + 0x488870)) {
+    if (g_area_orig && *slot == reinterpret_cast<void*>(g_base + 0x488804)) {
         long page = sysconf(_SC_PAGESIZE);
         auto start = reinterpret_cast<void*>((g_base + kFrameSoundSlot) & ~static_cast<uintptr_t>(page - 1));
         if (mprotect(start, page, PROT_READ | PROT_WRITE) == 0) {
@@ -5400,10 +5400,10 @@ bool take_message_inventories(int id, std::vector<Inventory>& out) {
 namespace {
 // RuneLite's allWidgetsAreOpTargetable: the menu builder 0x525c78 takes a widget as a target only when
 // the flags from 0x466cf0(client, Widget_sp*) have bit 21 (0x200000); that call returns to 0x4d006c.
-constexpr uintptr_t kWidgetFlags = 0x468cc4, kTargetFlagsRet = 0x4d6e30;
+constexpr uintptr_t kWidgetFlags = 0x468c58, kTargetFlagsRet = 0x4d6db0;
 constexpr uint32_t kWidgetFlagsCode[4] = {0xf9400428, 0x91504c09, 0xb94c892a, 0xf9464129};
 // The widget position layout 0x46494c(clamp, Widget*, parent width, parent height) writes +0x5c/+0x60.
-constexpr uintptr_t kWidgetAlign = 0x466920;
+constexpr uintptr_t kWidgetAlign = 0x4668b4;
 constexpr uint32_t kWidgetAlignCode[4] = {0xb9403c28, 0x7100051f, 0x5400026d, 0x7100091f};
 volatile bool g_all_op_targetable = false;
 bool g_flags_query = false;  // game thread: widget_target_flags asks 0x466cf0 as the menu builder does
@@ -5477,7 +5477,7 @@ uint64_t appearance_set_hash(int index, const int32_t equipment[12], const int32
     for (int i = 0; i < 12; i++) *reinterpret_cast<volatile int32_t*>(app + 4 * i) = equipment[i];
     for (int i = 0; i < 5; i++) *reinterpret_cast<volatile int32_t*>(app + 0x60 + 4 * i) = colors[i];
     *reinterpret_cast<volatile int32_t*>(app + 0x74) = npc_id;
-    reinterpret_cast<void (*)(uintptr_t)>(g_base + 0x5f9910)(app);
+    reinterpret_cast<void (*)(uintptr_t)>(g_base + 0x5f97f8)(app);
     return read_at<uint64_t>(app + 0x78);
 }
 uint64_t appearance_hash(int index) {
@@ -5497,7 +5497,7 @@ bool scene_remove_game_object(int plane, int x, int y, uint64_t tag) {
     for (int i = 0; i < n; i++) {
         uintptr_t o = read_at<uintptr_t>(objs + static_cast<size_t>(i) * 0x10 + 8);
         if (!o || read_at<uint64_t>(o + 0x1f0) != tag || read_at<int32_t>(o + 0x210) != x || read_at<int32_t>(o + 0x218) != y) continue;
-        reinterpret_cast<void (*)(uintptr_t, uintptr_t, uint64_t)>(g_base + 0x6f7acc)(scene, o, 0);
+        reinterpret_cast<void (*)(uintptr_t, uintptr_t, uint64_t)>(g_base + 0x6f79b4)(scene, o, 0);
         return true;
     }
     return false;
@@ -5524,12 +5524,12 @@ bool scene_remove_tile(int plane, int x, int y, bool remove) {
 bool widget_op(int component, int sub, int op) {
     uintptr_t c = client(), slot = g_build && c ? widget_slot(component, sub) : 0;
     if (!slot || op < 1 || op > 10) return false;
-    reinterpret_cast<void (*)(uintptr_t, uint32_t, int, int, int, int, uint8_t)>(g_base + 0x4d9674)(c, component, sub, op, 0, widget_item(read_at<uintptr_t>(slot + 8)).id, 0);
+    reinterpret_cast<void (*)(uintptr_t, uint32_t, int, int, int, int, uint8_t)>(g_base + 0x4d95f0)(c, component, sub, op, 0, widget_item(read_at<uintptr_t>(slot + 8)).id, 0);
     return true;
 }
 // The "Walk here" entry's callback (its bound state, unread; {plane, world x, world y}): it sends MOVE_GAMECLICK and
 // sets the map flag to the tile.
-constexpr uintptr_t kWalkHere = 0x5747d0;
+constexpr uintptr_t kWalkHere = 0x5746f4;
 bool walk(int plane, int x, int y) {
     if (!g_build || !client()) return false;
     const int32_t tile[3] = {plane, x, y};

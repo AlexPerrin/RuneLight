@@ -18,10 +18,10 @@
 
 namespace {
 
-constexpr uintptr_t kDispatch = 0x44a554;
+constexpr uintptr_t kDispatch = 0x44a4f8;
 constexpr uint32_t kDispatchCode[4] = {0xfc190fe8, 0xa9017bfd, 0xa9026ffc, 0xa90367fa};
-constexpr uintptr_t kUpdateFriends = 0x403bc4;
-constexpr uintptr_t kClearFriends = 0x403f6c;
+constexpr uintptr_t kUpdateFriends = 0x403b94;
+constexpr uintptr_t kClearFriends = 0x403f3c;
 constexpr uint32_t kSmallPrologue[4] = {0xa9be7bfd, 0xf9000bf3, 0x910003fd, 0xaa0003f3};
 constexpr uint32_t kFriendSystem = 0x4718;
 constexpr uint32_t kState = 0x150;
