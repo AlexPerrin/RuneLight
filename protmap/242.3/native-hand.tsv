@@ -1,0 +1,71 @@
+# native offsets decided by hand for this build, applied by rematch.py over its own reading (native.tsv is generated only)
+# <file>:<line> is a line of the 243.3 sources at 91e8f47 (native/src and tools/agent.py): regenerate from those
+# file	name	kind	value	reason
+game.cpp	f_plane	off	0xcbb8	the Client is laid out as in 242.3, whose sources (a6db36f) read it here
+game.cpp	f_local_x	off	0xcbbc	the Client is laid out as in 242.3, whose sources (a6db36f) read it here
+game.cpp	f_local_y	off	0xcbc0	the Client is laid out as in 242.3, whose sources (a6db36f) read it here
+game.cpp	f_skill_current	off	0x3250	the Client is laid out as in 242.3, whose sources (a6db36f) read it here
+game.cpp	f_skill_real	off	0x32b4	the Client is laid out as in 242.3, whose sources (a6db36f) read it here
+game.cpp	f_skill_xp	off	0x3318	the Client is laid out as in 242.3, whose sources (a6db36f) read it here
+game.cpp	kPileRaise	off	0x5f8	the tile draw 0x6ef5d4 is 243.3's 0x6fcde0 instruction for instruction
+game.cpp:269	0xb0b820	data	0xadd650	the world list container is 0xadd640: 0x47e82c, the function 243.3 has at 0x480df8 (instruction for instruction), takes its address; +0x10 as in 243.3; the data-near votes took a neighbour
+game.cpp:269	0xb0b818	data	0xadd648	the world list container is 0xadd640: 0x47e82c, the function 243.3 has at 0x480df8 (instruction for instruction), takes its address; +0x8 as in 243.3; the data-near votes took a neighbour
+game.cpp:274	0xb0b818	data	0xadd648	the world list container is 0xadd640: 0x47e82c, the function 243.3 has at 0x480df8 (instruction for instruction), takes its address; +0x8 as in 243.3; the data-near votes took a neighbour
+game.cpp:275	0xb0b820	data	0xadd650	the world list container is 0xadd640: 0x47e82c, the function 243.3 has at 0x480df8 (instruction for instruction), takes its address; +0x10 as in 243.3; the data-near votes took a neighbour
+game.cpp:294	0x30f0	off	0x30d8	the Client is laid out as in 242.3, whose sources (a6db36f) read it here
+game.cpp:475	0xb0b818	data	0xadd648	the world list container is 0xadd640: 0x47e82c, the function 243.3 has at 0x480df8 (instruction for instruction), takes its address; +0x8 as in 243.3; the data-near votes took a neighbour
+game.cpp:476	0xb0b820	data	0xadd650	the world list container is 0xadd640: 0x47e82c, the function 243.3 has at 0x480df8 (instruction for instruction), takes its address; +0x10 as in 243.3; the data-near votes took a neighbour
+game.cpp:579	0x1298aa0	data	0x1289b60	the .bss block of the config caches: ObjType's cache is 0x1288668 (its clear 0x6509ec takes the address) and this one lies +0x14f8 behind it in 242.3 and 243.3
+game.cpp:579	0x1299b38	data	0x128abf8	the .bss block of the config caches: ObjType's cache is 0x1288668 (its clear 0x6509ec takes the address) and this one lies +0x2590 behind it in 242.3 and 243.3
+game.cpp:978	0x2660	off	0x2650	the Client is laid out as in 242.3, whose sources (a6db36f) read it here
+game.cpp:998	0x2660	off	0x2650	the Client is laid out as in 242.3, whose sources (a6db36f) read it here
+game.cpp:1015	0x2610	off	0x25f8	the Client is laid out as in 242.3, whose sources (a6db36f) read it here
+game.cpp:1142	0x120	off	0x120	the same in 242.3 and 243.3, and in every function matched between; the votes are another struct's
+game.cpp:1232	0x2b0	off	0x2b0	the same in 242.3 and 243.3, and in every function matched between; the votes are another struct's
+game.cpp:1278	0x2b0	off	0x2b0	the same in 242.3 and 243.3, and in every function matched between; the votes are another struct's
+game.cpp:1311	0x120	off	0x120	the same in 242.3 and 243.3, and in every function matched between; the votes are another struct's
+game.cpp:1912	0xb0b818	data	0xadd648	the world list container is 0xadd640: 0x47e82c, the function 243.3 has at 0x480df8 (instruction for instruction), takes its address; +0x8 as in 243.3; the data-near votes took a neighbour
+game.cpp:1913	0xb0b820	data	0xadd650	the world list container is 0xadd640: 0x47e82c, the function 243.3 has at 0x480df8 (instruction for instruction), takes its address; +0x10 as in 243.3; the data-near votes took a neighbour
+game.cpp:1937	0x30f0	off	0x30d8	the Client is laid out as in 242.3, whose sources (a6db36f) read it here
+game.cpp:1938	0x3108	off	0x30f0	the Client is laid out as in 242.3, whose sources (a6db36f) read it here
+game.cpp:1949	0x89550	off	0x89540	the Client is laid out as in 242.3, whose sources (a6db36f) read it here
+game.cpp:1950	0x89558	off	0x89548	the Client is laid out as in 242.3, whose sources (a6db36f) read it here
+game.cpp:2136	0x894f8	off	0x894e8	the Client is laid out as in 242.3, whose sources (a6db36f) read it here
+game.cpp:2138	0x894f8	off	0x894e8	the Client is laid out as in 242.3, whose sources (a6db36f) read it here
+game.cpp:2139	0x894fc	off	0x894ec	the Client is laid out as in 242.3, whose sources (a6db36f) read it here
+game.cpp:2150	0x89500	off	0x894f0	the Client is laid out as in 242.3, whose sources (a6db36f) read it here
+game.cpp:2192	0x3440	off	0x3428	the Client is laid out as in 242.3, whose sources (a6db36f) read it here
+game.cpp:2338	0x2e8	off	0x2b8	MenuManager: the menu model +0x140 and view +0x298 of this build (menu build and shown/display compare read them)
+game.cpp:2344	0x2e8	off	0x2b8	MenuManager: the menu model +0x140 and view +0x298 of this build (menu build and shown/display compare read them)
+game.cpp:2354	0x810	off	0x7d0	MenuManager: 242's place, read at the function 243.3 reads it in
+game.cpp:2593	0x810	off	0x7d0	MenuManager: 242's place, read at the function 243.3 reads it in
+game.cpp:2604	0x810	off	0x7d0	MenuManager: 242's place, read at the function 243.3 reads it in
+game.cpp:2617	0x810	off	0x7d0	MenuManager: 242's place, read at the function 243.3 reads it in
+game.cpp:3307	0x2560	off	0x2548	the Client is laid out as in 242.3, whose sources (a6db36f) read it here
+game.cpp:3489	0x2b0	off	0x2b0	the same in 242.3 and 243.3, and in every function matched between; the votes are another struct's
+game.cpp:3864	0xcbcc	off	0xcbbc	the Client is laid out as in 242.3, whose sources (a6db36f) read it here
+game.cpp:3864	0xcbd0	off	0xcbc0	the Client is laid out as in 242.3, whose sources (a6db36f) read it here
+game.cpp:3928	0x968	off	0x968	the same in 242.3 and 243.3, and in every function matched between; the votes are another struct's
+game.cpp:3983	0x120	off	0x120	the same in 242.3 and 243.3, and in every function matched between; the votes are another struct's
+game.cpp:4012	0x968	off	0x968	the same in 242.3 and 243.3, and in every function matched between; the votes are another struct's
+game.cpp:4101	0x120	off	0x120	the same in 242.3 and 243.3, and in every function matched between; the votes are another struct's
+game.cpp:4309	0x120	off	0x120	the same in 242.3 and 243.3, and in every function matched between; the votes are another struct's
+game.cpp:4339	0x580	off	0x540	MenuManager: 242's place, read at the function 243.3 reads it in
+game.cpp:4347	0x580	off	0x540	MenuManager: 242's place, read at the function 243.3 reads it in
+game.cpp:4348	0x808	off	0x7c8	MenuManager: 242's place, read at the function 243.3 reads it in
+game.cpp:4406	0x8b8	off	0x878	MenuManager: 242's place, read at the function 243.3 reads it in
+game.cpp:4420	0xa60	off	0xa20	MenuManager: 242's place, read at the function 243.3 reads it in
+game.cpp:4433	0xa60	off	0xa20	MenuManager: 242's place, read at the function 243.3 reads it in
+game.cpp:4439	0x2d8	off	0x2a8	MenuManager: the menu model +0x140 and view +0x298 of this build (menu build and shown/display compare read them)
+game.cpp:4440	0x2dc	off	0x2ac	MenuManager: the menu model +0x140 and view +0x298 of this build (menu build and shown/display compare read them)
+game.cpp:4449	0x2d8	off	0x2a8	MenuManager: the menu model +0x140 and view +0x298 of this build (menu build and shown/display compare read them)
+game.cpp:4450	0x2dc	off	0x2ac	MenuManager: the menu model +0x140 and view +0x298 of this build (menu build and shown/display compare read them)
+game.cpp:4544	0x968	off	0x968	the same in 242.3 and 243.3, and in every function matched between; the votes are another struct's
+game.cpp:4585	0x968	off	0x968	the same in 242.3 and 243.3, and in every function matched between; the votes are another struct's
+game.cpp:4603	0x968	off	0x968	the same in 242.3 and 243.3, and in every function matched between; the votes are another struct's
+game.cpp:4857	0xcb80	off	0xcb70	the Client is laid out as in 242.3, whose sources (a6db36f) read it here
+game.cpp:4884	0x2b0	off	0x2b0	the same in 242.3 and 243.3, and in every function matched between; the votes are another struct's
+game.cpp:4952	0xcb80	off	0xcb70	the Client is laid out as in 242.3, whose sources (a6db36f) read it here
+game.cpp:5005	0x4d1d14	text	0x4cb3d4	the push_back the ambient clear 0x4bb16c calls (instruction 35 of it)
+game.cpp:5515	0x968	off	0x968	the same in 242.3 and 243.3, and in every function matched between; the votes are another struct's
+game.cpp:3624	0x170	off	0x170	field of the Model/ModelData and NpcType the line reads, not kMgrMenu (0x140 in this build): unchanged, as the 242.3 sources (a6db36f) read it

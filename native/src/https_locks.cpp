@@ -13,8 +13,8 @@
 
 namespace {
 
-constexpr uintptr_t kSetLockingCallback = 0x267f08;  // CRYPTO_set_locking_callback(void (*)(int, int, const char*, int))
-constexpr uintptr_t kCurlGlobalInit = 0x275178;      // curl_global_init(long flags)
+constexpr uintptr_t kSetLockingCallback = 0x2655c8;  // CRYPTO_set_locking_callback(void (*)(int, int, const char*, int))
+constexpr uintptr_t kCurlGlobalInit = 0x272838;      // curl_global_init(long flags)
 constexpr int kLocks = 41;                           // what the library's CRYPTO_num_locks returns
 constexpr int kLock = 1;                             // CRYPTO_LOCK in `mode`; without it the call unlocks
 constexpr long kCurlGlobalAll = 3;                   // CURL_GLOBAL_ALL, as curl_easy_init passes it

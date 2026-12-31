@@ -56,7 +56,7 @@ build the app yourself.
 ### Build it
 
 Install JDK 17 or newer, Python 3, CMake, Ninja, [apktool](https://apktool.org), and the Android NDK (r27) and SDK (platform
-`android-37.0`, build-tools `36.0.0`). You also supply the official app, build 243.3: put its two APKs under `re/` at the paths
+`android-37.0`, build-tools `36.0.0`). You also supply the official app, build 242.3: put its two APKs under `re/` at the paths
 in [`store.sha256`](store.sha256), which also pins their checksums.
 
 ```sh
@@ -131,10 +131,11 @@ app update.
 
 | To see | Read |
 |---|---|
-| Every packet of build 243.3 | [`protmap/243.3/mapping.md`](protmap/243.3/mapping.md) |
+| Every packet of build 242.3 | [`protmap/242.3/mapping.md`](protmap/242.3/mapping.md) |
 | The process, with the figures for each build | [`protmap/PROCESS.md`](protmap/PROCESS.md) |
-| The finished codecs | [`android/243`](https://github.com/AlexPerrin/rsprot/tree/android/243) in our fork of RSProt |
-| Research notes, begun on build 241.4 | [`docs/android-protocol.md`](docs/android-protocol.md) and [`docs/offsets.md`](docs/offsets.md) |
+| The finished codecs | [`android/242`](https://github.com/AlexPerrin/rsprot/tree/android/242) in our fork of RSProt |
+| The packets of build 242.3 and what changed since 241.4 | [`docs/android-protocol.md`](docs/android-protocol.md) |
+| The offsets of build 242.3, and the research notes begun on 241.4 | [`docs/offsets.md`](docs/offsets.md) |
 
 ## Privacy
 

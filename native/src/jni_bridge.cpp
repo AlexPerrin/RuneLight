@@ -125,7 +125,7 @@ jbyteArray n_ge_slot_raw(JNIEnv* env, jclass, jint slot) {
 }
 jint n_varp(JNIEnv*, jclass, jint id) { return game::varp(id); }
 jint n_weight(JNIEnv*, jclass) { return game::weight(); }
-jint n_revision(JNIEnv*, jclass) { return atoi(game::build_name()); }  // "243.3" -> 243, "unknown" -> 0
+jint n_revision(JNIEnv*, jclass) { return atoi(game::build_name()); }  // "242.3" -> 242, "unknown" -> 0
 jint n_world(JNIEnv*, jclass) { return game::world(); }
 // {String host, String activity, int[] {id, flags, players, location, listed}}, or null.
 jobjectArray n_world_entry(JNIEnv* env, jclass, jint id) {
@@ -1037,7 +1037,7 @@ jboolean n_widget_clear_listener(JNIEnv*, jclass, jint id, jint index, jint offs
 // or deletes the widget. The slot's previous arguments are leaked, as clearing does. kind < 0 clears.
 jboolean n_widget_set_java_listener(JNIEnv*, jclass, jint id, jint index, jint offset, jint kind) {
     static constexpr int kSlots[] = {0x380, 0x3e0, 0x410, 0x440, 0x470, 0x4a0, 0x6f8, 0x8d8};
-    static constexpr uintptr_t kGameNew = 0xa10050;
+    static constexpr uintptr_t kGameNew = 0xa025f4;
     static auto game_new = reinterpret_cast<void* (*)(size_t)>(module_base("liblibs.hal.system.osclient.so") + kGameNew);
     if (!client_thread::on_client_thread()) return false;
     bool ok = false;
