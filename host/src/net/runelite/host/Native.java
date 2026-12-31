@@ -5,7 +5,7 @@ final class Native {
     private Native() {}
 
     static native int gameState();
-    /** The recognised build's major (243 on 243.3): the game revision; 0 for an unknown build. */
+    /** The recognised build's major (243 on 243.1): the game revision; 0 for an unknown build. */
     static native int revision();
     /** Children created by CC_CREATE under component `id` (count; then per index). */
     static native int widgetDynamicCount(int id);

@@ -24,7 +24,7 @@ struct ModelSp {
 };
 using GetModel = ModelSp (*)(uintptr_t, int);
 
-constexpr uintptr_t kDrawRet = 0x749314, kDrawSubRet = 0x749e08;
+constexpr uintptr_t kDrawRet = 0x746e3c, kDrawSubRet = 0x747930;
 constexpr const char* kGameLib = "liblibs.hal.system.osclient.so";
 
 std::mutex g_mutex;

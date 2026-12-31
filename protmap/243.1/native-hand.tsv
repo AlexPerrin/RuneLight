@@ -1,0 +1,33 @@
+# native offsets decided by hand for this build, applied by rematch.py over its own reading (native.tsv is generated only)
+# <file>:<line> is a line of the 243.3 sources at 91e8f47 (native/src and tools/agent.py): regenerate from those
+# file	name	kind	value	reason
+game.cpp	f_plane	off	0xcbb8	the Client from +0x22b8 on lies 0x10 before 243.3's: every function matched reads it so (+0x2560 -> +0x2550 at 0x41ad48, +0x30f0 -> +0x30e0 and +0x3108 -> +0x30f8 in setWorld 0x439a5c)
+game.cpp	f_local_x	off	0xcbbc	the Client from +0x22b8 on lies 0x10 before 243.3's: every function matched reads it so (+0x2560 -> +0x2550 at 0x41ad48, +0x30f0 -> +0x30e0 and +0x3108 -> +0x30f8 in setWorld 0x439a5c)
+game.cpp	f_local_y	off	0xcbc0	the Client from +0x22b8 on lies 0x10 before 243.3's: every function matched reads it so (+0x2560 -> +0x2550 at 0x41ad48, +0x30f0 -> +0x30e0 and +0x3108 -> +0x30f8 in setWorld 0x439a5c)
+game.cpp	kPileRaise	off	0x5f8	the tile draw 0x6fa908 is 243.3's 0x6fcde0 instruction for instruction
+game.cpp:294	0x30f0	off	0x30e0	the Client from +0x22b8 on lies 0x10 before 243.3's: every function matched reads it so (+0x2560 -> +0x2550 at 0x41ad48, +0x30f0 -> +0x30e0 and +0x3108 -> +0x30f8 in setWorld 0x439a5c)
+game.cpp:579	0x1298aa0	data	0x1296130	the .bss block of the config caches: ObjType's cache is 0x1294c38 (its clear 0x65a7dc takes the address) and this one lies +0x14f8 behind it in 242.3 and 243.3
+game.cpp:579	0x1299b38	data	0x12971c8	the .bss block of the config caches: ObjType's cache is 0x1294c38 (its clear 0x65a7dc takes the address) and this one lies +0x2590 behind it in 242.3 and 243.3
+game.cpp:978	0x2660	off	0x2650	the Client from +0x22b8 on lies 0x10 before 243.3's: every function matched reads it so (+0x2560 -> +0x2550 at 0x41ad48, +0x30f0 -> +0x30e0 and +0x3108 -> +0x30f8 in setWorld 0x439a5c)
+game.cpp:998	0x2660	off	0x2650	the Client from +0x22b8 on lies 0x10 before 243.3's: every function matched reads it so (+0x2560 -> +0x2550 at 0x41ad48, +0x30f0 -> +0x30e0 and +0x3108 -> +0x30f8 in setWorld 0x439a5c)
+game.cpp:1015	0x2610	off	0x2600	the Client from +0x22b8 on lies 0x10 before 243.3's: every function matched reads it so (+0x2560 -> +0x2550 at 0x41ad48, +0x30f0 -> +0x30e0 and +0x3108 -> +0x30f8 in setWorld 0x439a5c)
+game.cpp:1937	0x30f0	off	0x30e0	the Client from +0x22b8 on lies 0x10 before 243.3's: every function matched reads it so (+0x2560 -> +0x2550 at 0x41ad48, +0x30f0 -> +0x30e0 and +0x3108 -> +0x30f8 in setWorld 0x439a5c)
+game.cpp:1938	0x3108	off	0x30f8	the Client from +0x22b8 on lies 0x10 before 243.3's: every function matched reads it so (+0x2560 -> +0x2550 at 0x41ad48, +0x30f0 -> +0x30e0 and +0x3108 -> +0x30f8 in setWorld 0x439a5c)
+game.cpp:1949	0x89550	off	0x89540	the Client from +0x22b8 on lies 0x10 before 243.3's: every function matched reads it so (+0x2560 -> +0x2550 at 0x41ad48, +0x30f0 -> +0x30e0 and +0x3108 -> +0x30f8 in setWorld 0x439a5c)
+game.cpp:1950	0x89558	off	0x89548	the Client from +0x22b8 on lies 0x10 before 243.3's: every function matched reads it so (+0x2560 -> +0x2550 at 0x41ad48, +0x30f0 -> +0x30e0 and +0x3108 -> +0x30f8 in setWorld 0x439a5c)
+game.cpp:2136	0x894f8	off	0x894e8	the Client from +0x22b8 on lies 0x10 before 243.3's: every function matched reads it so (+0x2560 -> +0x2550 at 0x41ad48, +0x30f0 -> +0x30e0 and +0x3108 -> +0x30f8 in setWorld 0x439a5c)
+game.cpp:2138	0x894f8	off	0x894e8	the Client from +0x22b8 on lies 0x10 before 243.3's: every function matched reads it so (+0x2560 -> +0x2550 at 0x41ad48, +0x30f0 -> +0x30e0 and +0x3108 -> +0x30f8 in setWorld 0x439a5c)
+game.cpp:2139	0x894fc	off	0x894ec	the Client from +0x22b8 on lies 0x10 before 243.3's: every function matched reads it so (+0x2560 -> +0x2550 at 0x41ad48, +0x30f0 -> +0x30e0 and +0x3108 -> +0x30f8 in setWorld 0x439a5c)
+game.cpp:2150	0x89500	off	0x894f0	the Client from +0x22b8 on lies 0x10 before 243.3's: every function matched reads it so (+0x2560 -> +0x2550 at 0x41ad48, +0x30f0 -> +0x30e0 and +0x3108 -> +0x30f8 in setWorld 0x439a5c)
+game.cpp:2192	0x3440	off	0x3430	the Client from +0x22b8 on lies 0x10 before 243.3's: every function matched reads it so (+0x2560 -> +0x2550 at 0x41ad48, +0x30f0 -> +0x30e0 and +0x3108 -> +0x30f8 in setWorld 0x439a5c)
+game.cpp:3307	0x2560	off	0x2550	the Client from +0x22b8 on lies 0x10 before 243.3's: every function matched reads it so (+0x2560 -> +0x2550 at 0x41ad48, +0x30f0 -> +0x30e0 and +0x3108 -> +0x30f8 in setWorld 0x439a5c)
+game.cpp:3864	0xcbcc	off	0xcbbc	the Client from +0x22b8 on lies 0x10 before 243.3's: every function matched reads it so (+0x2560 -> +0x2550 at 0x41ad48, +0x30f0 -> +0x30e0 and +0x3108 -> +0x30f8 in setWorld 0x439a5c)
+game.cpp:3864	0xcbd0	off	0xcbc0	the Client from +0x22b8 on lies 0x10 before 243.3's: every function matched reads it so (+0x2560 -> +0x2550 at 0x41ad48, +0x30f0 -> +0x30e0 and +0x3108 -> +0x30f8 in setWorld 0x439a5c)
+game.cpp:3928	0x968	off	0x968	the same in 242.3 and 243.3, and in every function matched between; the votes are another struct's
+game.cpp:4012	0x968	off	0x968	the same in 242.3 and 243.3, and in every function matched between; the votes are another struct's
+game.cpp:4544	0x968	off	0x968	the same in 242.3 and 243.3, and in every function matched between; the votes are another struct's
+game.cpp:4585	0x968	off	0x968	the same in 242.3 and 243.3, and in every function matched between; the votes are another struct's
+game.cpp:4603	0x968	off	0x968	the same in 242.3 and 243.3, and in every function matched between; the votes are another struct's
+game.cpp:4857	0xcb80	off	0xcb70	the Client from +0x22b8 on lies 0x10 before 243.3's: every function matched reads it so (+0x2560 -> +0x2550 at 0x41ad48, +0x30f0 -> +0x30e0 and +0x3108 -> +0x30f8 in setWorld 0x439a5c)
+game.cpp:4952	0xcb80	off	0xcb70	the Client from +0x22b8 on lies 0x10 before 243.3's: every function matched reads it so (+0x2560 -> +0x2550 at 0x41ad48, +0x30f0 -> +0x30e0 and +0x3108 -> +0x30f8 in setWorld 0x439a5c)
+game.cpp:5515	0x968	off	0x968	the same in 242.3 and 243.3, and in every function matched between; the votes are another struct's
