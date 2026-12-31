@@ -46,8 +46,8 @@ table's first row covers all of them. More detail: [progress](docs/progress.md) 
 
 ## Get started
 
-You need an arm64 Android device or emulator, `adb`, and an OpenRune server with the [Android codecs](#protocol-mapping) of the same
-game revision. RuneLight is tested against [our fork of OpenRune](https://github.com/AlexPerrin/OpenRune-Server), which has them.
+You need an arm64 device or emulator with Android 8.0 or newer, `adb`, and an OpenRune server with the
+[Android codecs](#protocol-mapping) of the same game revision. RuneLight is tested against [our fork of OpenRune](https://github.com/AlexPerrin/OpenRune-Server), which has them.
 
 An app is built for one server: its address and login key are written into it. The
 [releases](https://github.com/AlexPerrin/RuneLight/releases) are built for the project's own test server, so to play on yours,
@@ -69,10 +69,10 @@ Then put them into the app, with your server's details:
 
 ```sh
 export OPENRUNE=1 LOCAL_AUTH=1
-export SERVER=<host:port>          # where the server serves jav_config
+export SERVER=<host:port>          # the server's http port: jav_config and the sign-in
 export GAME_PORT=43594             # the game port
-export MODULUS=<256 hex digits>    # the server's public login key
-tools/repack.sh                    # writes re/out/osrs-runelite.apk
+export MODULUS=<256 hex digits>    # the public login key: "Modulus" in the server's .data/client.key
+tools/repack.sh                    # writes re/out/RuneLight.apk
 ```
 
 A correct build prints 10 lines that start with `telemetry:`, one for each [privacy patch](#privacy).
@@ -81,8 +81,32 @@ A correct build prints 10 lines that start with `telemetry:`, one for each [priv
 
 ```sh
 adb uninstall com.jagex.oldscape.android    # the official app is signed differently, so it has to go first
-adb install re/out/osrs-runelite.apk
+adb install re/out/RuneLight.apk
 ```
+
+The device must reach both ports of the server, and any other its `jav_config` names. For a server on your computer, build with
+`SERVER=127.0.0.1:8443` and forward them:
+
+```sh
+adb reverse tcp:8443 tcp:<the server's http port>
+adb reverse tcp:43594 tcp:43594
+```
+
+### Add plugins
+
+The app starts with no plugins. Each one you want is a jar, converted for Android and put in the app's `plugins` directory:
+
+```sh
+tools/dex-plugin.sh --core grounditems re/out/grounditems.jar    # a core plugin, by its package name
+tools/dex-plugin.sh <plugin.jar> re/out/<name>.jar               # any other RuneLite plugin's jar
+
+PLUGINS=/sdcard/Android/data/com.jagex.oldscape.android/files/plugins
+adb shell "mkdir -p $PLUGINS && chmod 777 $PLUGINS"
+adb push re/out/grounditems.jar $PLUGINS/
+```
+
+The app loads them when it starts, so restart it after adding one. It refuses a jar that opens its own network connections instead of
+using RuneLite's HTTP client, unless we [reviewed it](docs/app-telemetry.md#r1-load-time-gate-implemented).
 
 ## How it works
 
