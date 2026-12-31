@@ -15,3 +15,4 @@ d4a57bbc1627da7c391308fd0fe910b83170fb66afd117236a5b111d2db1590b  https://repo1.
 f80ce42d2ffac47ad4c47e1d6f980d604d247ceb1a886705cf4581ab0c9fe2b8  https://repo1.maven.org/maven2/com/squareup/okio/okio/1.17.2/okio-1.17.2.jar
 cf678ab3fbc992f4b4654a86c03557c21904d635202b67688fcb2eca442c2d40  https://repo1.maven.org/maven2/com/google/protobuf/protobuf-javalite/3.21.12/protobuf-javalite-3.21.12.jar
 9f0c8d50fa4b79b6ff1502dbec8502179d6b9497cacbe17a13074001aed537ec  https://repo1.maven.org/maven2/net/sf/jopt-simple/jopt-simple/5.0.1/jopt-simple-5.0.1.jar
+adf46d5e34940bdf148ecdd26a9ee8eea94496a72034ff7141066b3eea5c4e9d  https://repo1.maven.org/maven2/org/ow2/asm/asm/9.7/asm-9.7.jar  tools

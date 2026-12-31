@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
-# One-time setup of a clean clone: checks the toolchain, fetches the RuneLite and library jars the plugin host is built
-# from (tools/deps.txt, each verified by SHA-256) and configures the native build in re/build.
+# One-time setup of a clean clone: checks the toolchain, fetches the jars the plugin host is built from and with
+# (tools/deps.txt: SHA-256, URL, and the directory of re/ it goes in where that is not runelite; each is verified) and
+# configures the native build in re/build.
 #   tools/setup.sh
 # Needs the official OSRS app pair (build 243.3; not distributed here) under re/ at the paths store.sha256 names and pins.
 # Environment (all optional, see tools/env.sh): ANDROID_SDK, ANDROID_NDK, APKTOOL_JAR, ADB.
@@ -10,7 +11,7 @@ cd "$ROOT"
 . tools/env.sh
 fail=0
 need() { command -v "$1" >/dev/null 2>&1 || { echo "setup: missing '$1' ($2)" >&2; fail=1; }; }
-need java "JDK 17+"; need jar "JDK 17+"; need python3 "Python 3"; need curl curl; need unzip unzip
+need java "JDK 17+"; need jar "JDK 17+"; need python3 "Python 3"; need curl curl; need unzip unzip; need zip zip
 need cmake "CMake 3.22+"; need ninja ninja; need keytool "JDK"; need zipalign "Android build-tools"; need apksigner "Android build-tools"
 [[ -f $APKTOOL_JAR ]] || { echo "setup: apktool not found at $APKTOOL_JAR (download apktool.jar from https://apktool.org, or set APKTOOL_JAR)" >&2; fail=1; }
 [[ -f $ANDROID_SDK/platforms/android-37.0/android.jar ]] || { echo "setup: Android SDK platform android-37.0 not found under $ANDROID_SDK (set ANDROID_SDK)" >&2; fail=1; }
@@ -22,9 +23,9 @@ TOOLCHAIN=$NDK/build/cmake/android.toolchain.cmake
 (cd re && sha256sum -c --quiet ../store.sha256) || { echo "setup: re/ lacks the official OSRS app pair (build 243.3) that store.sha256 names" >&2; fail=1; }
 (( fail == 0 )) || exit 1
 
-mkdir -p re/runelite
-while read -r sum url; do
-    f=re/runelite/${url##*/}
+while read -r sum url dir; do
+    f=re/${dir:-runelite}/${url##*/}
+    mkdir -p "${f%/*}"
     if [[ ! -f $f ]] || [[ $(sha256sum "$f" | cut -d' ' -f1) != "$sum" ]]; then
         echo "setup: fetching ${url##*/}"
         curl -sfL -o "$f.part" "$url" || { rm -f "$f.part"; echo "setup: download failed: $url" >&2; exit 1; }
