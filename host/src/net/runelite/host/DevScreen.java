@@ -174,7 +174,7 @@ final class DevScreen {
 
     /**
      * The developer tools' rl_menu: a finger on the menu, by the window's own touch and key events, and what it then shows. tap: what a stone, a
-     * button or a line says; part: what of that line, "switch", "field", "+" or "-"; type: in place of what the field holds; drag: pixels down.
+     * button or a line says; part: what of that line, "switch", "field", "picture", "+" or "-"; type: in place of what the field holds; drag: pixels down.
      */
     static String menu(String tap, String part, String type, int drag) throws Exception {
         if (Sidebar.view() == null) settled();
@@ -296,7 +296,7 @@ final class DevScreen {
                 }
                 for (View at : new View[] {l, in.getChildAt(i + 1)}) for (int n = 0; at instanceof MenuView.Line && n < ((MenuView.Line) at).getChildCount(); n++) {
                     Row.Cell c = ((MenuView.Line) at).row.cells.get(n);
-                    if (part.equals("switch") ? c.kind == Row.Kind.CHECK : part.equals("field") ? c.kind == Row.Kind.FIELD : part.equals(c.text)) return ((MenuView.Line) at).getChildAt(n);
+                    if (part.equals("switch") ? c.kind == Row.Kind.CHECK : part.equals("field") ? c.kind == Row.Kind.FIELD : part.equals("picture") ? c.kind == Row.Kind.IMAGE : part.equals(c.text)) return ((MenuView.Line) at).getChildAt(n);
                 }
             } else if (tap.contentEquals(v.getContentDescription() == null ? "" : v.getContentDescription()) && v.isClickable()) {
                 return v;
