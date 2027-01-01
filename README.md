@@ -20,6 +20,10 @@ so <a href="https://runelite.net">RuneLite</a> plugins run inside it: overlays, 
   <a href="#licence-and-disclaimer">Licence</a>
 </p>
 
+https://github.com/user-attachments/assets/98dc3048-cbac-419f-98fa-5626cba65262
+
+The video shows Quest Helper, Ground Items, Hunter and other plugins at work, filmed on an emulator with some settings changed for the picture.
+
 ---
 
 > [!IMPORTANT]

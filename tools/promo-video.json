@@ -1,0 +1,12 @@
+[
+  {"clip": "town.mp4", "from": 1, "seconds": 3.2, "title": "RuneLight", "text": "RuneLite plugins on your phone", "card": true},
+  {"clip": "cook2.mp4", "from": 24.7, "seconds": 5.5, "crop": [0, 0, 1770], "title": "Quest Helper", "text": "The next step, who to talk to and what to answer", "still": 4},
+  {"clip": "fight3.mp4", "from": 1.6, "seconds": 5.5, "crop": [0, 0, 1560], "title": "NPC Indicators, Opponent Information, XP Globes", "text": "The target's tile, its hitpoints, and a globe for each skill that gains XP"},
+  {"clip": "ground.mp4", "from": 34.8, "seconds": 5, "crop": [675, 395, 1410], "title": "Ground Items", "text": "What dropped, what it is worth, and when it disappears", "still": 3},
+  {"clip": "pots2.mp4", "from": 5.2, "seconds": 5.5, "crop": [0, 190, 1480], "title": "Timers & Buffs, Boosts", "text": "How long each potion lasts, and your boosted levels", "still": 5},
+  {"clip": "wil.mp4", "from": 5, "seconds": 4.5, "crop": [0, 189, 1500], "title": "Woodcutting", "text": "Logs cut, and logs an hour"},
+  {"clip": "hunt2.mp4", "from": 30.9, "seconds": 3, "crop": [650, 297, 1116], "title": "Hunter", "text": "A mark on each trap, green when it has caught", "still": 2.6},
+  {"clip": "hunt2.mp4", "from": 54, "seconds": 3, "crop": [650, 297, 1116], "title": "Hunter", "text": "And a timer, until the trap falls"},
+  {"clip": "path.mp4", "from": 2.8, "seconds": 5, "crop": [930, 0, 1470], "title": "Shortest Path", "text": "Pick a tile: the route on the ground and the minimap", "still": 3.5},
+  {"clip": "town.mp4", "from": 4.5, "seconds": 4, "title": "1,211 of 1,252 API methods", "text": "89 core plugins, 85 Plugin Hub plugins\n{address}", "card": true}
+]
