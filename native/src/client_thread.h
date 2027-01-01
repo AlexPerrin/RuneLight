@@ -33,6 +33,8 @@ enum class EventType {
                        // call consume_sound() (game::install_sound_hook)
     AreaSoundEffect,   // an area sound is about to be queued (details: last_area_sound()); a = sound id,
                        // b = delay; listeners may call consume_sound() (game::install_area_sound_hook)
+    BeforeRender,      // a frame is about to be drawn: none, one or several cycles after the one before
+    DrawLayer,         // the game has drawn what lies under that layer: a = overlay.h's OverlayLayer
 };
 
 struct Event {
@@ -58,7 +60,10 @@ void subscribe(Listener listener);
 // Runs `task` on the game thread: immediately if already there, else after the next cycle.
 void invoke(std::function<void()> task);
 
-// For the overlay: the most recent events (newest last), ClientTick excluded.
+// Game thread, from the game's drawing: posts DrawLayer.
+void draw_layer(int layer);
+
+// For the overlay: the most recent events (newest last), those of each cycle and frame excluded.
 std::vector<std::string> recent_events();
 uint64_t cycles();
 

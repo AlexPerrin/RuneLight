@@ -8,7 +8,6 @@ import java.awt.Dimension;
 import java.awt.Point;
 import java.awt.Rectangle;
 import java.awt.RenderingHints;
-import java.nio.ByteBuffer;
 import java.util.ArrayList;
 import java.util.EnumMap;
 import java.util.List;
@@ -19,9 +18,9 @@ import net.runelite.client.ui.overlay.OverlayManager;
 import net.runelite.client.ui.overlay.OverlayPosition;
 
 /**
- * Draws registered overlays into a Bitmap on the game thread and hands the pixels to libosrsrl,
- * a picture for each time the game leaves room for one: the two scene layers it blends in before
- * the game draws its interfaces, the rest over the finished frame (overlay.h).
+ * Draws registered overlays into a Bitmap on the game thread, in each frame, when the game has drawn
+ * what lies under them, and hands it to libosrsrl: the two scene layers it blends in before the game
+ * draws its interfaces, the rest over the finished frame (overlay.h).
  *
  * Plugins see the game's UI canvas (canvasSize()); the bitmap is that size and the GPU scales
  * it up to the screen.
@@ -37,8 +36,6 @@ final class OverlayRenderer {
     private final OverlayManager overlays;
     private Bitmap bitmap;
     private Canvas canvas;
-    private final boolean[] published = new boolean[PICTURES.length];
-    private int frame;
 
     OverlayRenderer(OverlayManager overlays) {
         this.overlays = overlays;
@@ -115,46 +112,33 @@ final class OverlayRenderer {
         return out;
     }
 
-    private List<net.runelite.api.widgets.WidgetItem> widgetItemsAll;
-
-    /** Whether the last render() call skipped the frame (overlays draw every other cycle). */
-    boolean skipped;
-
-    void render() {
-        // 25 Hz is plenty for overlays and halves the copy cost.
-        skipped = (frame++ & 1) != 0;
-        if (skipped) return;
+    /** Game thread: the game has drawn what lies under that picture, and the camera is that frame's. */
+    void draw(int picture) {
         // As on desktop, overlays are only drawn while logged in (plugins assume a local player).
         net.runelite.api.Client client = Host.client();
         boolean loggedIn = client != null && client.getGameState() == net.runelite.api.GameState.LOGGED_IN
             && client.getLocalPlayer() != null;
-        if ((overlays.isEmpty() && CustomSpriteWidgets.isEmpty()) || !loggedIn) {
-            for (int i = 0; i < PICTURES.length; i++) hide(i);
+        boolean overGame = picture == OVER_GAME, drawn = overGame && !CustomSpriteWidgets.isEmpty();
+        for (OverlayLayer layer : PICTURES[picture]) drawn |= !overlays.getLayer(layer).isEmpty();
+        Dimension size = loggedIn && drawn ? canvasSize() : new Dimension(0, 0);
+        if (size.width <= 0) {
+            if (overGame) Native.overlayPicture(picture, null);
             return;
         }
-        Dimension size = canvasSize();
-        if (size.width <= 0) return;
         if (bitmap == null || bitmap.getWidth() != size.width || bitmap.getHeight() != size.height) {
             bitmap = Bitmap.createBitmap(size.width, size.height, Bitmap.Config.ARGB_8888);
             canvas = new Canvas(bitmap);
         }
         AndroidWidget.beginFrame();
         try {
-            widgetItemsAll = overlays.hasWidgetItemOverlays() ? widgetItems() : null;
-            for (int i = 0; i < PICTURES.length; i++) draw(i, size);
+            draw(picture, size);
         } finally {
             AndroidWidget.endFrame();
         }
     }
 
     private void draw(int picture, Dimension size) {
-        boolean overGame = picture == OVER_GAME, drawn = overGame && !CustomSpriteWidgets.isEmpty();
-        for (OverlayLayer layer : PICTURES[picture]) drawn |= !overlays.getLayer(layer).isEmpty();
-        ByteBuffer buf = drawn ? Native.overlayBuffer(size.width, size.height) : null;
-        if (buf == null) {
-            hide(picture);
-            return;
-        }
+        boolean overGame = picture == OVER_GAME;
         bitmap.eraseColor(0);
         // The game draws its long-press menu on top of everything; no overlay may cover it.
         java.awt.Rectangle menu = overGame ? AndroidMenu.bounds() : null;
@@ -178,18 +162,12 @@ final class OverlayRenderer {
         } finally {
             net.runelite.client.ui.overlay.outline.ModelOutlineRenderer.target = null;
         }
-        bitmap.copyPixelsToBuffer(buf);
-        Native.overlayPublish(picture, size.width, size.height);
-        published[picture] = true;
-    }
-
-    private void hide(int picture) {
-        if (published[picture]) Native.overlayPublish(picture, 0, 0);
-        published[picture] = false;
+        Native.overlayPicture(picture, bitmap);
     }
 
     private void renderLayer(CanvasGraphics root, OverlayLayer layer, Dimension size) {
         Map<OverlayPosition, Point> cursor = new EnumMap<>(OverlayPosition.class);
+        List<net.runelite.api.widgets.WidgetItem> items = null;
         for (Overlay overlay : overlays.getLayer(layer)) {
             OverlayPosition pos = overlay.getPreferredPosition() != null ? overlay.getPreferredPosition() : overlay.getPosition();
             Rectangle bounds = overlay.getBounds();
@@ -212,8 +190,10 @@ final class OverlayRenderer {
             }
             if (overlay.getPreferredSize() != null) bounds.setSize(overlay.getPreferredSize());
             bounds.setLocation(at);
-            if (widgetItemsAll != null && overlay instanceof net.runelite.client.ui.overlay.WidgetItemOverlay)
-                overlays.setWidgetItems(forHooks(widgetItemsAll, overlay.getDrawHooks()));
+            if (overlay instanceof net.runelite.client.ui.overlay.WidgetItemOverlay) {
+                if (items == null) items = widgetItems();
+                overlays.setWidgetItems(forHooks(items, overlay.getDrawHooks()));
+            }
             CanvasGraphics g = (CanvasGraphics) root.create();
             try {
                 g.translate(at.x, at.y);

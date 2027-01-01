@@ -1,6 +1,7 @@
 #include "jni_bridge.h"
 #include "gl_trace.h"
 
+#include <android/bitmap.h>
 #include <fcntl.h>
 #include <sys/stat.h>
 #include <sys/system_properties.h>
@@ -1700,12 +1701,19 @@ jintArray n_screen_size(JNIEnv* env, jclass) {
     return arr;
 }
 
-jobject n_overlay_buffer(JNIEnv* env, jclass, jint w, jint h) {
-    uint8_t* p = overlay_back_buffer(w, h);
-    return p ? env->NewDirectByteBuffer(p, static_cast<jlong>(w) * h * 4) : nullptr;
+// A null picture empties the layer.
+void n_overlay_picture(JNIEnv* env, jclass, jint layer, jobject bitmap) {
+    AndroidBitmapInfo info{};
+    void* pixels = nullptr;
+    if (!bitmap) {
+        overlay_picture(layer, nullptr, 0, 0, 0);
+        return;
+    }
+    if (AndroidBitmap_getInfo(env, bitmap, &info) != ANDROID_BITMAP_RESULT_SUCCESS || info.format != ANDROID_BITMAP_FORMAT_RGBA_8888 ||
+        AndroidBitmap_lockPixels(env, bitmap, &pixels) != ANDROID_BITMAP_RESULT_SUCCESS) return;
+    overlay_picture(layer, static_cast<const uint8_t*>(pixels), static_cast<int>(info.width), static_cast<int>(info.height), static_cast<int>(info.stride));
+    AndroidBitmap_unlockPixels(env, bitmap);
 }
-
-void n_overlay_publish(JNIEnv*, jclass, jint layer, jint w, jint h) { overlay_publish(layer, w, h); }
 
 jintArray n_camera(JNIEnv* env, jclass) {
     game::Camera c = game::camera();
@@ -2199,8 +2207,7 @@ const JNINativeMethod kNatives[] = {
     {"sceneRemoveGameObject", "(IIIJ)Z", reinterpret_cast<void*>(n_scene_remove_game_object)},
     {"sceneRemoveTile", "(IIIZ)Z", reinterpret_cast<void*>(n_scene_remove_tile)},
     {"typeParam", "(III)Ljava/lang/Object;", reinterpret_cast<void*>(n_type_param)},
-    {"overlayBuffer", "(II)Ljava/nio/ByteBuffer;", reinterpret_cast<void*>(n_overlay_buffer)},
-    {"overlayPublish", "(III)V", reinterpret_cast<void*>(n_overlay_publish)},
+    {"overlayPicture", "(ILandroid/graphics/Bitmap;)V", reinterpret_cast<void*>(n_overlay_picture)},
     {"message", "(I)[Ljava/lang/String;", reinterpret_cast<void*>(n_message)},
     {"npcs", "()[Ljava/lang/Object;", reinterpret_cast<void*>(n_npcs)},
     {"menuEntries", "()[Ljava/lang/Object;", reinterpret_cast<void*>(n_menu_entries)},

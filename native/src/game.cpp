@@ -4871,10 +4871,16 @@ void install_wheel_hook() {
     LOGI("game: wheel hook %s", g_after_wheel_reset ? "installed" : "FAILED");
 }
 
+// The Client's draw of a frame (client, whether all is drawn anew, the part of a cycle passed), its vtable's slot 6. The game's frame function
+// first calls doCycle as often as cycles have passed, which may be not at all, and swaps after the draw.
+constexpr uintptr_t kDrawFrame = 0x42a67c;
+uintptr_t draw_frame() { return g_build ? g_base + kDrawFrame : 0; }
+
 // Where RuneLite's Hooks.drawScene and drawAboveOverheads are called on desktop. The interface pass draws the viewport component
 // with kDrawViewport(client, x, y, w, h, component), its only caller: the scene on the GPU, then with kDrawOverheads(client, WorldView,
-// top) and what follows it the health bars, chat and arrows over the heads. All that is not the scene goes into one software
-// buffer (docs/offsets.md "Interface buffer"), which every later component is drawn over.
+// top) and what follows it the health bars, chat and arrows over the heads. It places the frame's camera before the scene (docs/offsets.md
+// "camera pitch, yaw"), so nothing of the scene can be projected earlier. All that is not the scene goes into one software buffer
+// (docs/offsets.md "Interface buffer"), which every later component is drawn over.
 namespace {
 constexpr uintptr_t kDrawViewport = 0x45a748, kDrawOverheads = 0x45e1a8;
 constexpr uint32_t kDrawViewportCode[4] = {0x6db63bef, 0x6d0133ed, 0x6d022beb, 0x6d0323e9};

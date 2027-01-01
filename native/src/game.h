@@ -17,6 +17,7 @@ int cycle();       // client cycle, +1 every 20 ms; -1 if unavailable
 int game_state();  // RuneLite GameState values (10 login screen, 30 logged in, ...); -1 if unavailable
 uintptr_t client_vtable();  // address of the Client vtable in the loaded library; 0 if unavailable
 uintptr_t do_cycle();       // Client::doCycle, the expected value of vtable slot 5
+uintptr_t draw_frame();     // Client's draw of a frame, the expected value of vtable slot 6
 
 int server_tick();  // number of SERVER_TICK_END packets received (one per 600 ms game tick)
 

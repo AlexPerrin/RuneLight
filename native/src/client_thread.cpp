@@ -12,6 +12,7 @@
 
 #include "game.h"
 #include "log.h"
+#include "overlay.h"
 
 namespace client_thread {
 namespace {
@@ -105,13 +106,15 @@ const char* name(EventType t) {
         case EventType::WidgetDrag: return "WidgetDrag";
         case EventType::SoundEffect: return "SoundEffect";
         case EventType::AreaSoundEffect: return "AreaSoundEffect";
+        case EventType::BeforeRender: return "BeforeRender";
+        case EventType::DrawLayer: return "DrawLayer";
     }
     return "?";
 }
 
 void post(const Event& e) {
     if (e.type != EventType::ClientTick && e.type != EventType::WidgetDrag && e.type != EventType::SoundEffect
-        && e.type != EventType::AreaSoundEffect) {
+        && e.type != EventType::AreaSoundEffect && e.type != EventType::BeforeRender && e.type != EventType::DrawLayer) {
         char line[96];
         snprintf(line, sizeof line, "%llu %s %d %d", (unsigned long long)g_cycles.load(), name(e.type), e.a, e.b);
         std::lock_guard lock(g_log_mutex);
@@ -476,27 +479,34 @@ void hook_do_cycle(void* self) {
     after_cycle();
 }
 
+using DrawFn = void (*)(void*, bool, float);
+DrawFn g_orig_draw = nullptr;
+
+void hook_draw(void* self, bool whole, float part) {
+    post({EventType::BeforeRender});
+    g_orig_draw(self, whole, part);
+    draw_layer(kOverGame);
+}
+
 }  // namespace
 
 bool install() {
     uintptr_t vtable = game::client_vtable();
     if (!vtable) return false;
-    auto** slot = reinterpret_cast<void**>(vtable + 5 * sizeof(void*));
-    if (reinterpret_cast<uintptr_t>(*slot) != game::do_cycle()) {
-        LOGE("client_thread: vtable slot 5 is %p, expected %p; not hooking", *slot,
-             reinterpret_cast<void*>(game::do_cycle()));
+    uintptr_t cycle = vtable + 5 * sizeof(void*), draw = vtable + 6 * sizeof(void*);
+    for (auto [slot, expected] : {std::pair{cycle, game::do_cycle()}, std::pair{draw, game::draw_frame()}}) {
+        if (*reinterpret_cast<uintptr_t*>(slot) == expected) continue;
+        LOGE("client_thread: vtable slot %zu is %p, expected %p; not hooking", (slot - vtable) / sizeof(void*), *reinterpret_cast<void**>(slot),
+             reinterpret_cast<void*>(expected));
         return false;
     }
-    long page = sysconf(_SC_PAGESIZE);
-    auto start = reinterpret_cast<void*>(reinterpret_cast<uintptr_t>(slot) & ~(page - 1));
-    if (mprotect(start, page, PROT_READ | PROT_WRITE) != 0) {
+    g_orig = reinterpret_cast<DoCycleFn>(game::do_cycle());
+    g_orig_draw = reinterpret_cast<DrawFn>(game::draw_frame());
+    if (!patch_slot(cycle, reinterpret_cast<void*>(hook_do_cycle), nullptr) || !patch_slot(draw, reinterpret_cast<void*>(hook_draw), nullptr)) {
         LOGE("client_thread: mprotect failed");
         return false;
     }
-    g_orig = reinterpret_cast<DoCycleFn>(*slot);
-    *slot = reinterpret_cast<void*>(hook_do_cycle);
-    mprotect(start, page, PROT_READ);  // .data.rel.ro is read-only after relocation
-    LOGI("client_thread: doCycle hooked");
+    LOGI("client_thread: doCycle and draw hooked");
     install_menu_hook();
     game::install_drag_hook([] {
         if (on_client_thread()) post({EventType::WidgetDrag, game::touch_state()});
@@ -538,6 +548,8 @@ void subscribe(Listener listener) {
     std::lock_guard lock(g_listeners_mutex);
     g_listeners.push_back(std::move(listener));
 }
+
+void draw_layer(int layer) { post({EventType::DrawLayer, layer}); }
 
 void invoke(std::function<void()> task) {
     if (on_client_thread()) {

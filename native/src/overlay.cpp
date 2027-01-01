@@ -39,51 +39,15 @@ std::mutex g_mutex;
 std::unordered_map<EGLContext, ContextState> g_states;
 
 std::atomic<int> g_screen_w{0}, g_screen_h{0};
-// Double buffer for plugin overlay frames. The producer fills `back` without the lock
-// (only it touches back), then overlay_publish swaps under the lock.
+// The picture over the finished frame, premultiplied RGBA; the drawing thread writes it, each context uploads it once.
 std::mutex g_frame_mutex;
-std::vector<uint8_t> g_back, g_front;
+std::vector<uint8_t> g_front;
 int g_front_w = 0, g_front_h = 0;
 uint64_t g_front_seq = 0;
 
-// A layer of the scene, as the game's interface buffer holds pixels, and only what is drawn: most of it is empty, and it is
-// blended in at each frame.
-struct Run { uint32_t at, length; };
-struct Runs {
-    int width = 0, height = 0;
-    std::vector<Run> runs;
-    std::vector<uint32_t> pixels;
-};
-Runs g_runs[kOverGame];
-
-void publish_runs(Runs& out, int width, int height) {
-    std::lock_guard lock(g_frame_mutex);
-    out.runs.clear();
-    out.pixels.clear();
-    out.width = width;
-    out.height = height;
-    const size_t n = static_cast<size_t>(width) * height;
-    if (!n || g_back.size() != n * 4) return;
-    const uint8_t* p = g_back.data();
-    auto word = [p](size_t i) { uint32_t v; memcpy(&v, p + i * 4, 4); return v; };
-    auto pair = [p](size_t i) { uint64_t v; memcpy(&v, p + i * 4, 8); return v; };
-    for (size_t i = 0; i < n;) {
-        while (i + 2 <= n && !pair(i)) i += 2;
-        if (i >= n) break;
-        if (!word(i)) { i++; continue; }
-        const size_t from = i;
-        for (uint32_t v; i < n && (v = word(i)) != 0; i++) {  // premultiplied ABGR
-            uint32_t a = v >> 24, r = v & 0xff, g = v >> 8 & 0xff, b = v >> 16 & 0xff;
-            if (a && a < 255) {
-                r = std::min(255u, (r * 255 + a / 2) / a);
-                g = std::min(255u, (g * 255 + a / 2) / a);
-                b = std::min(255u, (b * 255 + a / 2) / a);
-            }
-            out.pixels.push_back(a << 24 | r << 16 | g << 8 | b);
-        }
-        out.runs.push_back({static_cast<uint32_t>(from), static_cast<uint32_t>(i - from)});
-    }
-}
+// The game's interface buffer while a layer of the scene is drawn into it; the drawing thread's.
+struct Target { uint32_t* pixels = nullptr; int width = 0, height = 0; };
+Target g_target;
 
 uint32_t over(uint32_t s, uint32_t d) {
     const uint32_t a = s >> 24;
@@ -92,6 +56,29 @@ uint32_t over(uint32_t s, uint32_t d) {
     const uint32_t under = (d >> 24) * (255 - a) / 255, sum = a + under;
     auto mix = [&](int at) { return ((s >> at & 0xff) * a + (d >> at & 0xff) * under) / sum << at; };
     return sum << 24 | mix(16) | mix(8) | mix(0);
+}
+
+// Most of a layer is empty. Its pixels are premultiplied ABGR words.
+void blend(const uint8_t* picture, int stride) {
+    for (int y = 0; y < g_target.height; y++) {
+        const uint8_t* row = picture + static_cast<size_t>(y) * stride;
+        uint32_t* to = g_target.pixels + static_cast<size_t>(y) * g_target.width;
+        for (int x = 0; x < g_target.width; x++) {
+            uint64_t two;
+            while (x + 2 <= g_target.width && (memcpy(&two, row + x * 4, 8), !two)) x += 2;
+            if (x >= g_target.width) break;
+            uint32_t v;
+            memcpy(&v, row + x * 4, 4);
+            if (!v) continue;
+            uint32_t a = v >> 24, r = v & 0xff, g = v >> 8 & 0xff, b = v >> 16 & 0xff;
+            if (a && a < 255) {
+                r = std::min(255u, (r * 255 + a / 2) / a);
+                g = std::min(255u, (g * 255 + a / 2) / a);
+                b = std::min(255u, (b * 255 + a / 2) / a);
+            }
+            to[x] = over(a << 24 | r << 16 | g << 8 | b, to[x]);
+        }
+    }
 }
 
 // The bitmap is premultiplied; ImGui's backend blends with SRC_ALPHA.
@@ -162,35 +149,29 @@ void overlay_screen_size(int* width, int* height) {
     *height = g_screen_h;
 }
 
-uint8_t* overlay_back_buffer(int width, int height) {
-    if (width <= 0 || height <= 0 || width > 8192 || height > 8192) return nullptr;
-    g_back.resize(static_cast<size_t>(width) * height * 4);
-    return g_back.data();
+void overlay_draw(int layer, uint32_t* pixels, int width, int height) {
+    g_target = {pixels, width, height};
+    client_thread::draw_layer(layer);
+    g_target = {};
 }
 
-void overlay_publish(int layer, int width, int height) {
+void overlay_picture(int layer, const uint8_t* picture, int width, int height, int stride) {
     if (layer != kOverGame) {
-        if (layer >= 0 && layer < kOverGame) publish_runs(g_runs[layer], width, height);
+        if (g_target.pixels && width == g_target.width && height == g_target.height) blend(picture, stride);
         return;
     }
+    const size_t row = static_cast<size_t>(width) * 4;
     std::lock_guard lock(g_frame_mutex);
-    if (width > 0 && g_back.size() == static_cast<size_t>(width) * height * 4) {
-        g_back.swap(g_front);
-        g_front_w = width;
-        g_front_h = height;
-    } else {
-        g_front_w = g_front_h = 0;
+    bool same = width == g_front_w && height == g_front_h;
+    if (!same) g_front.resize(row * height);
+    for (int y = 0; y < height; y++) {
+        uint8_t* to = g_front.data() + y * row;
+        if (same && !memcmp(to, picture + static_cast<size_t>(y) * stride, row)) continue;
+        memcpy(to, picture + static_cast<size_t>(y) * stride, row);
+        g_front_seq++;
     }
-    g_front_seq++;
-}
-
-void overlay_draw(int layer, uint32_t* pixels, int width, int height) {
-    std::lock_guard lock(g_frame_mutex);
-    const Runs& r = g_runs[layer];
-    if (r.width != width || r.height != height) return;  // the canvas was resized: the next picture fits again
-    const uint32_t* s = r.pixels.data();
-    for (const Run& run : r.runs)
-        for (uint32_t *d = pixels + run.at, *end = d + run.length; d != end; d++, s++) *d = over(*s, *d);
+    g_front_w = width;
+    g_front_h = height;
 }
 
 void overlay_context_gone(EGLContext context) {

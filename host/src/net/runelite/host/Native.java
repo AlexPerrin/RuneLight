@@ -466,10 +466,8 @@ final class Native {
     static native boolean setCameraFocal(int axis, int value);
     /** {width, height} of the game surface in pixels (0 before the first frame). */
     static native int[] screenSize();
-    /** Direct buffer over the native back buffer, sized w*h*4 (RGBA, premultiplied). */
-    static native java.nio.ByteBuffer overlayBuffer(int width, int height);
-    /** Makes the back buffer the picture of a layer: 0 above the scene, 1 under the widgets, 2 over the game's frame; (0, 0) empties it. */
-    static native void overlayPublish(int layer, int width, int height);
+    /** The picture of the layer the game draws now: 0 above the scene, 1 under the widgets, 2 over its frame, which alone stays until the next; null empties it. */
+    static native void overlayPicture(int layer, android.graphics.Bitmap picture);
     /** Players as of the last cycle: {int[] packed, String[] names}, packed = {index, local, localX, localY, worldX, worldY}, positions as npcs()'. */
     static native Object[] players();
     /** Item ids then quantities (2 x slots) of an inventory as of the last cycle, or null. */

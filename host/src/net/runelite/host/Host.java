@@ -36,7 +36,8 @@ public final class Host {
     private static final int CLIENT_TICK = 0, GAME_TICK = 1, GAME_STATE_CHANGED = 2, VARBIT_CHANGED = 3,
             NPC_SPAWNED = 4, NPC_DESPAWNED = 5, CHAT_MESSAGE = 6, WIDGET_LOADED = 7, WIDGET_CLOSED = 8,
             PLAYER_SPAWNED = 9, PLAYER_DESPAWNED = 10, ITEM_CONTAINER_CHANGED = 11, STAT_CHANGED = 12,
-            MENU_OPENED = 13, MENU_OPTION_CLICKED = 14, MENU_TAP = 15, WIDGET_DRAG = 16, SOUND_EFFECT = 17, AREA_SOUND_EFFECT = 18;
+            MENU_OPENED = 13, MENU_OPTION_CLICKED = 14, MENU_TAP = 15, WIDGET_DRAG = 16, SOUND_EFFECT = 17, AREA_SOUND_EFFECT = 18,
+            BEFORE_RENDER = 19, DRAW_LAYER = 20;
 
     private static final net.runelite.client.callback.ClientThread clientThread = new net.runelite.client.callback.ClientThread();
     private static volatile EventBus eventBus;
@@ -130,7 +131,6 @@ public final class Host {
     private static final net.runelite.client.ui.overlay.OverlayManager overlayManager =
             new net.runelite.client.ui.overlay.OverlayManager();
     private static final OverlayRenderer overlayRenderer = new OverlayRenderer(overlayManager);
-    private static net.runelite.client.ui.overlay.tooltip.TooltipManager tooltipManager;
     private static final GameTick gameTick = new GameTick();
     private static final HostDrawManager drawManager = new HostDrawManager();
 
@@ -255,7 +255,6 @@ public final class Host {
         // at the "mouse", which is the touch point here (AndroidClient.getMouseCanvasPosition).
         try {
             overlayManager.add(injector.getInstance(net.runelite.client.ui.overlay.tooltip.TooltipOverlay.class));
-            tooltipManager = injector.getInstance(net.runelite.client.ui.overlay.tooltip.TooltipManager.class);
         } catch (Throwable t) {
             Log.e(TAG, "tooltip overlay failed", t);
         }
@@ -663,6 +662,7 @@ public final class Host {
         switch (type) {
             case CLIENT_TICK:
                 cycleStamp++;
+                if (client instanceof AndroidClient) ((AndroidClient) client).readCamera();
                 AndroidWidget.reapplyHidden();
                 if (client instanceof AndroidClient) {
                     ((AndroidClient) client).syncModIcons();
@@ -750,15 +750,15 @@ public final class Host {
                 } catch (Throwable t) {
                     Log.e(TAG, "draw manager failed", t);
                 }
-                // Desktop posts BeforeRender once per frame before drawing (Customizable XP Drops
-                // advances its drops there); here one cycle is one rendered frame.
+                break;
+            case BEFORE_RENDER:
                 noteFrame();
                 bus.post(beforeRender);
+                break;
+            case DRAW_LAYER:
+                if (a == 0) ((AndroidClient) client).readCamera();   // the scene is drawn: the camera is this frame's
                 try {
-                    overlayRenderer.render();
-                    // Tooltips added in BeforeRender are drawn and cleared by TooltipOverlay; on the
-                    // cycles overlays skip, drop them, or the next frame shows them twice (Item Prices).
-                    if (overlayRenderer.skipped && tooltipManager != null) tooltipManager.clear();
+                    overlayRenderer.draw(a);
                 } catch (Throwable t) {
                     Log.e(TAG, "overlay rendering failed", t);
                 }
