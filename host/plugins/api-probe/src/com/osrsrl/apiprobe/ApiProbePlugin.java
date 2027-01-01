@@ -1326,6 +1326,25 @@ public class ApiProbePlugin extends Plugin {
         SPECIAL.put("Client.setScalingFactor1", stretch);
         SPECIAL.put("Client.setStretchedIntegerScaling1", stretch);
         SPECIAL.put("Client.setStretchedKeepAspectRatio1", stretch);
+        // projection: what Perspective asks for every vertex of a hull. Each value is the game's own of this cycle, and a
+        // model of 1000 vertices projects within a client cycle (the fastest of five, so that a pause of the phone counts
+        // for nothing): a getter that asks the game, a property or the clock at each call takes many.
+        Special projection = (p, row, inst) -> {
+            Client c = (Client) inst;
+            int[] cam = (int[]) host("Native", "camera", new Class<?>[0]), z = (int[]) host("Native", "viewportZoom", new Class<?>[0]);
+            int[] want = {cam[0], cam[1], cam[2], z[0] * z[4] / 334};
+            int[] got = {c.getCameraX(), c.getCameraY(), c.getCameraZ(), c.getScale()};
+            LocalPoint at = c.getLocalPlayer().getLocalLocation();
+            long best = Long.MAX_VALUE;
+            for (int round = 0; round < 5; round++) {
+                long t0 = System.nanoTime();
+                for (int i = 0; i < 1000; i++) net.runelite.api.Perspective.localToCanvas(c, at.getX() + i % 64, at.getY() + i % 48, -i % 200);
+                best = Math.min(best, System.nanoTime() - t0);
+            }
+            p.set(row, Arrays.equals(want, got) && best < 20_000_000 ? "pass" : "mismatch", "camera x/y/z, scale " + Arrays.toString(got)
+                + ", the game's " + Arrays.toString(want) + "; 1000 vertices projected in " + best / 1000 + " us (a cycle is 20000)");
+        };
+        for (String g : new String[] {"getCameraX0", "getCameraY0", "getCameraZ0", "getScale0"}) SPECIAL.put("Client." + g, projection);
         // Unlocked fps is the game's FpsLimit setting: the target while unlocked, the game's own back when locked.
         Special fps = (p, row, inst) -> {
             Client c = (Client) inst;
