@@ -40,6 +40,17 @@ final class PlayerCache {
         return bySerial.remove(serial);
     }
 
+    /** What the draw of the scene made of the actors (Native.drawnActors); where they are is the cycle's. */
+    synchronized void drawn(int[] as) {
+        for (int i = 0; i < as.length; i += 4) {
+            AndroidPlayer a = bySerial.get(as[i]);
+            if (a == null) continue;
+            a.height = as[i + 1];
+            a.lift = as[i + 2];
+            a.footprint = as[i + 3];
+        }
+    }
+
     synchronized void refresh() {
         int cycle = Native.gameCycle();
         if (cycle == refreshedCycle) return;
@@ -48,15 +59,15 @@ final class PlayerCache {
         int[] packed = (int[]) snap[0];
         String[] names = (String[]) snap[1];
         String[] overheads = (String[]) snap[2];
-        final int S = 37;  // see Native.npcs()/players()
+        final int S = 40;  // see Native.npcs()/players()
         byIndex.clear();
         List<AndroidPlayer> next = new ArrayList<>(names.length);
         AndroidPlayer me = null;
         for (int i = 0; i < names.length; i++) {
             int index = packed[i * S];
-            AndroidPlayer p = bySerial.get(packed[i * S + 36]);
+            AndroidPlayer p = bySerial.get(packed[i * S + 39]);
             boolean known = p != null;
-            if (!known) bySerial.put(packed[i * S + 36], p = new AndroidPlayer(index));
+            if (!known) bySerial.put(packed[i * S + 39], p = new AndroidPlayer(index));
             p.name = names[i];
             p.localX = packed[i * S + 2];
             p.localY = packed[i * S + 3];

@@ -39,6 +39,17 @@ final class NpcCache {
         return bySerial.remove(serial);
     }
 
+    /** What the draw of the scene made of the actors (Native.drawnActors); where they are is the cycle's. */
+    synchronized void drawn(int[] as) {
+        for (int i = 0; i < as.length; i += 4) {
+            AndroidNPC a = bySerial.get(as[i]);
+            if (a == null) continue;
+            a.height = as[i + 1];
+            a.lift = as[i + 2];
+            a.footprint = as[i + 3];
+        }
+    }
+
     synchronized void refresh() {
         int cycle = Native.gameCycle();
         if (cycle == refreshedCycle) return;
@@ -47,14 +58,14 @@ final class NpcCache {
         int[] packed = (int[]) snap[0];
         String[] names = (String[]) snap[1];
         String[] overheads = (String[]) snap[2];
-        final int S = 37;  // see Native.npcs()/players()
+        final int S = 40;  // see Native.npcs()/players()
         byIndex.clear();
         List<AndroidNPC> next = new ArrayList<>(names.length);
         for (int i = 0; i < names.length; i++) {
             int index = packed[i * S];
-            AndroidNPC npc = bySerial.get(packed[i * S + 36]);
+            AndroidNPC npc = bySerial.get(packed[i * S + 39]);
             boolean known = npc != null;
-            if (!known) bySerial.put(packed[i * S + 36], npc = new AndroidNPC(index));
+            if (!known) bySerial.put(packed[i * S + 39], npc = new AndroidNPC(index));
             int oldId = npc.id;
             npc.id = packed[i * S + 1];
             npc.name = names[i];

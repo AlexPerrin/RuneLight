@@ -8,7 +8,7 @@ import net.runelite.api.coords.WorldPoint;
 public class AndroidPlayer extends PlayerStub {
     private final int index;
     String name;
-    int localX, localY, worldX, worldY;
+    int localX, localY, worldX, worldY, height, lift, footprint;
 
     AndroidPlayer(int index) {
         this.index = index;
@@ -46,17 +46,16 @@ public class AndroidPlayer extends PlayerStub {
     @Override public LocalPoint getCameraFocus() { return getLocalLocation(); }
 
     // Geometry: players are 1x1; models aren't read, so hulls are boxes (as for NPCs).
-    @Override public int getLogicalHeight() { return ActorHeights.get(true, index, 200); }
+    @Override public int getLogicalHeight() { return height; }
     @Override public net.runelite.api.Model getModel() { return AndroidModel.of(true, index); }
-    // unverified: default (resting 0; the game's field is not found, as AndroidNPC).
-    @Override public int getAnimationHeightOffset() { return 0; }
-    @Override public int getFootprintSize() { return 1; }
+    @Override public int getAnimationHeightOffset() { return lift; }
+    @Override public int getFootprintSize() { return footprint; }
     @Override public java.awt.Shape getConvexHull() {
         if (Hulls.modelHulls() && Native.isClientThread()) {
-            java.awt.Shape s = Hulls.model(Native.actorModel(true, index), localX, localY, currentOrientation, Host.worldView().getPlane());
+            java.awt.Shape s = Hulls.model(Native.actorModel(true, index), localX, localY, currentOrientation, Host.worldView().getPlane(), footprint, lift);
             if (s != null) return s;
         }
-        return Hulls.box(localX, localY, 48, 48, Host.worldView().getPlane(), getLogicalHeight()); }
+        return Hulls.box(localX, localY, 48, 48, Host.worldView().getPlane(), footprint, height); }
     @Override public net.runelite.api.Point getCanvasImageLocation(java.awt.image.BufferedImage image, int zOffset) {
         net.runelite.api.Client c = Host.client();
         return c == null ? null : net.runelite.api.Perspective.getCanvasImageLocation(c, getLocalLocation(), image, zOffset);
@@ -147,6 +146,9 @@ public class AndroidPlayer extends PlayerStub {
         if (p[o + 16] != healthRatio || p[o + 17] != healthScale) dead = p[o + 17] > 0 && p[o + 16] == 0;
         healthRatio = p[o + 16];
         healthScale = p[o + 17];
+        height = p[o + 30];
+        lift = p[o + 31];
+        footprint = p[o + 32];
         newHitsplats = AndroidHitsplat.diff(p, o + 18, hitsplatSlots);
         if (newHitsplats != null) changed |= CHANGED_HITSPLAT;
         return changed;

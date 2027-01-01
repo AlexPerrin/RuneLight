@@ -880,7 +880,7 @@ public class AndroidClient extends ClientStub {
         if (!isClientThread()) return;
         int before = cam()[11 + which];
         boolean ok = Native.setCameraTarget(which, value);
-        if (ok) cameraCache = null;
+        if (ok) camera = null;
         // camlog: every 30th write, for checking plugins that steer the camera (Camera Smoothing)
         if ((cameraTargetWrites++ % 30) == 0 && "1".equals(Native.property("debug.osrsrl.camlog")))
             android.util.Log.i(Host.TAG, "camera target " + (which == 0 ? "pitch" : "yaw") + " " + before + " -> " + value + ": " + ok
@@ -898,34 +898,27 @@ public class AndroidClient extends ClientStub {
         return z != null ? z[0] * z[4] / 334 : Math.round(285f * getViewportHeight() / 720f);
     }
 
+    // The camera and the viewport are read once a cycle and again when the game has placed them for the frame it draws. Perspective
+    // calls their getters for every vertex of a model hull, so a getter only returns what was read: no native call, no property, no
+    // clock (a read of it is a system call on some phones). The API probe holds getCameraX/Y/Z and getScale to that (ApiProbePlugin "projection").
+    private int[] camera, viewport;
+    /** Game thread. */
+    void readCamera() {
+        camera = Native.camera();
+        int[] z = Native.viewportZoom();
+        viewport = z != null && z[0] > 0 && z[3] > 0 && z[4] > 0 ? z : null;
+    }
+    private int[] cam() {
+        int[] c = camera;
+        if (c == null) camera = c = Native.camera();
+        return c;
+    }
     /**
      * The game's 3D viewport in UI canvas pixels: {zoom, x, y, width, height} from Client +0x46d4 and
      * +0x4720..+0x472c (0x5561e8, RuneLite's viewportZoom/viewport bounds; follows the zoom settings
      * and pinch zoom). Null while unset.
      */
-    private int[] gameViewport() {
-        int stamp = Host.cycleStamp;
-        if (viewportStamp != stamp || viewportCache == null) {
-            int[] z = Native.viewportZoom();
-            viewportCache = new Object[] {z != null && z[0] > 0 && z[3] > 0 && z[4] > 0 ? z : null};
-            viewportStamp = stamp;
-        }
-        return (int[]) viewportCache[0];
-    }
-    // Camera and viewport are read once per client cycle. Perspective calls their getters for every vertex of a
-    // model hull, so a getter only returns what was read: no native call, no property, no clock (a read of it is
-    // a system call on some phones). The API probe holds getCameraX/Y/Z and getScale to that (ApiProbePlugin "projection").
-    private int viewportStamp = -1, cameraStamp = -1;
-    private Object[] viewportCache;
-    private int[] cameraCache;
-    private int[] cam() {
-        int stamp = Host.cycleStamp;
-        if (cameraStamp != stamp || cameraCache == null) {
-            cameraCache = Native.camera();
-            cameraStamp = stamp;
-        }
-        return cameraCache;
-    }
+    private int[] gameViewport() { return viewport; }
     @Override public boolean isGpu() { return (gpuFlags & 1) != 0; }
     @Override public boolean isResized() { return true; }
     /** AWT events dispatched here become Android input (DevInput). */
@@ -1173,7 +1166,7 @@ public class AndroidClient extends ClientStub {
     @Override public void setCameraFocalPointY(float v) { setFocal(1, v); }
     @Override public void setCameraFocalPointZ(float v) { setFocal(2, v); }
     private void setFocal(int axis, float v) {
-        if (isClientThread() && Native.setCameraFocal(axis, Math.round(v))) cameraCache = null;
+        if (isClientThread() && Native.setCameraFocal(axis, Math.round(v))) camera = null;
     }
     // The mobile renderer draws every 2D layer itself; the mask is kept for plugins that read it back.
     private int draw2DMask = -1;

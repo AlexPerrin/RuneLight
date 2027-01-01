@@ -148,8 +148,6 @@ final class Native {
     static native int[] modelData(int id);
     /** Model id lit, its vertices set to xyz {x[n], y[n], z[n]}, posed by sequence a/b (b -1: none); packed as actorMesh; null if not possible. */
     static native int[] poseModel(int id, int[] xyz, int seqA, int frameA, int seqB, int frameB);
-    /** Posed model height (desktop Model.height), -1 if unknown or off the game thread. */
-    static native int actorHeight(boolean player, int index);
     /** Font <img=N> table: meta 7 ints per icon {gameIndex (-1 = custom), w, h, ox, oy, fullW, fullH}. */
     static native void setModIcons(int[] meta, byte[][] pixels, int[][] palettes);
     /** {fullW, fullH} per game mod icon, or null (not loaded / off the game thread). */
@@ -367,6 +365,8 @@ final class Native {
     static native boolean menuClose();
     /** Game thread: {planes, sizeX, sizeY, heights[planes][sx+1][sy+1]..., settings[planes][sx][sy]...}, or null. */
     static native int[] sceneHeights();
+    /** Game thread: the ground at a local point as the game stands an actor on it, a shaped tile's own faces included; it goes up a bridge itself. */
+    static native int tileHeight(int localX, int localY, int plane);
     /** Game thread: {int[] {keyType, valueType, defaultInt}, String defaultString, int[] keys, int[] intValues, String[] stringValues}, or null. */
     static native Object[] enumDef(int id);
     /**
@@ -374,15 +374,18 @@ final class Native {
      * {index, id, localX, localY, worldX, worldY} per NPC: local is the drawn position, world the server's tile.
      */
     /**
-     * {int[] packed, String[] names, String[] overhead texts}; 37 ints per NPC: index, id, fine x, fine y,
+     * {int[] packed, String[] names, String[] overhead texts}; 40 ints per NPC: index, id, fine x, fine y,
      * world x, world y, animation, animation frame, orientation, current orientation, interacting
      * (NPC index or player index + 32768, -1 none), overhead cycle, 8 pose animations (idle, idle
      * rotate left/right, walk, walk 180/left/right, run), pose animation, pose frame, health ratio, health
      * scale (-1 without a head bar), 4 hitmark slots {type, amount, end cycle} (-1 empty),
-     * and the serial: one per stay in the list, the `b` of the actor's spawn and despawn events. players() is the same with
+     * the height of the model it was last drawn as, how far its animation lifts it, the side of the ground under it
+     * in local units, and the serial: one per stay in the list, the `b` of the actor's spawn and despawn events. players() is the same with
      * `local` (1/0) in place of id.
      */
     static native Object[] npcs();
+    /** Game thread: {serial, height, lift, footprint} of each NPC or player of the last cycle's list, as it was last drawn. */
+    static native int[] drawnActors(boolean players);
     /** Friends (false) or ignores (true): {String[] names, String[] previous names, int[] {world, rank} pairs}; null until loaded. */
     static native Object[] friends(boolean ignores);
     /** FriendSystem +0x150: 0 none, 1 FRIENDLIST_LOADED, 2 list received. */
@@ -470,10 +473,8 @@ final class Native {
     static native boolean setCameraFocal(int axis, int value);
     /** {width, height} of the game surface in pixels (0 before the first frame). */
     static native int[] screenSize();
-    /** Direct buffer over the native back buffer, sized w*h*4 (RGBA, premultiplied). */
-    static native java.nio.ByteBuffer overlayBuffer(int width, int height);
-    /** Makes the back buffer the picture of a layer: 0 above the scene, 1 under the widgets, 2 over the game's frame; (0, 0) empties it. */
-    static native void overlayPublish(int layer, int width, int height);
+    /** The picture of the layer that is drawn now (Host's DRAW_LAYER), moved into the game's interface buffer: it is empty then. False, and as it was, where there is none of its size. */
+    static native boolean overlayPicture(android.graphics.Bitmap picture);
     /** Players as of the last cycle: {int[] packed, String[] names}, packed = {index, local, localX, localY, worldX, worldY}, positions as npcs()'. */
     static native Object[] players();
     /** Item ids then quantities (2 x slots) of an inventory as of the last cycle, or null. */

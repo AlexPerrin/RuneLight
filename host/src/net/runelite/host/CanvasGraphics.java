@@ -76,7 +76,7 @@ public final class CanvasGraphics extends Graphics2D {
     }
 
     /** A Canvas over an image's live Bitmap that reloads it before each draw and marks the image dirty after. */
-    private static final class ImageCanvas extends Canvas {
+    private static final class ImageCanvas extends WatchedCanvas {
         private final BufferedImage img;
 
         ImageCanvas(BufferedImage img) {
@@ -84,8 +84,16 @@ public final class CanvasGraphics extends Graphics2D {
             this.img = img;
         }
 
-        private void before() { img.beforeLiveDraw(); }
-        private void after() { img.afterLiveDraw(); }
+        @Override void before() { img.beforeLiveDraw(); }
+        @Override void after() { img.afterLiveDraw(); }
+    }
+
+    /** A Canvas that is told of each draw a CanvasGraphics makes on it. */
+    abstract static class WatchedCanvas extends Canvas {
+        WatchedCanvas(Bitmap b) { super(b); }
+
+        abstract void before();
+        void after() {}
 
         @Override public void drawPath(Path p, Paint paint) { before(); super.drawPath(p, paint); after(); }
         @Override public void drawLine(float x1, float y1, float x2, float y2, Paint paint) {

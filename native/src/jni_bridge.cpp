@@ -1,6 +1,7 @@
 #include "jni_bridge.h"
 #include "gl_trace.h"
 
+#include <android/bitmap.h>
 #include <fcntl.h>
 #include <sys/stat.h>
 #include <sys/system_properties.h>
@@ -409,11 +410,6 @@ jintArray n_mod_icon_sizes(JNIEnv* env, jclass) {
     env->SetIntArrayRegion(arr, 0, static_cast<jsize>(v.size()), v.data());
     return arr;
 }
-jint n_actor_height(JNIEnv*, jclass, jboolean player, jint index) {
-    if (!client_thread::on_client_thread()) return -1;
-    uintptr_t a = player ? game::live_player(index) : game::live_npc(index);
-    return a ? game::actor_height(a) : -1;
-}
 // {x, y, height, orientation, raise, vx, vy, vz, ...} of a scene object's model, or null.
 jintArray n_object_model(JNIEnv* env, jclass, jint plane, jint sx, jint sy, jint layer, jlong tag) {
     if (!client_thread::on_client_thread()) return nullptr;
@@ -741,6 +737,8 @@ jobjectArray n_loc_def(JNIEnv* env, jclass, jint id) {
 }
 jboolean n_menu_close(JNIEnv*, jclass) { return game::menu_close(); }
 // {planes, sizeX, sizeY, heights..., settings...} (layouts in game.h), or null.
+jint n_tile_height(JNIEnv*, jclass, jint x, jint y, jint plane) { return client_thread::on_client_thread() ? game::tile_height(x, y, plane) : 0; }
+
 jintArray n_scene_heights(JNIEnv* env, jclass) {
     if (!client_thread::on_client_thread()) return nullptr;
     game::SceneHeights h;
@@ -1104,12 +1102,13 @@ jintArray n_player_position(JNIEnv* env, jclass) {
 }
 
 // NPC/player snapshots: 6 ints of identity/position, the actor state, then the serial (see Native.java).
-constexpr int kActorStride = 37;
+constexpr int kActorStride = 40;
 void pack_actor(std::vector<jint>& v, const game::ActorState& a) {
     v.insert(v.end(), {a.animation, a.animation_frame, a.orientation, a.current_orientation, a.interacting, a.overhead_cycle});
     v.insert(v.end(), a.pose, a.pose + 8);
     v.insert(v.end(), {a.pose_animation, a.pose_frame, a.health_ratio, a.health_scale});
     v.insert(v.end(), a.hitsplats, a.hitsplats + 12);
+    v.insert(v.end(), {a.height, a.lift, a.footprint});
 }
 jstring latin1_string(JNIEnv* env, const std::string& s);
 void set_overhead(JNIEnv* env, jobjectArray arr, jsize i, const game::ActorState& a) {
@@ -1142,6 +1141,13 @@ jobjectArray n_npcs(JNIEnv* env, jclass) {
     env->SetObjectArrayElement(out, 0, ints);
     env->SetObjectArrayElement(out, 1, names);
     env->SetObjectArrayElement(out, 2, overheads);
+    return out;
+}
+
+jintArray n_drawn_actors(JNIEnv* env, jclass, jboolean players) {
+    std::vector<int32_t> v = client_thread::drawn_actors(players);
+    jintArray out = env->NewIntArray(static_cast<jsize>(v.size()));
+    env->SetIntArrayRegion(out, 0, static_cast<jsize>(v.size()), v.data());
     return out;
 }
 
@@ -1709,12 +1715,15 @@ jintArray n_screen_size(JNIEnv* env, jclass) {
     return arr;
 }
 
-jobject n_overlay_buffer(JNIEnv* env, jclass, jint w, jint h) {
-    uint8_t* p = overlay_back_buffer(w, h);
-    return p ? env->NewDirectByteBuffer(p, static_cast<jlong>(w) * h * 4) : nullptr;
+jboolean n_overlay_picture(JNIEnv* env, jclass, jobject bitmap) {
+    AndroidBitmapInfo info{};
+    void* pixels = nullptr;
+    if (AndroidBitmap_getInfo(env, bitmap, &info) != ANDROID_BITMAP_RESULT_SUCCESS || info.format != ANDROID_BITMAP_FORMAT_RGBA_8888 ||
+        AndroidBitmap_lockPixels(env, bitmap, &pixels) != ANDROID_BITMAP_RESULT_SUCCESS) return false;
+    bool moved = overlay_picture(static_cast<uint8_t*>(pixels), static_cast<int>(info.width), static_cast<int>(info.height), static_cast<int>(info.stride));
+    AndroidBitmap_unlockPixels(env, bitmap);
+    return moved;
 }
-
-void n_overlay_publish(JNIEnv*, jclass, jint layer, jint w, jint h) { overlay_publish(layer, w, h); }
 
 jintArray n_camera(JNIEnv* env, jclass) {
     game::Camera c = game::camera();
@@ -2210,10 +2219,10 @@ const JNINativeMethod kNatives[] = {
     {"sceneRemoveGameObject", "(IIIJ)Z", reinterpret_cast<void*>(n_scene_remove_game_object)},
     {"sceneRemoveTile", "(IIIZ)Z", reinterpret_cast<void*>(n_scene_remove_tile)},
     {"typeParam", "(III)Ljava/lang/Object;", reinterpret_cast<void*>(n_type_param)},
-    {"overlayBuffer", "(II)Ljava/nio/ByteBuffer;", reinterpret_cast<void*>(n_overlay_buffer)},
-    {"overlayPublish", "(III)V", reinterpret_cast<void*>(n_overlay_publish)},
+    {"overlayPicture", "(Landroid/graphics/Bitmap;)Z", reinterpret_cast<void*>(n_overlay_picture)},
     {"message", "(I)[Ljava/lang/String;", reinterpret_cast<void*>(n_message)},
     {"npcs", "()[Ljava/lang/Object;", reinterpret_cast<void*>(n_npcs)},
+    {"drawnActors", "(Z)[I", reinterpret_cast<void*>(n_drawn_actors)},
     {"menuEntries", "()[Ljava/lang/Object;", reinterpret_cast<void*>(n_menu_entries)},
     {"menuSetText", "(ILjava/lang/String;Ljava/lang/String;)Z", reinterpret_cast<void*>(n_menu_set_text)},
     {"clickedMenuEntry", "()[Ljava/lang/Object;", reinterpret_cast<void*>(n_clicked_menu_entry)},
@@ -2315,7 +2324,6 @@ const JNINativeMethod kNatives[] = {
     {"actorMesh", "(ZI)[I", reinterpret_cast<void*>(n_actor_mesh)},
     {"modelData", "(I)[I", reinterpret_cast<void*>(n_model_data)},
     {"poseModel", "(I[IIIII)[I", reinterpret_cast<void*>(n_pose_model)},
-    {"actorHeight", "(ZI)I", reinterpret_cast<void*>(n_actor_height)},
     {"setModIcons", "([I[[B[[I)V", reinterpret_cast<void*>(n_set_mod_icons)},
     {"modIconSizes", "()[I", reinterpret_cast<void*>(n_mod_icon_sizes)},
     {"actorSetOverhead", "(ZILjava/lang/String;I)Z", reinterpret_cast<void*>(n_actor_set_overhead)},
@@ -2354,6 +2362,7 @@ const JNINativeMethod kNatives[] = {
     {"npcDef", "(I)[Ljava/lang/Object;", reinterpret_cast<void*>(n_npc_def)},
     {"locDef", "(I)[Ljava/lang/Object;", reinterpret_cast<void*>(n_loc_def)},
     {"menuClose", "()Z", reinterpret_cast<void*>(n_menu_close)},
+    {"tileHeight", "(III)I", reinterpret_cast<void*>(n_tile_height)},
     {"sceneHeights", "()[I", reinterpret_cast<void*>(n_scene_heights)},
     {"enumDef", "(I)[Ljava/lang/Object;", reinterpret_cast<void*>(n_enum_def)},
     {"runScript", "([Ljava/lang/Object;)[Ljava/lang/Object;", reinterpret_cast<void*>(n_run_script)},

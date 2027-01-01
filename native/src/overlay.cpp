@@ -29,8 +29,6 @@ namespace {
 // current-context pointer is process-global, hence the mutex.
 struct ContextState {
     ImGuiContext* imgui = nullptr;
-    GLuint plugin_tex = 0;
-    uint64_t plugin_seq = 0;  // frame uploaded into plugin_tex
     std::chrono::steady_clock::time_point last_frame = std::chrono::steady_clock::now();
     uint64_t frames = 0;
 };
@@ -39,51 +37,9 @@ std::mutex g_mutex;
 std::unordered_map<EGLContext, ContextState> g_states;
 
 std::atomic<int> g_screen_w{0}, g_screen_h{0};
-// Double buffer for plugin overlay frames. The producer fills `back` without the lock
-// (only it touches back), then overlay_publish swaps under the lock.
-std::mutex g_frame_mutex;
-std::vector<uint8_t> g_back, g_front;
-int g_front_w = 0, g_front_h = 0;
-uint64_t g_front_seq = 0;
-
-// A layer of the scene, as the game's interface buffer holds pixels, and only what is drawn: most of it is empty, and it is
-// blended in at each frame.
-struct Run { uint32_t at, length; };
-struct Runs {
-    int width = 0, height = 0;
-    std::vector<Run> runs;
-    std::vector<uint32_t> pixels;
-};
-Runs g_runs[kOverGame];
-
-void publish_runs(Runs& out, int width, int height) {
-    std::lock_guard lock(g_frame_mutex);
-    out.runs.clear();
-    out.pixels.clear();
-    out.width = width;
-    out.height = height;
-    const size_t n = static_cast<size_t>(width) * height;
-    if (!n || g_back.size() != n * 4) return;
-    const uint8_t* p = g_back.data();
-    auto word = [p](size_t i) { uint32_t v; memcpy(&v, p + i * 4, 4); return v; };
-    auto pair = [p](size_t i) { uint64_t v; memcpy(&v, p + i * 4, 8); return v; };
-    for (size_t i = 0; i < n;) {
-        while (i + 2 <= n && !pair(i)) i += 2;
-        if (i >= n) break;
-        if (!word(i)) { i++; continue; }
-        const size_t from = i;
-        for (uint32_t v; i < n && (v = word(i)) != 0; i++) {  // premultiplied ABGR
-            uint32_t a = v >> 24, r = v & 0xff, g = v >> 8 & 0xff, b = v >> 16 & 0xff;
-            if (a && a < 255) {
-                r = std::min(255u, (r * 255 + a / 2) / a);
-                g = std::min(255u, (g * 255 + a / 2) / a);
-                b = std::min(255u, (b * 255 + a / 2) / a);
-            }
-            out.pixels.push_back(a << 24 | r << 16 | g << 8 | b);
-        }
-        out.runs.push_back({static_cast<uint32_t>(from), static_cast<uint32_t>(i - from)});
-    }
-}
+// The game's interface buffer while a layer is drawn into it; the drawing thread's.
+struct Target { uint32_t* pixels = nullptr; int width = 0, height = 0; };
+Target g_target;
 
 uint32_t over(uint32_t s, uint32_t d) {
     const uint32_t a = s >> 24;
@@ -94,28 +50,32 @@ uint32_t over(uint32_t s, uint32_t d) {
     return sum << 24 | mix(16) | mix(8) | mix(0);
 }
 
-// The bitmap is premultiplied; ImGui's backend blends with SRC_ALPHA.
-void premultiplied_blend(const ImDrawList*, const ImDrawCmd*) { glBlendFuncSeparate(GL_ONE, GL_ONE_MINUS_SRC_ALPHA, GL_ONE, GL_ONE_MINUS_SRC_ALPHA); }
-
-// Uploads the newest plugin frame into this context's texture; false if none is shown.
-bool update_plugin_texture(ContextState& st) {
-    std::lock_guard lock(g_frame_mutex);
-    if (g_front_w <= 0) return false;
-    if (st.plugin_seq != g_front_seq) {
-        if (!st.plugin_tex) {
-            glGenTextures(1, &st.plugin_tex);
-            glBindTexture(GL_TEXTURE_2D, st.plugin_tex);
-            glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
-            glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
-            glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
-            glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
+// Most of a layer is empty, so it is passed over a cache line at a time, and a pixel is emptied as it is moved: the next picture
+// begins with none. Its pixels are premultiplied ABGR words.
+void move_picture(uint8_t* picture, int stride) {
+    constexpr int kLine = 16;
+    for (int y = 0; y < g_target.height; y++) {
+        auto* from = reinterpret_cast<uint32_t*>(picture + static_cast<size_t>(y) * stride);
+        uint32_t* to = g_target.pixels + static_cast<size_t>(y) * g_target.width;
+        for (int x = 0; x < g_target.width; x += kLine) {
+            const int end = std::min(x + kLine, g_target.width);
+            uint32_t any = 0;
+            for (int i = x; i < end; i++) any |= from[i];
+            if (!any) continue;
+            for (int i = x; i < end; i++) {
+                const uint32_t v = from[i], a = v >> 24;
+                if (!v) continue;
+                from[i] = 0;
+                uint32_t r = v & 0xff, g = v >> 8 & 0xff, b = v >> 16 & 0xff;
+                if (a && a < 255) {
+                    r = std::min(255u, (r * 255 + a / 2) / a);
+                    g = std::min(255u, (g * 255 + a / 2) / a);
+                    b = std::min(255u, (b * 255 + a / 2) / a);
+                }
+                to[i] = over(a << 24 | r << 16 | g << 8 | b, to[i]);
+            }
         }
-        glBindTexture(GL_TEXTURE_2D, st.plugin_tex);
-        glPixelStorei(GL_UNPACK_ALIGNMENT, 4);
-        glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA, g_front_w, g_front_h, 0, GL_RGBA, GL_UNSIGNED_BYTE, g_front.data());
-        st.plugin_seq = g_front_seq;
     }
-    return true;
 }
 
 // Our own debug window is drawn only when asked: `setprop debug.osrsrl.overlay 1` shows a compact
@@ -162,35 +122,16 @@ void overlay_screen_size(int* width, int* height) {
     *height = g_screen_h;
 }
 
-uint8_t* overlay_back_buffer(int width, int height) {
-    if (width <= 0 || height <= 0 || width > 8192 || height > 8192) return nullptr;
-    g_back.resize(static_cast<size_t>(width) * height * 4);
-    return g_back.data();
-}
-
-void overlay_publish(int layer, int width, int height) {
-    if (layer != kOverGame) {
-        if (layer >= 0 && layer < kOverGame) publish_runs(g_runs[layer], width, height);
-        return;
-    }
-    std::lock_guard lock(g_frame_mutex);
-    if (width > 0 && g_back.size() == static_cast<size_t>(width) * height * 4) {
-        g_back.swap(g_front);
-        g_front_w = width;
-        g_front_h = height;
-    } else {
-        g_front_w = g_front_h = 0;
-    }
-    g_front_seq++;
-}
-
 void overlay_draw(int layer, uint32_t* pixels, int width, int height) {
-    std::lock_guard lock(g_frame_mutex);
-    const Runs& r = g_runs[layer];
-    if (r.width != width || r.height != height) return;  // the canvas was resized: the next picture fits again
-    const uint32_t* s = r.pixels.data();
-    for (const Run& run : r.runs)
-        for (uint32_t *d = pixels + run.at, *end = d + run.length; d != end; d++, s++) *d = over(*s, *d);
+    g_target = {pixels, width, height};
+    client_thread::draw_layer(layer);
+    g_target = {};
+}
+
+bool overlay_picture(uint8_t* picture, int width, int height, int stride) {
+    if (!g_target.pixels || width != g_target.width || height != g_target.height) return false;
+    move_picture(picture, stride);
+    return true;
 }
 
 void overlay_context_gone(EGLContext context) {
@@ -217,6 +158,8 @@ void overlay_frame(EGLDisplay display, EGLSurface surface) {
 
     g_screen_w = w;
     g_screen_h = h;
+    const int mode = debug_window_mode();
+    if (!mode) return;
 
     std::lock_guard lock(g_mutex);
     ContextState& st = state_for(ctx, h);
@@ -234,13 +177,7 @@ void overlay_frame(EGLDisplay display, EGLSurface surface) {
 
     ImGui_ImplOpenGL3_NewFrame();
     ImGui::NewFrame();
-    if (update_plugin_texture(st)) {
-        ImDrawList* bg = ImGui::GetBackgroundDrawList();
-        bg->AddCallback(premultiplied_blend, nullptr);
-        bg->AddImage(static_cast<ImTextureID>(st.plugin_tex), ImVec2(0, 0), ImVec2((float)w, (float)h));
-        bg->AddCallback(ImDrawCallback_ResetRenderState, nullptr);
-    }
-    if (int mode = debug_window_mode()) {
+    {
         bool full = mode == 2;
         ImGui::SetNextWindowPos(ImVec2(16, 16), ImGuiCond_Always);
         ImGui::SetNextWindowBgAlpha(full ? 0.6f : 0.4f);

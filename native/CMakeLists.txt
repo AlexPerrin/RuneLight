@@ -42,4 +42,4 @@ target_compile_definitions(osrsrl PRIVATE $<$<BOOL:${ASK_SERVER}>:ASK_SERVER> IM
 target_compile_options(osrsrl PRIVATE -fvisibility=hidden -Wall)
 # 16 KB page alignment (required on Android 15+ devices with 16K pages).
 target_link_options(osrsrl PRIVATE -Wl,-z,max-page-size=16384 -Wl,--gc-sections -s)
-target_link_libraries(osrsrl PRIVATE EGL GLESv3 log)
+target_link_libraries(osrsrl PRIVATE EGL GLESv3 jnigraphics log)

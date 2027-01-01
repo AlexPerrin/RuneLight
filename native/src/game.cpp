@@ -32,7 +32,7 @@ void install_minimap_hook();
 void install_minimap_click_hook();
 void install_fire_hook();
 void install_wheel_hook();
-void install_scene_layer_hooks();
+void install_layer_hooks();
 void install_spot_anim_hook();
 void install_state_write_hooks();
 namespace {
@@ -66,7 +66,7 @@ struct Build {
     uint32_t f_local_player_index;                 // Client: local player's index in that map
     uint32_t player_name;                          // Player: pointer to a 24-byte string (name)
     uint32_t f_gpi;  // Client: player-info state; int count, then int[count] high-res player indices
-    uint32_t npc_def, npc_fine_x, npc_fine_y;      // Npc: NpcType*, scene position (1/128 tile)
+    uint32_t npc_def;                              // Npc: NpcType*
     uint32_t def_id, def_name;                     // NpcType: id, name (24-byte string)
     uint32_t f_camera;          // Client: camera x, height, y, pitch, yaw (14-bit angles: 16384 per turn)
     uint32_t f_interfaces;      // Client: InterfaceManager* (group table +0x6888 count, +0x6890 groups)
@@ -135,7 +135,7 @@ struct Build {
 constexpr Build kBuilds[] = {
     {"243.3",
      {0xd7, 0xf2, 0x17, 0xec, 0xcf, 0x81, 0xd3, 0x3d, 0xfe, 0x78, 0xf7, 0xe4, 0x1c, 0x54, 0xa5, 0x28, 0x75, 0x66, 0xf4, 0xf6},
-     0xb0b828, 0xb0b808, 0x2020, 0xa85f10, 0x41a5bc, 0x1145818, 0x11457e8, 0x30b0, 0x413cac, 0x413d2c, 0xed2c, 0xed30, 0xcbc8, 0xcbcc, 0xcbd0, 0x8955c, 0x89564, 0x5e7d7c, 0xc9a0, 0x18, 0x24, 0x28, 0x98, 0xa0, 0xd0, 0xd8, 0x68, 0x70, 0xcb5c, 0x718, 0xcbe0, 0x730, 0x1fc, 0x200, 0x0, 0x8, 0x894d8, 0x413ae8, 0x413ad8, 0x413ab0, 0x413ab8, 0x78, 0x158, 0x5c, 0x60, 0x64, 0x68, 0x74, 0x6, 0x3268, 0x32cc, 0x3330, 0xac8768, 0xac8730, 0xac8700, 0xb0c680, 0x5916c4, 0x655fdc, 0x650330, 0x676618, 0x6fa168, 0x676948, 0x413300, 0xa8d2b0, 0x56daac, 0x648218, 0x4431e8, 0x5e7e38, 0x3ffee0, 0x400304, 0x6652a8, 0x559758, 0x559b94, 0x56197c, 0x55cd00, 0x746eb0, 0x1d8e39d, 0x1ddcc60, 0x1900458, 0x3f8768, 0x413db4, 0x413e34, 0x6730f4, 0x738f7c, 0xaa0e80, 0x65e5f8, 0x64c5c0},
+     0xb0b828, 0xb0b808, 0x2020, 0xa85f10, 0x41a5bc, 0x1145818, 0x11457e8, 0x30b0, 0x413cac, 0x413d2c, 0xed2c, 0xed30, 0xcbc8, 0xcbcc, 0xcbd0, 0x8955c, 0x89564, 0x5e7d7c, 0xc9a0, 0x18, 0x24, 0x28, 0x98, 0xa0, 0xd0, 0xd8, 0x68, 0x70, 0xcb5c, 0x718, 0xcbe0, 0x730, 0x0, 0x8, 0x894d8, 0x413ae8, 0x413ad8, 0x413ab0, 0x413ab8, 0x78, 0x158, 0x5c, 0x60, 0x64, 0x68, 0x74, 0x6, 0x3268, 0x32cc, 0x3330, 0xac8768, 0xac8730, 0xac8700, 0xb0c680, 0x5916c4, 0x655fdc, 0x650330, 0x676618, 0x6fa168, 0x676948, 0x413300, 0xa8d2b0, 0x56daac, 0x648218, 0x4431e8, 0x5e7e38, 0x3ffee0, 0x400304, 0x6652a8, 0x559758, 0x559b94, 0x56197c, 0x55cd00, 0x746eb0, 0x1d8e39d, 0x1ddcc60, 0x1900458, 0x3f8768, 0x413db4, 0x413e34, 0x6730f4, 0x738f7c, 0xaa0e80, 0x65e5f8, 0x64c5c0},
 };
 
 constexpr const char* kGameLib = "liblibs.hal.system.osclient.so";
@@ -203,7 +203,7 @@ bool init() {
             install_minimap_click_hook();
             install_fire_hook();
             install_wheel_hook();
-            install_scene_layer_hooks();
+            install_layer_hooks();
             install_spot_anim_hook();
             install_state_write_hooks();
             return true;
@@ -687,9 +687,27 @@ bool varc_entries(std::vector<VarcEntry>& out) {
     return true;
 }
 
+// An actor's scene position (1/128 tile) as the cycle left it; +0x1fc/+0x200 is where the last frame drew it.
+constexpr uint32_t kActorX = 0x268, kActorY = 0x26c;
+
+// What the game puts over an actor's head lies at slot kHeightSlot's height: that of its model as last drawn (+0x49c), or
+// the one its NpcType sets, and slot kLiftSlot's, how far its animation (SeqType +0xc0) has it drawn above the ground.
+// Slot kFootprintSlot is the square of ground under the actor, {its corner from the middle, its sides}: the actor stands on the
+// highest ground of it (0x43f5cc), one point while the sides are 0.
+constexpr uint32_t kHeightSlot = 0xb0, kLiftSlot = 0x50, kFootprintSlot = 0xd0;
+
+void read_height(uintptr_t a, ActorState& st) {
+    auto call = [&](uint32_t slot) { return reinterpret_cast<int (*)(uintptr_t)>(read_at<uintptr_t>(read_at<uintptr_t>(a) + slot))(a); };
+    st.lift = call(kLiftSlot);
+    st.height = call(kHeightSlot) - st.lift;
+    struct Square { int32_t x, y, width, depth; };
+    st.footprint = reinterpret_cast<Square (*)(uintptr_t)>(read_at<uintptr_t>(read_at<uintptr_t>(a) + kFootprintSlot))(a).width;
+}
+
 static ActorState read_actor(uintptr_t a) {
     ActorState st;
     if (!a) return st;
+    read_height(a, st);
     st.animation = read_at<int32_t>(a + 0x4d8);
     st.animation_frame = read_at<int16_t>(a + 0x4de);
     st.orientation = read_at<int32_t>(a + 0x3e0) & 0x7ff;
@@ -758,14 +776,8 @@ std::vector<Npc> read_npcs() {
         n.address = npc;
         n.id = def ? read_at<int32_t>(def + g_build->def_id) : -1;
         if (def) n.name = read_string(def + g_build->def_name);
-        n.fine_x = read_at<int32_t>(npc + g_build->npc_fine_x);
-        n.fine_y = read_at<int32_t>(npc + g_build->npc_fine_y);
-        if (n.fine_x == 0 && n.fine_y == 0) {
-            // Not moved since NPC_INFO added it: +0x1fc/+0x200 are only written by movement, so use
-            // the position the add set (+0x268/+0x26c; a runtime ::npc spawn stood still unreported).
-            n.fine_x = read_at<int32_t>(npc + 0x268);
-            n.fine_y = read_at<int32_t>(npc + 0x26c);
-        }
+        n.fine_x = read_at<int32_t>(npc + kActorX);
+        n.fine_y = read_at<int32_t>(npc + kActorY);
         Point head = path_head(npc);
         n.world_x = base_x + head.x;
         n.world_y = base_y + head.y;
@@ -952,13 +964,8 @@ std::vector<PlayerInfo> read_players() {
             info.local = info.index == local;
             auto name = read_at<uintptr_t>(p + g_build->player_name);
             if (name) info.name = read_string(name);
-            info.fine_x = read_at<int32_t>(p + g_build->npc_fine_x);
-            info.fine_y = read_at<int32_t>(p + g_build->npc_fine_y);
-            if (!info.local && info.fine_x == 0 && info.fine_y == 0) {
-                // Another player not moved since player info added it (standing still in view): as read_npcs, the add's position.
-                info.fine_x = read_at<int32_t>(p + 0x268);
-                info.fine_y = read_at<int32_t>(p + 0x26c);
-            }
+            info.fine_x = read_at<int32_t>(p + kActorX);
+            info.fine_y = read_at<int32_t>(p + kActorY);
             Point head = path_head(p);
             info.world_x = base_x + head.x;
             info.world_y = base_y + head.y;
@@ -4039,17 +4046,6 @@ bool actor_model(uintptr_t actor, std::vector<int32_t>& xyz, int& height) {
     return append_model(actor, 0, 0, xyz, height);
 }
 
-int actor_height(uintptr_t actor) {
-    std::vector<int32_t> xyz;
-    int field = 0;
-    if (!append_model(actor, 0, 0, xyz, field)) return -1;
-    int h = 0;
-    for (size_t i = 1; i < xyz.size(); i += 3) h = std::max(h, -xyz[i]);
-    static int logs = 0;
-    if (logs < 3) { logs++; LOGI("actor_height %d (model +0x18 = %d)", h, field); }
-    return h;
-}
-
 // Scene objects (static RE of the tile draw 0x6e1684 and the object constructors; positions are
 // local units, heights absolute). Renderable holders point at {ctrl, obj} pairs.
 //   GameObject: Renderable* +0x230, x +0x1dc, height +0x1d8, y +0x1e0, orientation +0x1e4, tag +0x1f0
@@ -4365,6 +4361,14 @@ bool loc_def(int id, LocDef& out) {
         out.actions[i] = str ? read_string(str) : std::string();
     }
     return true;
+}
+
+constexpr uintptr_t kTileHeight = 0x4c02c4;
+
+int tile_height(int x, int y, int plane) {
+    uintptr_t c = client(), wv = c ? read_at<uintptr_t>(c + g_build->f_world_view) : 0;
+    if (!wv || !read_at<uintptr_t>(wv + 0x10)) return 0;
+    return reinterpret_cast<int (*)(uintptr_t, int, int, int)>(g_base + kTileHeight)(wv, x, y, plane);
 }
 
 bool scene_heights(SceneHeights& out) {
@@ -4969,18 +4973,28 @@ void install_wheel_hook() {
     LOGI("game: wheel hook %s", g_after_wheel_reset ? "installed" : "FAILED");
 }
 
+// The Client's draw of a frame (client, whether all is drawn anew, the part of a cycle passed), its vtable's slot 6. The game's frame function
+// first calls doCycle as often as cycles have passed, which may be not at all; its render thread swaps later.
+constexpr uintptr_t kDrawFrame = 0x42a67c;
+uintptr_t draw_frame() { return g_build ? g_base + kDrawFrame : 0; }
+
 // Where RuneLite's Hooks.drawScene and drawAboveOverheads are called on desktop. The interface pass draws the viewport component
 // with kDrawViewport(client, x, y, w, h, component), its only caller: the scene on the GPU, then with kDrawOverheads(client, WorldView,
-// top) and what follows it the health bars, chat and arrows over the heads. All that is not the scene goes into one software
-// buffer (docs/offsets.md "Interface buffer"), which every later component is drawn over.
+// top) and what follows it the health bars, chat and arrows over the heads. It places the frame's camera before the scene (docs/offsets.md
+// "camera pitch, yaw"), so nothing of the scene can be projected earlier. All that is not the scene goes into one software buffer
+// (docs/offsets.md "Interface buffer"), which every later component is drawn over. After the last of them, before the buffer goes to the GPU,
+// kDrawMenu(menu manager, renderer) draws the tap's cross and the long-press menu: RuneLite's layers above the widgets go before it.
 namespace {
-constexpr uintptr_t kDrawViewport = 0x45a748, kDrawOverheads = 0x45e1a8;
+constexpr uintptr_t kDrawViewport = 0x45a748, kDrawOverheads = 0x45e1a8, kDrawMenu = 0x55b6d8;
 constexpr uint32_t kDrawViewportCode[4] = {0x6db63bef, 0x6d0133ed, 0x6d022beb, 0x6d0323e9};
 constexpr uint32_t kDrawOverheadsCode[4] = {0xd101c3ff, 0xa9027bfd, 0xa90367fa, 0xa9045ff8};
+constexpr uint32_t kDrawMenuCode[4] = {0xd10583ff, 0xa9107bfd, 0xa9116ffc, 0xa91267fa};
+using DrawMenuFn = void (*)(uintptr_t, uintptr_t);
 using DrawViewportFn = void (*)(uintptr_t, int, int, int, int, int);
 using DrawOverheadsFn = void (*)(uintptr_t, uintptr_t, int);
 DrawViewportFn g_draw_viewport = nullptr;
 DrawOverheadsFn g_draw_overheads = nullptr;
+DrawMenuFn g_draw_menu = nullptr;
 bool g_scene_drawn = false;  // the drawing thread's: the scene is, what is over the heads is not yet
 
 void draw_layer(uintptr_t c, int layer) {
@@ -5003,14 +5017,21 @@ void hook_draw_viewport(uintptr_t c, int x, int y, int w, int h, int component) 
     g_scene_drawn = false;
     draw_layer(c, kUnderWidgets);
 }
+
+void hook_draw_menu(uintptr_t manager, uintptr_t renderer) {
+    if (uintptr_t c = client()) draw_layer(c, kAboveWidgets);
+    g_draw_menu(manager, renderer);
+}
 }  // namespace
 
-void install_scene_layer_hooks() {
+void install_layer_hooks() {
     g_draw_overheads = reinterpret_cast<DrawOverheadsFn>(
         inline_hook(g_base + kDrawOverheads, kDrawOverheadsCode, reinterpret_cast<void*>(hook_draw_overheads)));
     if (g_draw_overheads) g_draw_viewport = reinterpret_cast<DrawViewportFn>(
         inline_hook(g_base + kDrawViewport, kDrawViewportCode, reinterpret_cast<void*>(hook_draw_viewport)));
-    LOGI("game: scene layer hooks %s", g_draw_viewport ? "installed" : "FAILED");
+    if (g_draw_viewport) g_draw_menu = reinterpret_cast<DrawMenuFn>(
+        inline_hook(g_base + kDrawMenu, kDrawMenuCode, reinterpret_cast<void*>(hook_draw_menu)));
+    LOGI("game: overlay layer hooks %s", g_draw_menu ? "installed" : "FAILED");
 }
 
 void install_scene_load_hook() {

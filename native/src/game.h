@@ -17,6 +17,7 @@ int cycle();       // client cycle, +1 every 20 ms; -1 if unavailable
 int game_state();  // RuneLite GameState values (10 login screen, 30 logged in, ...); -1 if unavailable
 uintptr_t client_vtable();  // address of the Client vtable in the loaded library; 0 if unavailable
 uintptr_t do_cycle();       // Client::doCycle, the expected value of vtable slot 5
+uintptr_t draw_frame();     // Client's draw of a frame, the expected value of vtable slot 6
 
 int server_tick();  // number of SERVER_TICK_END packets received (one per 600 ms game tick)
 
@@ -110,6 +111,7 @@ struct ActorState {
     int animation = -1, animation_frame = -1;  // +0x4d8 sequence id, +0x4de frame (s16)
     int orientation = 0, current_orientation = 0;  // +0x3e0 target, +0x270 current (0..2047)
     int interacting = -1;  // RuneLite encoding: NPC index, or player index + 32768; -1 none
+    int height = 0, lift = 0, footprint = 0;  // read_height
     int overhead_cycle = 0;  // +0x2f4 ticks left for the overhead text
     std::string overhead_text;  // +0x2d8
     // Pose animations copied from NpcType +0x58..+0x74 by NPC_INFO (players: from the appearance):
@@ -439,9 +441,8 @@ bool model_data(int id, std::vector<int32_t>& out);
 // packed as actor_mesh. False for an unloaded model, a vertex count other than n, or a frame out of range.
 // Game thread only.
 bool pose_model(int id, const std::vector<int32_t>& xyz, int seq_a, int frame_a, int seq_b, int frame_b, std::vector<int32_t>& out);
-// The posed model's height (max -y over its vertices, as the desktop Model.height that
-// Actor.getLogicalHeight reports), or -1. Game thread only.
-int actor_height(uintptr_t actor);
+// Reads how the actor was last drawn: desktop's Actor.getLogicalHeight, getAnimationHeightOffset and getFootprintSize. Game thread only.
+void read_height(uintptr_t actor, ActorState& state);
 // A scene object's model vertices this frame (layer = SceneLayer, tag = the object's tag; same
 // vertex convention as actor_model, wall decoration offsets applied), with its local position,
 // absolute height and orientation; raise is how far above the ground an item pile is drawn (on a table), counted in
@@ -481,6 +482,9 @@ struct SceneHeights {
     std::vector<uint8_t> settings;
 };
 bool scene_heights(SceneHeights& out);  // game thread only
+// The ground at a local point as the game stands an actor on it: on the faces of a shaped tile, under what a ground decoration raises. It goes
+// up a bridge itself. Game thread only.
+int tile_height(int x, int y, int plane);
 
 // Enums (cache config type), from the game's cache. Game thread only.
 struct EnumDef {

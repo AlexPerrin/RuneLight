@@ -176,12 +176,18 @@ public class AndroidWorldView extends WorldViewStub {
         heightsCycle = cycle;
     }
 
-    /** Interpolated ground height at a local point (Perspective's formula over getTileHeights). */
+    /**
+     * The ground at a local point of that very plane, as the game has it: Perspective.getFootprintTileHeight has gone up a bridge before it
+     * asks. Off the game thread, between the tile's corners.
+     */
     @Override
     public int getTileHeight(int localX, int localY, int plane) {
-        net.runelite.api.Client c = Host.client();
-        if (c == null) return 0;
-        return net.runelite.api.Perspective.getTileHeight(c, new net.runelite.api.coords.LocalPoint(localX, localY, net.runelite.api.WorldView.TOPLEVEL), plane);
+        int x = localX >> 7, y = localY >> 7, dx = localX & 127, dy = localY & 127;
+        if (x < 0 || y < 0 || x >= getSizeX() || y >= getSizeY()) return 0;
+        if (Native.isClientThread()) return Native.tileHeight(localX, localY, plane > 0 && (getTileSettings()[1][x][y] & 2) != 0 ? plane - 1 : plane);
+        int[][] h = getTileHeights()[plane];
+        int south = h[x][y] * (128 - dx) + h[x + 1][y] * dx >> 7, north = h[x][y + 1] * (128 - dx) + h[x + 1][y + 1] * dx >> 7;
+        return south * (128 - dy) + north * dy >> 7;
     }
 
     @Override
