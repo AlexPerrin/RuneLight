@@ -1,0 +1,119 @@
+import java.awt.Point;
+import java.awt.Polygon;
+import java.awt.Rectangle;
+import java.awt.Shape;
+import java.awt.geom.Ellipse2D;
+import java.awt.geom.GeneralPath;
+import java.awt.geom.PathIterator;
+import java.awt.geom.Point2D;
+import java.awt.geom.Rectangle2D;
+import java.util.LinkedHashMap;
+import java.util.Map;
+
+/** Prints what java.awt's shapes answer about a table of rectangles, a line each: awt-table.sh runs it on the JDK's and on host/awt's. */
+public class AwtTable {
+    private static final int MAX = Integer.MAX_VALUE, MIN = Integer.MIN_VALUE;
+    private static final int[][] WHOLE = {
+        // the first, and what touches each of its edges from inside, crosses it or lies beside it
+        {77, 10, 441, 20}, {80, 10, 438, 20}, {77, 10, 10, 20}, {77, 20, 441, 10}, {100, 15, 5, 5}, {77, 10, 442, 20}, {77, 10, 441, 21},
+        {76, 10, 10, 10}, {518, 10, 5, 5}, {77, 30, 5, 5}, {517, 29, 1, 1}, {517, 29, 2, 1},
+        // no size, and less than none
+        {0, 0, 0, 0}, {77, 10, 0, 0}, {100, 15, 0, 5}, {100, 15, 5, 0}, {77, 10, -5, -5}, {100, 15, -1, 5}, {100, 15, 500, -5}, {0, 0, -1, -1},
+        {-10, -10, 20, 20}, {-10, -10, 10, 10},
+        // sides whose sum no int holds
+        {MAX - 10, MAX - 10, 10, 10}, {MAX - 10, MAX - 10, 20, 20}, {MAX - 10, 0, 20, 20}, {MAX - 5, MAX - 5, 5, 5}, {MAX, MAX, MAX, MAX},
+        {MIN, MIN, MAX, MAX}, {MIN, MIN, 20, 20}, {MIN, 0, -5, 5}, {-5, -5, MAX, MAX}, {0, 0, MAX, MAX}};
+    private static final double[][] BROKEN = {{.5, .5, 10, 10}, {.5, .5, 9.5, 9.5}, {1.25, 1.25, 9.25, 9.25}, {0, 0, 10.5, 10.5}, {.1, .2, .3, .4},
+        {-.5, -.5, 1, 1}, {1e10, 1e10, 5, 5}, {-1e10, 0, 2e10, 1}, {.5, .5, Double.NaN, 1}};
+    private static final int[][] POINTS = {{77, 10}, {518, 30}, {517, 29}, {518, 20}, {100, 30}, {0, 0}, {-5, -5}, {MAX, MAX}, {MIN, MIN}, {MAX - 10, MAX - 10}};
+
+    private static void row(String what, Object answer) { System.out.println(what + " = " + answer); }
+    private static Object held(Rectangle a, Rectangle b) {
+        try { return a.contains(b.x, b.y, b.width, b.height); } catch (NoSuchMethodError e) { return "no such method"; }
+    }
+    private static String of(Rectangle2D r) { return "(" + r.getX() + " " + r.getY() + " " + r.getWidth() + " " + r.getHeight() + ")"; }
+
+    public static void main(String[] args) {
+        Rectangle[] whole = new Rectangle[WHOLE.length];
+        for (int i = 0; i < whole.length; i++) whole[i] = new Rectangle(WHOLE[i][0], WHOLE[i][1], WHOLE[i][2], WHOLE[i][3]);
+        for (Rectangle a : whole) {
+            String n = "Rectangle" + of(a);
+            alone(n, a);
+            for (int[] p : POINTS) {
+                row(n + ".contains(int " + p[0] + ", " + p[1] + ")", a.contains(p[0], p[1]) + " " + a.contains(new Point(p[0], p[1])));
+                Rectangle grown = new Rectangle(a);
+                grown.add(p[0], p[1]);
+                row(n + ".add(" + p[0] + ", " + p[1] + ")", of(grown));
+            }
+            for (Rectangle b : whole) {
+                both(n, a, b);
+                row(n + ".contains(Rectangle " + of(b) + ")", a.contains(b));
+                row(n + ".contains(ints of " + of(b) + ")", held(a, b));
+                row(n + ".intersects(Rectangle " + of(b) + ")", a.intersects(b));
+                row(n + ".union" + of(b), of(a.union(b)));
+                row(n + ".intersection" + of(b), of(a.intersection(b)));
+                row(n + ".equals" + of(b), a.equals(b) + " " + a.equals(new Rectangle2D.Double(b.x, b.y, b.width, b.height)));
+            }
+        }
+        double[][] all = new double[WHOLE.length + BROKEN.length][];
+        for (int i = 0; i < all.length; i++)
+            all[i] = i < WHOLE.length ? new double[] {WHOLE[i][0], WHOLE[i][1], WHOLE[i][2], WHOLE[i][3]} : BROKEN[i - WHOLE.length];
+        for (double[] r : all) {
+            Rectangle2D[] two = {new Rectangle2D.Float((float) r[0], (float) r[1], (float) r[2], (float) r[3]), new Rectangle2D.Double(r[0], r[1], r[2], r[3])};
+            Rectangle set = new Rectangle();
+            set.setRect(r[0], r[1], r[2], r[3]);
+            row("Rectangle.setRect" + of(two[1]), of(set));
+            for (Rectangle2D a : two) {
+                String n = a.getClass().getSimpleName() + of(a);
+                alone(n, a);
+                for (double[] o : all) {
+                    Rectangle2D b = new Rectangle2D.Double(o[0], o[1], o[2], o[3]);
+                    both(n, a, b);
+                    row(n + ".equals" + of(b), a.equals(b));
+                }
+            }
+        }
+        for (Map.Entry<String, Shape> s : paths().entrySet())
+            for (int x = -2; x <= 12; x++) for (int y = -2; y <= 12; y++) for (int w = -1; w <= 12; w++) for (int h = -1; h <= 12; h++)
+                both(s.getKey(), s.getValue(), new Rectangle(x, y, w, h));
+    }
+
+    private static void alone(String n, Rectangle2D a) {
+        row(n + ".isEmpty", a.isEmpty());
+        row(n + ".getBounds", of(a.getBounds()) + " " + of(a.getBounds2D()));
+        row(n + ".hashCode", a.hashCode());
+        for (int[] p : POINTS)
+            row(n + ".contains(" + p[0] + ", " + p[1] + ")", a.contains((double) p[0], (double) p[1]) + " " + a.contains((Point2D) new Point(p[0], p[1])) + " " + a.outcode(p[0], p[1]));
+    }
+
+    private static void both(String n, Shape a, Rectangle2D b) {
+        row(n + ".contains" + of(b), a.contains(b) + " " + a.contains(b.getX(), b.getY(), b.getWidth(), b.getHeight()));
+        row(n + ".intersects" + of(b), a.intersects(b) + " " + a.intersects(b.getX(), b.getY(), b.getWidth(), b.getHeight()));
+    }
+
+    private static Map<String, Shape> paths() {
+        Map<String, Shape> out = new LinkedHashMap<>();
+        int[][] square = {{0, 10, 10, 0}, {0, 0, 10, 10}}, diamond = {{5, 10, 5, 0}, {0, 5, 10, 5}}, corner = {{0, 10, 10, 4, 4, 0}, {0, 0, 4, 4, 10, 10}},
+            notch = {{0, 10, 10, 0, 0, 4, 4, 0}, {0, 0, 10, 10, 6, 6, 3, 3}},
+            slant = {{0, 10, 3}, {0, 2, 9}}, line = {{0, 10}, {0, 10}}, none = {{}, {}};
+        int[][][] each = {square, diamond, corner, notch, slant, line, none};
+        String[] names = {"square", "diamond", "corner", "notch", "slant", "line", "none"};
+        for (int i = 0; i < each.length; i++) {
+            Polygon p = new Polygon(each[i][0], each[i][1], each[i][0].length);
+            out.put("Polygon " + names[i], p);
+            out.put("GeneralPath " + names[i], new GeneralPath(p));
+        }
+        for (int rule : new int[] {PathIterator.WIND_EVEN_ODD, PathIterator.WIND_NON_ZERO}) {
+            GeneralPath ring = new GeneralPath(rule);
+            ring.append(new Rectangle(0, 0, 10, 10), false);
+            ring.append(new Rectangle(3, 3, 4, 4), false);
+            out.put("GeneralPath ring by rule " + rule, ring);
+        }
+        GeneralPath open = new GeneralPath();
+        open.moveTo(0f, 0f); open.lineTo(10f, 0f); open.lineTo(10f, 10f);
+        out.put("GeneralPath left open", open);
+        out.put("Ellipse2D", new Ellipse2D.Double(0, 0, 10, 8));
+        out.put("Ellipse2D of no size", new Ellipse2D.Double(3, 3, 0, 0));
+        return out;
+    }
+}
