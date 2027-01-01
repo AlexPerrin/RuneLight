@@ -725,6 +725,29 @@ public class ApiProbePlugin extends Plugin {
                 ev + "; cycle " + cycle + " at x/y/z " + pr.getX() + "," + pr.getY() + "," + pr.getZ());
         };
     }
+
+    static final int STILL_TICKS = 10;  // a map that has not moved for as many game ticks stays where it is
+
+    interface Arrived { void run(net.runelite.api.Point at) throws Exception; }
+
+    /**
+     * Sets the world map's target; `then` gets the position once it is the target, or once it stays elsewhere. The game takes
+     * it a step nearer each time it passes over the open map (Ghidra 0x5c6ee8), and a game tick may come after any number of those.
+     */
+    void moveMap(Row row, net.runelite.api.worldmap.WorldMap m, net.runelite.api.Point to, Arrived then) {
+        m.setWorldMapPositionTarget(new WorldPoint(to.getX(), to.getY(), client.getTopLevelWorldView().getPlane()));
+        later(row, arrived(row, m, to, m.getWorldMapPosition(), 0, then));
+    }
+
+    private Check arrived(Row row, net.runelite.api.worldmap.WorldMap m, net.runelite.api.Point to, net.runelite.api.Point was, int still, Arrived then) {
+        return () -> {
+            net.runelite.api.Point at = m.getWorldMapPosition();
+            int unmoved = same(was, at) ? still + 1 : 0;
+            if (to.equals(at) || unmoved == STILL_TICKS) then.run(at);
+            else later(row, arrived(row, m, to, at, unmoved, then));
+        };
+    }
+
     static final Map<String, Special> SPECIAL = new HashMap<>();
     static {
         // Hint arrows: set, observe hasHintArrow and its target, clear, observe it gone.
@@ -1534,23 +1557,17 @@ public class ApiProbePlugin extends Plugin {
                 p.set(row, before == null && s != null && s.getId() == src.getId() ? "pass" : "mismatch", "local player's spot anims slot " + slot + ": " + describe(before) + " -> put " + describe(src) + " -> " + describe(s) + " (removed again)");
             });
         });
-        // The world map's display position: the game moves it to the target on its next cycle while the map is open.
+        // The world map's display position: set 8 tiles off, read there, and back to where it was.
         SPECIAL.put("WorldMap.setWorldMapPositionTarget1", (p, row, inst) -> {
             net.runelite.api.worldmap.WorldMap m = (net.runelite.api.worldmap.WorldMap) inst;
             net.runelite.api.Point old = m.getWorldMapPosition();
             if (old == null) { p.set(row, "mismatch", "no world map position (the map was not opened since the app started)"); return; }
-            int plane = p.client.getTopLevelWorldView().getPlane();
-            m.setWorldMapPositionTarget(new WorldPoint(old.getX() + 8, old.getY() + 8, plane));
-            p.later(row, () -> {
-                net.runelite.api.Point read = m.getWorldMapPosition();
-                m.setWorldMapPositionTarget(new WorldPoint(old.getX(), old.getY(), plane));
-                p.later(row, () -> {
-                    net.runelite.api.Point back = m.getWorldMapPosition();
-                    boolean ok = read != null && read.getX() == old.getX() + 8 && read.getY() == old.getY() + 8 && old.equals(back);
-                    p.set(row, ok ? "pass" : "mismatch", "position " + old + " -> target +8,+8 -> next tick " + read + " -> restored " + back
-                        + (ok ? "" : " (the game moves it only while the world map is open)"));
-                });
-            });
+            net.runelite.api.Point to = new net.runelite.api.Point(old.getX() + 8, old.getY() + 8);
+            p.moveMap(row, m, to, read -> p.moveMap(row, m, old, back -> {
+                boolean ok = to.equals(read) && old.equals(back);
+                p.set(row, ok ? "pass" : "mismatch", "position " + old + " -> target +8,+8 -> " + read + " -> restored " + back
+                    + (ok ? "" : " (a position short of its target stayed for " + STILL_TICKS + " ticks; the game moves it only while the world map is open)"));
+            }));
         });
         // Sub-ops: set, read back with getSubOps, restore (the host's entry removed when there was none).
         SPECIAL.put("Widget.setSubOp3", (p, row, inst) -> {
