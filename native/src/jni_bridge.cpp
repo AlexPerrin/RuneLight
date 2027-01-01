@@ -1140,8 +1140,8 @@ jintArray n_player_position(JNIEnv* env, jclass) {
     return arr;
 }
 
-// NPC/player snapshots: 6 ints of identity/position, then the actor state (see Native.java).
-constexpr int kActorStride = 36;
+// NPC/player snapshots: 6 ints of identity/position, the actor state, then the serial (see Native.java).
+constexpr int kActorStride = 37;
 void pack_actor(std::vector<jint>& v, const game::ActorState& a) {
     v.insert(v.end(), {a.animation, a.animation_frame, a.orientation, a.current_orientation, a.interacting, a.overhead_cycle});
     v.insert(v.end(), a.pose, a.pose + 8);
@@ -1167,6 +1167,7 @@ jobjectArray n_npcs(JNIEnv* env, jclass) {
         const game::Npc& npc = npcs[i];
         packed.insert(packed.end(), {npc.index, npc.id, npc.fine_x, npc.fine_y, npc.world_x, npc.world_y});
         pack_actor(packed, npc.actor);
+        packed.push_back(npc.serial);
         jstring name = env->NewStringUTF(npc.name.c_str());
         env->SetObjectArrayElement(names, i, name);
         env->DeleteLocalRef(name);
@@ -1961,6 +1962,7 @@ jobjectArray n_players(JNIEnv* env, jclass) {
         const game::PlayerInfo& p = players[i];
         packed.insert(packed.end(), {p.index, p.local ? 1 : 0, p.fine_x, p.fine_y, p.world_x, p.world_y});
         pack_actor(packed, p.actor);
+        packed.push_back(p.serial);
         jstring name = env->NewStringUTF(p.name.c_str());
         env->SetObjectArrayElement(names, i, name);
         env->DeleteLocalRef(name);

@@ -144,7 +144,7 @@ public class AndroidNPC extends NPCStub {
     int animation = -1, animationFrame = -1, orientation, currentOrientation, interacting = -1, overheadCycle;
     String overheadText;
 
-    static final int CHANGED_ANIMATION = 1, CHANGED_INTERACTING = 2, CHANGED_OVERHEAD = 4, CHANGED_HITSPLAT = 8;
+    static final int CHANGED_ANIMATION = 1, CHANGED_INTERACTING = 2, CHANGED_OVERHEAD = 4, CHANGED_HITSPLAT = 8, CHANGED_ID = 16;
     // Head bar (first bar's last update; -1 without one) and hitmark slots from the snapshot.
     int healthRatio = -1, healthScale = -1;
     final int[] hitsplatSlots = {-1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1};

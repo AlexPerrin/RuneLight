@@ -14,13 +14,13 @@ enum class EventType {
     GameTick,          // a SERVER_TICK_END arrived (once per 600 ms game tick)
     GameStateChanged,  // a = new state (RuneLite GameState value), b = old state
     VarbitChanged,     // a = varp id, b = new value (any varp write, server or script)
-    NpcSpawned,        // a = NPC index, b = NPC id
-    NpcDespawned,      // a = NPC index, b = NPC id
+    NpcSpawned,        // a = NPC index, b = its serial (game::Npc)
+    NpcDespawned,      // a = NPC index, b = its serial
     ChatMessage,       // a = message id (see message()), b = type
     WidgetLoaded,      // a = interface group id
     WidgetClosed,      // a = interface group id
-    PlayerSpawned,     // a = player index
-    PlayerDespawned,   // a = player index
+    PlayerSpawned,     // a = player index, b = its serial (game::PlayerInfo)
+    PlayerDespawned,   // a = player index, b = its serial
     ItemContainerChanged,  // a = inventory id
     StatChanged,       // a = skill index
     MenuOpened,        // the long-press menu was shown (entries: game::read_menu())

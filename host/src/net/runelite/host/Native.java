@@ -386,11 +386,12 @@ final class Native {
      * {index, id, localX, localY, worldX, worldY} per NPC: local is the drawn position, world the server's tile.
      */
     /**
-     * {int[] packed, String[] names, String[] overhead texts}; 22 ints per NPC: index, id, fine x, fine y,
+     * {int[] packed, String[] names, String[] overhead texts}; 37 ints per NPC: index, id, fine x, fine y,
      * world x, world y, animation, animation frame, orientation, current orientation, interacting
      * (NPC index or player index + 32768, -1 none), overhead cycle, 8 pose animations (idle, idle
      * rotate left/right, walk, walk 180/left/right, run), pose animation, pose frame, health ratio, health
-     * scale (-1 without a head bar), 4 hitmark slots {type, amount, end cycle} (-1 empty) = 36. players() is the same with
+     * scale (-1 without a head bar), 4 hitmark slots {type, amount, end cycle} (-1 empty),
+     * and the serial: one per stay in the list, the `b` of the actor's spawn and despawn events. players() is the same with
      * `local` (1/0) in place of id.
      */
     static native Object[] npcs();
