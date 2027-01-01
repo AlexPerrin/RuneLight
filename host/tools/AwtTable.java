@@ -87,6 +87,13 @@ public class AwtTable {
                 if (a == two[1]) paths.put(n, a);
             }
         }
+        Map<String, Shape> curves = curves();
+        for (Map.Entry<String, Shape> s : curves.entrySet()) {
+            for (double x = -2; x <= 12; x += .5) for (double y = -2; y <= 12; y += .5)
+                row(s.getKey() + ".contains(" + x + ", " + y + ")", s.getValue().contains(x, y));
+            for (double[] r : all) both(s.getKey(), s.getValue(), new Rectangle2D.Double(r[0], r[1], r[2], r[3]));
+        }
+        paths.putAll(curves);
         for (Map.Entry<String, Shape> s : paths.entrySet())
             for (int x = -2; x <= 12; x++) for (int y = -2; y <= 12; y++) for (int w = -1; w <= 12; w++) for (int h = -1; h <= 12; h++)
                 both(s.getKey(), s.getValue(), new Rectangle(x, y, w, h));
@@ -128,6 +135,35 @@ public class AwtTable {
         out.put("GeneralPath left open", open);
         out.put("Ellipse2D", new Ellipse2D.Double(0, 0, 10, 8));
         out.put("Ellipse2D of no size", new Ellipse2D.Double(3, 3, 0, 0));
+        return out;
+    }
+
+    /**
+     * Paths with quadTo and curveTo. Their numbers are broken so that no half and no whole one lies on a curve: of a point on it, and of a
+     * rectangle it only touches with a side or a corner, desktop says what its own rounding left, and no row here asks that.
+     */
+    private static Map<String, Shape> curves() {
+        Map<String, Shape> out = new LinkedHashMap<>();
+        for (int rule : new int[] {PathIterator.WIND_EVEN_ODD, PathIterator.WIND_NON_ZERO}) {
+            GeneralPath hill = new GeneralPath(rule), circle = new GeneralPath(rule), snake = new GeneralPath(rule), loop = new GeneralPath(rule), mixed = new GeneralPath(rule);
+            hill.moveTo(.3, 9.7); hill.quadTo(5.2, -8.9, 9.8, 9.6); hill.closePath();
+            double c = 5.1, r = 4.3, k = r * .5523;
+            circle.moveTo(c + r, c);
+            circle.curveTo(c + r, c + k, c + k, c + r, c, c + r);
+            circle.curveTo(c - k, c + r, c - r, c + k, c - r, c);
+            circle.curveTo(c - r, c - k, c - k, c - r, c, c - r);
+            circle.curveTo(c + k, c - r, c + r, c - k, c + r, c);
+            snake.moveTo(.2, 4.9); snake.curveTo(3.3, -11.7, 6.4, 22.3, 9.9, 5.3);   // left open
+            loop.moveTo(1.1, 9.3); loop.curveTo(19.7, -6.1, -9.9, -5.7, 9.2, 9.1); loop.closePath();
+            mixed.moveTo(.4, .3); mixed.quadTo(12.6, 1.7, 8.3, 8.9); mixed.lineTo(5.3, 5.7); mixed.curveTo(-3.7, 14.2, 4.6, 3.1, -.7, 6.2); mixed.closePath();
+            mixed.moveTo(2.6, 2.3); mixed.quadTo(7.1, 2.9, 4.7, 4.6);   // a second part, inside the first
+            String by = " by rule " + rule;
+            out.put("GeneralPath quadTo hill" + by, hill);
+            out.put("GeneralPath curveTo circle" + by, circle);
+            out.put("GeneralPath curveTo snake" + by, snake);
+            out.put("GeneralPath curveTo loop" + by, loop);
+            out.put("GeneralPath quadTo and curveTo" + by, mixed);
+        }
         return out;
     }
 }

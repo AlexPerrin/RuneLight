@@ -59,7 +59,7 @@ public class GeneralPath implements Shape, Cloneable {
     }
     @Override public Rectangle getBounds() { return getBounds2D().getBounds(); }
 
-    /** Even-odd / non-zero test on the polygon formed by segment end points. */
+    /** Even-odd / non-zero test: the turns of the outline, its curves as they bend, about the point. */
     @Override public boolean contains(double px, double py) {
         int winding = 0;
         double sx = 0, sy = 0, lx = 0, ly = 0;
@@ -72,8 +72,10 @@ public class GeneralPath implements Shape, Cloneable {
                     winding += cross(lx, ly, sx, sy, px, py);
                     sx = lx = coords[ci]; sy = ly = coords[ci + 1]; ci += 2; continue;
                 case PathIterator.SEG_LINETO: x = coords[ci]; y = coords[ci + 1]; ci += 2; break;
-                case PathIterator.SEG_QUADTO: x = coords[ci + 2]; y = coords[ci + 3]; ci += 4; break;
-                case PathIterator.SEG_CUBICTO: x = coords[ci + 4]; y = coords[ci + 5]; ci += 6; break;
+                case PathIterator.SEG_QUADTO: case PathIterator.SEG_CUBICTO:
+                    int n = t == PathIterator.SEG_QUADTO ? 4 : 6;
+                    winding += curve(lx, ly, coords, ci, n, px, py);
+                    ci += n; lx = coords[ci - 2]; ly = coords[ci - 1]; continue;
                 case PathIterator.SEG_CLOSE: x = sx; y = sy; break;
             }
             winding += cross(lx, ly, x, y, px, py);
@@ -92,7 +94,66 @@ public class GeneralPath implements Shape, Cloneable {
         return 0;
     }
 
-    /** Whether an edge of the shape (the line between a segment's end points, as contains takes it) passes inside the rectangle: touching its edge is not inside. */
+    /** What cross says of a curve: where each of its rising and falling parts is level with the point, and whether that is beside it. */
+    private static int curve(double x0, double y0, double[] c, int at, int n, double px, double py) {
+        double[] x = polynomial(x0, c, at, n), y = polynomial(y0, c, at + 1, n), turns = turns(y);
+        int winding = 0;
+        for (int i = 1; i < turns.length; i++) {
+            boolean from = value(y, turns[i - 1]) <= py, to = value(y, turns[i]) <= py;
+            if (from != to && value(x, where(y, py, turns[i - 1], turns[i])) > px) winding += from ? 1 : -1;
+        }
+        return winding;
+    }
+
+    /** Whether a curve passes inside the rectangle: cut where it meets the lines of the four sides, 12 times at most, each part is all inside or all outside. */
+    private static boolean curveCrosses(double x0, double y0, double[] c, int n, double x1, double y1, double x2, double y2) {
+        double[] x = polynomial(x0, c, 0, n), y = polynomial(y0, c, 1, n), cuts = new double[14];   // both ends, and at most three for each side
+        cuts[1] = 1;
+        int count = cuts(y, y2, cuts, cuts(y, y1, cuts, cuts(x, x2, cuts, cuts(x, x1, cuts, 2))));
+        Arrays.sort(cuts, 0, count);
+        for (int i = 1; i < count; i++) {
+            double t = (cuts[i - 1] + cuts[i]) / 2, px = value(x, t), py = value(y, t);
+            if (px > x1 && px < x2 && py > y1 && py < y2) return true;
+        }
+        return false;
+    }
+
+    private static int cuts(double[] p, double v, double[] out, int count) {
+        double[] turns = turns(p);
+        for (int i = 1; i < turns.length; i++)
+            if (value(p, turns[i - 1]) <= v != value(p, turns[i]) <= v) out[count++] = where(p, v, turns[i - 1], turns[i]);
+        return count;
+    }
+
+    /** One coordinate of a curve of n / 2 points after its start, by powers of t from 0 to 1, and its value at 1. */
+    private static double[] polynomial(double a, double[] c, int at, int n) {
+        double b = c[at], d = c[at + 2];
+        if (n == 4) return new double[] {a, 2 * (b - a), a - 2 * b + d, 0, d};
+        double e = c[at + 4];
+        return new double[] {a, 3 * (b - a), 3 * (a - 2 * b + d), e - a + 3 * (b - d), e};
+    }
+    private static double value(double[] p, double t) { return t == 1 ? p[4] : ((p[3] * t + p[2]) * t + p[1]) * t + p[0]; }
+
+    /** 0, where the polynomial turns (its derivative's roots, two at most), and 1: between two of them it only rises or only falls. */
+    private static double[] turns(double[] p) {
+        double a = 3 * p[3], b = 2 * p[2], root = Math.sqrt(b * b - 4 * a * p[1]), q = -(b + Math.copySign(root, b)) / 2, s = q / a, t = p[1] / q;
+        boolean one = s > 0 && s < 1, two = t > 0 && t < 1;
+        return one && two ? new double[] {0, Math.min(s, t), Math.max(s, t), 1} : one || two ? new double[] {0, one ? s : t, 1} : new double[] {0, 1};
+    }
+
+    /** Where the polynomial passes v between two turns: at one of them, or by sixty halvings, which leave less than a double tells apart near 1. */
+    private static double where(double[] p, double v, double from, double to) {
+        if (value(p, from) == v) return from;
+        if (value(p, to) == v) return to;
+        boolean below = value(p, from) <= v;
+        for (int i = 0; i < 60; i++) {
+            double mid = (from + to) / 2;
+            if (value(p, mid) <= v == below) from = mid; else to = mid;
+        }
+        return to;
+    }
+
+    /** Whether an edge of the shape (a line, or a curve as it bends) passes inside the rectangle: touching its edge is not inside. */
     public static boolean crosses(Shape s, double x, double y, double w, double h) {
         double[] c = new double[6];
         double sx = 0, sy = 0, lx = 0, ly = 0;
@@ -103,8 +164,13 @@ public class GeneralPath implements Shape, Cloneable {
                 sx = lx = c[0]; sy = ly = c[1];
                 continue;
             }
-            int end = t == PathIterator.SEG_CUBICTO ? 4 : t == PathIterator.SEG_QUADTO ? 2 : 0;
-            double ex = t == PathIterator.SEG_CLOSE ? sx : c[end], ey = t == PathIterator.SEG_CLOSE ? sy : c[end + 1];
+            if (t == PathIterator.SEG_QUADTO || t == PathIterator.SEG_CUBICTO) {
+                int n = t == PathIterator.SEG_QUADTO ? 4 : 6;
+                if (curveCrosses(lx, ly, c, n, x, y, x + w, y + h)) return true;
+                lx = c[n - 2]; ly = c[n - 1];
+                continue;
+            }
+            double ex = t == PathIterator.SEG_CLOSE ? sx : c[0], ey = t == PathIterator.SEG_CLOSE ? sy : c[1];
             if (crosses(lx, ly, ex, ey, x, y, x + w, y + h)) return true;
             lx = ex; ly = ey;
         }
