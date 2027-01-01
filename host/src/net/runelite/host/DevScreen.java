@@ -175,7 +175,7 @@ final class DevScreen {
                 if (lines != null) for (net.runelite.api.widgets.Widget l : lines) {
                     if (l == null || l.getType() != 4 || l.isSelfHidden() || l.getText().trim().isEmpty()) continue;
                     Rectangle b = l.getBounds();
-                    if (b.width > 0 && b.height > 0 && b.y >= seen.y && b.y + b.height <= seen.y + seen.height) out.put("chat " + child + ":" + l.getIndex(), new Rect(b.x, b.y, b.x + b.width, b.y + b.height));
+                    if (seen.contains(b)) out.put("chat " + child + ":" + l.getIndex(), new Rect(b.x, b.y, b.x + b.width, b.y + b.height));
                 }
             }
             return out;

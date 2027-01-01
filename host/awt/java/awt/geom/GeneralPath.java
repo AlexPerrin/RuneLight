@@ -92,6 +92,33 @@ public class GeneralPath implements Shape, Cloneable {
         return 0;
     }
 
+    /** Whether an edge of the shape (the line between a segment's end points, as contains takes it) passes inside the rectangle: touching its edge is not inside. */
+    public static boolean crosses(Shape s, double x, double y, double w, double h) {
+        double[] c = new double[6];
+        double sx = 0, sy = 0, lx = 0, ly = 0;
+        for (PathIterator it = s.getPathIterator(null); !it.isDone(); it.next()) {
+            int t = it.currentSegment(c);
+            if (t == PathIterator.SEG_MOVETO) {
+                if (crosses(lx, ly, sx, sy, x, y, x + w, y + h)) return true;
+                sx = lx = c[0]; sy = ly = c[1];
+                continue;
+            }
+            int end = t == PathIterator.SEG_CUBICTO ? 4 : t == PathIterator.SEG_QUADTO ? 2 : 0;
+            double ex = t == PathIterator.SEG_CLOSE ? sx : c[end], ey = t == PathIterator.SEG_CLOSE ? sy : c[end + 1];
+            if (crosses(lx, ly, ex, ey, x, y, x + w, y + h)) return true;
+            lx = ex; ly = ey;
+        }
+        return crosses(lx, ly, sx, sy, x, y, x + w, y + h);
+    }
+
+    /** The line's box overlaps the rectangle's inside, and corners of the rectangle lie on both sides of the line. */
+    private static boolean crosses(double ax, double ay, double bx, double by, double x1, double y1, double x2, double y2) {
+        if (Math.max(ax, bx) <= x1 || Math.min(ax, bx) >= x2 || Math.max(ay, by) <= y1 || Math.min(ay, by) >= y2) return false;
+        double dx = bx - ax, dy = by - ay;
+        double a = dx * (y1 - ay), b = dx * (y2 - ay), c = dy * (x1 - ax), d = dy * (x2 - ax);
+        return Math.min(a, b) < Math.max(c, d) && Math.max(a, b) > Math.min(c, d);
+    }
+
     @Override public PathIterator getPathIterator(AffineTransform at) {
         return new PathIterator() {
             int ti, ci;

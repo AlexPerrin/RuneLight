@@ -50,6 +50,17 @@ public class Polygon implements Shape {
         }
         return in;
     }
+    @Override public boolean contains(double x, double y, double w, double h) { return Shape.super.contains(x, y, w, h) && !endsAt(x, y, h); }
+    @Override public boolean intersects(double x, double y, double w, double h) {
+        return getBounds().intersects(x, y, w, h) && (Shape.super.intersects(x, y, w, h) || endsAt(x, y, h));
+    }
+    /** Desktop's Polygon, unlike its paths, takes a level edge that ends at the rectangle's left side for one that goes in. */
+    private boolean endsAt(double x, double y, double h) {
+        for (int i = 0, j = npoints - 1; i < npoints; j = i++) {
+            if (ypoints[i] == ypoints[j] && ypoints[i] > y && ypoints[i] < y + h && Math.max(xpoints[i], xpoints[j]) == x) return true;
+        }
+        return false;
+    }
     public boolean contains(int x, int y) { return contains((double) x, (double) y); }
     public boolean contains(Point p) { return contains(p.x, p.y); }
     @Override public PathIterator getPathIterator(AffineTransform at) {

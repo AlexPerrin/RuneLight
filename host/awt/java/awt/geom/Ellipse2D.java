@@ -33,6 +33,17 @@ public abstract class Ellipse2D implements Shape {
         double nx = (px - getX()) / w - 0.5, ny = (py - getY()) / h - 0.5;
         return nx * nx + ny * ny < 0.25;
     }
+    @Override public boolean contains(double x, double y, double w, double h) {
+        return contains(x, y) && contains(x + w, y) && contains(x, y + h) && contains(x + w, y + h);
+    }
+    @Override public boolean intersects(double x, double y, double w, double h) {
+        if (w <= 0 || h <= 0) return false;
+        double ew = getWidth(), eh = getHeight();
+        if (ew <= 0 || eh <= 0) return false;
+        double x1 = (x - getX()) / ew - 0.5, y1 = (y - getY()) / eh - 0.5;
+        double nx = Math.max(x1, Math.min(0, x1 + w / ew)), ny = Math.max(y1, Math.min(0, y1 + h / eh));   // its point nearest the centre
+        return nx * nx + ny * ny < 0.25;
+    }
     @Override public Rectangle getBounds() { return getBounds2D().getBounds(); }
     @Override public Rectangle2D getBounds2D() { return new Rectangle2D.Double(getX(), getY(), getWidth(), getHeight()); }
     @Override public PathIterator getPathIterator(AffineTransform at) {

@@ -17,6 +17,9 @@ CP=$(IFS=:; echo "${HOST_JARS[*]}")
 rm -rf "$OUT/gen" "$OUT/classes" "$OUT/client-classes" "$OUT/awt-classes" "$OUT/awt-shim.jar" "$OUT/resources"
 mkdir -p "$OUT/gen/net/runelite/host" "$OUT/classes" "$OUT/client-classes"
 
+# 0. The app's java.awt answers about its shapes as the JDK's does.
+"$ROOT/host/tools/awt-table.sh"
+
 # 1. Throwing implementations of the API interfaces; host classes override what works.
 for iface in Client Player NPC Projectile GraphicsObject WorldView MessageNode widgets.Widget ItemContainer ItemComposition NPCComposition ObjectComposition Scene Tile EnumComposition; do
     name=${iface##*.}

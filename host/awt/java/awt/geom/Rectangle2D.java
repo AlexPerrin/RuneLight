@@ -64,10 +64,15 @@ public abstract class Rectangle2D implements Shape, Cloneable {
         double x0 = getX(), y0 = getY();
         return x + w > x0 && y + h > y0 && x < x0 + getWidth() && y < y0 + getHeight();
     }
+    @Override public boolean contains(double x, double y, double w, double h) {
+        if (isEmpty() || w <= 0 || h <= 0) return false;
+        double x0 = getX(), y0 = getY();
+        return x >= x0 && y >= y0 && x + w <= x0 + getWidth() && y + h <= y0 + getHeight();
+    }
     @Override public Rectangle getBounds() {
-        int x1 = (int) Math.floor(getMinX()), y1 = (int) Math.floor(getMinY());
-        int x2 = (int) Math.ceil(getMaxX()), y2 = (int) Math.ceil(getMaxY());
-        return new Rectangle(x1, y1, x2 - x1, y2 - y1);
+        if (getWidth() < 0 || getHeight() < 0) return new Rectangle();
+        double x1 = Math.floor(getMinX()), y1 = Math.floor(getMinY());
+        return new Rectangle((int) x1, (int) y1, (int) (Math.ceil(getMaxX()) - x1), (int) (Math.ceil(getMaxY()) - y1));
     }
     @Override public Rectangle2D getBounds2D() { return (Rectangle2D) clone(); }
     @Override public PathIterator getPathIterator(AffineTransform at) {
@@ -77,6 +82,15 @@ public abstract class Rectangle2D implements Shape, Cloneable {
         return p.getPathIterator(at);
     }
     @Override public Object clone() { try { return super.clone(); } catch (CloneNotSupportedException e) { throw new InternalError(e); } }
+    @Override public boolean equals(Object o) {
+        if (!(o instanceof Rectangle2D)) return false;
+        Rectangle2D r = (Rectangle2D) o;
+        return getX() == r.getX() && getY() == r.getY() && getWidth() == r.getWidth() && getHeight() == r.getHeight();
+    }
+    @Override public int hashCode() {
+        return java.lang.Long.hashCode(java.lang.Double.doubleToLongBits(getX()) + java.lang.Double.doubleToLongBits(getY()) * 37
+                + java.lang.Double.doubleToLongBits(getWidth()) * 43 + java.lang.Double.doubleToLongBits(getHeight()) * 47);
+    }
     @Override public String toString() {
         return getClass().getName() + "[x=" + getX() + ",y=" + getY() + ",w=" + getWidth() + ",h=" + getHeight() + "]";
     }
