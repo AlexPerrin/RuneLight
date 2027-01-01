@@ -508,7 +508,8 @@ An "RL" stone at the left edge opens it, with the Shift stone beside it. It is A
 scrolls and flings by a drag, a field brings up the keyboard and the window moves clear of it, and `SafeArea` keeps all of it out of corners,
 cutout and gesture edges. `GameHud` reads where the game's own columns, orbs and tabs are, and the stones and the menu stand clear of them;
 only where the keyboard leaves no such place does the menu lie over the chat's tabs while one types. Whatever can be tapped is 48 dp or more each way. Its frame, stones, scrollbar, switches and font are sprites and
-fonts of the game's cache, read through the client at run time (`GameArt`, `Native.fontGlyphs`): none is in this repo.
+fonts of the game's cache, read through the client at run time (`GameArt`, `Native.fontGlyphs`): none is in this repo. A character the
+game's fonts lack (▾, ✓, →) is drawn from Android's.
 
 What it shows is pages of rows (`Row`), made on the EDT (`Sidebar.rebuild`, when a tap or a plugin may have changed them) and drawn on the
 main thread, which changes only the rows that differ:

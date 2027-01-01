@@ -144,9 +144,20 @@ final class GameArt {
         @Override public int getOpacity() { return PixelFormat.TRANSLUCENT; }
     }
 
-    /** One of the game's fonts: a glyph per character of its own 8-bit set (windows-1252). Sizes in its own pixels. */
+    /**
+     * One of the game's fonts: a glyph per character of its own 8-bit set (windows-1252). Sizes in its own pixels. A character it lacks,
+     * such as the arrows and ticks plugins put on their buttons, is Android's, as desktop takes it from another font.
+     */
     static final class Font {
-        private static final Charset SET = Charset.forName("windows-1252");
+        private static final java.util.Map<Character, Integer> SET = new java.util.HashMap<>();
+        static {
+            byte[] all = new byte[256];
+            for (int i = 0; i < 256; i++) all[i] = (byte) i;
+            String set = new String(all, Charset.forName("windows-1252"));
+            for (int i = 32; i < 256; i++) if (set.charAt(i) != '\ufffd') SET.put(set.charAt(i), i);
+            SET.put('\u00a0', 32);   // a space all the same
+        }
+        private final Paint other = new Paint(Paint.ANTI_ALIAS_FLAG);
         final int height;
         private final int[] advance = new int[256], w = new int[256], h = new int[256], left = new int[256], top = new int[256];
         private final Bitmap glyphs;   // 16 by 16 cells
@@ -170,6 +181,7 @@ final class GameArt {
             glyphs = Bitmap.createBitmap(16 * size, 16 * size, Bitmap.Config.ALPHA_8);
             glyphs.copyPixelsFromBuffer(ByteBuffer.wrap(a));
             paint.setFilterBitmap(false);
+            other.setTextSize(height);
         }
 
         static Font read(int id) {
@@ -177,27 +189,41 @@ final class GameArt {
             return v == null ? null : new Font(v);
         }
 
-        private static byte[] bytes(CharSequence s) { return s.toString().getBytes(SET); }
+        /** The glyph of a character, or -1: the game's font has none. */
+        private int glyph(int ch) {
+            Integer i = ch > 0xffff ? null : SET.get((char) ch);
+            return i == null || i > 32 && w[i] == 0 ? -1 : i;
+        }
+
+        private int advance(int ch) {
+            int i = glyph(ch);
+            return i >= 0 ? advance[i] : ch < 32 ? 0 : (int) Math.ceil(other.measureText(new String(Character.toChars(ch))));
+        }
 
         int width(CharSequence s) {
             int n = 0;
-            for (byte b : bytes(s)) n += advance[b & 255];
+            for (int at = 0, ch; at < s.length(); at += Character.charCount(ch)) n += advance(ch = Character.codePointAt(s, at));
             return n;
         }
 
         /** With the game's shadow: one of its pixels to the right and below, in black. */
         void draw(Canvas c, CharSequence s, int x, int y, int k, int rgb) {
-            byte[] b = bytes(s);
             for (int pass = 1; pass >= 0; pass--) {
-                paint.setColor(pass == 1 ? 0xff000000 : rgb | 0xff000000);
+                int colour = pass == 1 ? 0xff000000 : rgb | 0xff000000;
+                paint.setColor(colour);
                 int at = x + pass * k;
-                for (byte ch : b) {
-                    int i = ch & 255;
-                    if (w[i] > 0 && h[i] > 0) {
+                for (int n = 0, ch; n < s.length(); n += Character.charCount(ch)) {
+                    int i = glyph(ch = Character.codePointAt(s, n));
+                    if (i < 0 && ch >= 32) {
+                        Paint p = new Paint(other);
+                        p.setTextSize(height * k);
+                        p.setColor(colour);
+                        c.drawText(new String(Character.toChars(ch)), at, y + (top['A'] + h['A'] - up + pass) * k, p);
+                    } else if (i >= 0 && w[i] > 0 && h[i] > 0) {
                         int sx = i % 16 * cell, sy = i / 16 * cell, dx = at + left[i] * k, dy = y + (top[i] - up + pass) * k;
                         c.drawBitmap(glyphs, new Rect(sx, sy, sx + w[i], sy + h[i]), new Rect(dx, dy, dx + w[i] * k, dy + h[i] * k), paint);
                     }
-                    at += advance[i] * k;
+                    at += advance(ch) * k;
                 }
             }
         }
@@ -205,20 +231,22 @@ final class GameArt {
         /** Where each line of the text starts and ends, {start, end}, when none is to be wider; a word too long for one is cut. */
         List<int[]> lines(CharSequence s, int width) {
             List<int[]> out = new ArrayList<>();
-            byte[] b = bytes(s);
             int start = 0, n = 0, space = -1;
-            for (int i = 0; i < b.length; i++) {
-                if (b[i] == '\n') { out.add(new int[] {start, i}); start = i + 1; n = 0; space = -1; continue; }
-                n += advance[b[i] & 255];
-                if (b[i] == ' ') space = i;
+            for (int i = 0; i < s.length(); ) {
+                int ch = Character.codePointAt(s, i), next = i + Character.charCount(ch);
+                if (ch == '\n') { out.add(new int[] {start, i}); i = start = next; n = 0; space = -1; continue; }
+                n += advance(ch);
+                if (ch == ' ') space = i;
                 if (n > width && i > start) {
                     int end = space > start ? space : i;
                     out.add(new int[] {start, end});
-                    start = space > start ? space + 1 : i;
-                    i = start - 1; n = 0; space = -1;
+                    i = start = space > start ? space + 1 : i;
+                    n = 0; space = -1;
+                    continue;
                 }
+                i = next;
             }
-            out.add(new int[] {start, b.length});
+            out.add(new int[] {start, s.length()});
             return out;
         }
     }
