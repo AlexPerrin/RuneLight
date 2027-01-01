@@ -835,6 +835,11 @@ final class Sidebar {
                 w.setCallback((Window.Callback) Proxy.newProxyInstance(Sidebar.class.getClassLoader(), new Class<?>[] {Window.Callback.class}, h));
                 Log.i(TAG, "sidebar touch router installed on " + a.getClass().getName());
                 try {
+                    SafeArea.watch(a);
+                } catch (Throwable t) {
+                    Log.e(TAG, "the screen's safe area is not read", t);
+                }
+                try {
                     PromptEnter.install(a);
                 } catch (Throwable t) {
                     Log.e(TAG, "prompt enter hook failed", t);

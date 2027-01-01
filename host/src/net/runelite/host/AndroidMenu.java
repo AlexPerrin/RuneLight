@@ -455,10 +455,11 @@ final class AndroidMenu implements Menu {
                 + net.runelite.client.util.Text.removeTags(e.getTarget())).trim()
                 + (e.subMenu != null && !e.subMenu.added.isEmpty() ? "  >" : "");
         }
-        int canvasH = Host.client().getCanvasHeight();
+        java.awt.Dimension canvas = OverlayRenderer.canvasSize();
+        java.awt.Rectangle safe = SafeArea.of(canvas);
         int y = r.y + r.height;
-        if (y + ROW * labels.length + 8 > canvasH) y = Math.max(0, r.y - ROW * labels.length - 8);
-        Native.pluginMenu(labels, r.x, y, r.width, canvasH);
+        if (y + ROW * labels.length + 8 > safe.y + safe.height) y = Math.max(safe.y, r.y - ROW * labels.length - 8);
+        Native.pluginMenu(labels, r.x, y, r.width, canvas.height);
         Log.i(Host.TAG, "plugin menu entries: " + java.util.Arrays.toString(labels));
     }
 

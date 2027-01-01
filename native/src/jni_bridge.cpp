@@ -773,6 +773,14 @@ void n_plugin_menu(JNIEnv* env, jclass, jobjectArray labels, jint x, jint y, jin
     plugin_menu_set(out, x, y, w, canvas_h);
 }
 jboolean n_menu_close(JNIEnv*, jclass) { return game::menu_close(); }
+void n_overlay_safe(JNIEnv*, jclass, jfloat left, jfloat top, jfloat right, jfloat bottom) { overlay_set_safe(left, top, right, bottom); }
+jfloatArray n_overlay_rects(JNIEnv* env, jclass) {
+    float v[13];
+    overlay_rects(v);
+    jfloatArray arr = env->NewFloatArray(13);
+    env->SetFloatArrayRegion(arr, 0, 13, v);
+    return arr;
+}
 jboolean n_overlay_touch(JNIEnv*, jclass, jint action, jfloat x, jfloat y) { return overlay_touch(action, x, y); }
 // {planes, sizeX, sizeY, heights..., settings...} (layouts in game.h), or null.
 jintArray n_scene_heights(JNIEnv* env, jclass) {
@@ -2351,6 +2359,8 @@ const JNINativeMethod kNatives[] = {
     {"shiftHeld", "()Z", reinterpret_cast<void*>(n_shift_held)},
     {"pluginMenu", "([Ljava/lang/String;IIII)V", reinterpret_cast<void*>(n_plugin_menu)},
     {"menuClose", "()Z", reinterpret_cast<void*>(n_menu_close)},
+    {"overlaySafe", "(FFFF)V", reinterpret_cast<void*>(n_overlay_safe)},
+    {"overlayRects", "()[F", reinterpret_cast<void*>(n_overlay_rects)},
     {"overlayTouch", "(IFF)Z", reinterpret_cast<void*>(n_overlay_touch)},
     {"sceneHeights", "()[I", reinterpret_cast<void*>(n_scene_heights)},
     {"enumDef", "(I)[Ljava/lang/Object;", reinterpret_cast<void*>(n_enum_def)},

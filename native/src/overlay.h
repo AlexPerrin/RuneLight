@@ -8,6 +8,10 @@ void overlay_frame(EGLDisplay display, EGLSurface surface);
 
 // Plugin overlay frames, produced by the Java host on the game thread.
 void overlay_screen_size(int* width, int* height);
+// Shares of the surface's width and height at its left, top, right and bottom where nothing of ours is placed (host SafeArea).
+void overlay_set_safe(float left, float top, float right, float bottom);
+// Surface pixels (x0, y0, x1, y1) of the RL and Shift buttons, the open sidebar and the plugin menu, 0s for one not shown; then the frames drawn.
+void overlay_rects(float out[13]);
 // Back buffer of width*height RGBA (premultiplied) pixels for the producer to fill.
 uint8_t* overlay_back_buffer(int width, int height);
 // Swaps the back buffer in as the displayed frame; width 0 hides plugin overlays.
