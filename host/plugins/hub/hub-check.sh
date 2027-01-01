@@ -4,6 +4,7 @@
 set -euo pipefail
 ROOT=$(cd "$(dirname "$0")/../../.." && pwd)
 . "$ROOT/tools/env.sh"
+. "$ROOT/tools/jars.sh"
 OUT=$(mktemp -d); trap 'rm -rf "$OUT"' EXIT
 mkdir -p "$OUT/stubs/android/util" "$OUT/classes" "$OUT/work"
 cat > "$OUT/stubs/android/util/Log.java" <<'J'
@@ -17,7 +18,7 @@ public final class Log {
 }
 J
 javac -nowarn -d "$OUT/classes" "$OUT/stubs/android/util/Log.java"
-CP=$OUT/classes:$ROOT/re/host/classes:$ROOT/re/host/resources:$(ls "$ROOT"/re/runelite/*.jar | grep -v slf4j-simple | paste -sd:):${ANDROID_JAR:-$ANDROID_SDK/platforms/android-37.0/android.jar}
+CP=$OUT/classes:$ROOT/re/host/classes:$ROOT/re/host/resources:$(IFS=:; echo "${HOST_JARS[*]}"):${ANDROID_JAR:-$ANDROID_SDK/platforms/android-37.0/android.jar}
 javac -nowarn -cp "$CP" -d "$OUT/classes" "$ROOT/host/plugins/hub/HubCheck.java"
 "$ROOT/host/plugins/hub/test/build.sh" "$OUT/hub"
 java -cp "$CP" net.runelite.host.HubCheck "$OUT/work" "$OUT/hub"

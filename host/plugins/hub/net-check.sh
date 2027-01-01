@@ -7,7 +7,7 @@
 set -euo pipefail
 ROOT=$(cd "$(dirname "$0")/../../.." && pwd)
 . "$ROOT/tools/env.sh"
-RL=$ROOT/re/runelite
+. "$ROOT/tools/jars.sh"
 OUT=$(mktemp -d)
 trap 'rm -rf "$OUT"' EXIT
 mkdir -p "$OUT/src/net/runelite/host" "$OUT/src/android/util"
@@ -22,7 +22,7 @@ public final class Log {
     public static int i(String tag, String line) { LINES.add(tag + ": " + line); return 0; }
 }
 J
-CP=$RL/okhttp-3.14.9.jar:$RL/okio-1.17.2.jar:$RL/jsr305-3.0.2.jar:$RL/guava-23.2-jre.jar:${D8_JAR:-$ANDROID_SDK/build-tools/36.0.0/lib/d8.jar}
+CP=$(jar_of okhttp):$(jar_of okio):$(jar_of jsr305):$(jar_of guava):${D8_JAR:-$ANDROID_SDK/build-tools/36.0.0/lib/d8.jar}
 mapfile -t gate < <(find "$ROOT/host/src/okhttp3" "$OUT/src" -name '*.java' 2>/dev/null)
 javac -nowarn -XDsuppressNotes -cp "$CP" -d "$OUT/classes" "${gate[@]}" "$ROOT"/host/src/net/runelite/host/Net{Guard,Scan}.java "$ROOT/host/src/net/runelite/host/HubSites.java" "$ROOT/host/plugins/hub/NetCheck.java"
 cp "$ROOT/host/plugins/vetted-jars.txt" "$OUT/classes/"

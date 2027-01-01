@@ -494,9 +494,11 @@ public class AndroidClient extends ClientStub {
         return createProjectile(id, net.runelite.api.coords.WorldPoint.fromLocal(wv, startX, startY, plane), startHeight, null,
                 net.runelite.api.coords.WorldPoint.fromLocal(wv, targetX, targetY, plane), endHeight, target, startCycle, endCycle, slope, 0);
     }
-    /** The game's ambient (loc) sound list (AmbientSounds). */
-    final AmbientSounds ambientSounds = new AmbientSounds();
-    @Override public net.runelite.api.Deque<net.runelite.api.AmbientSoundEffect> getAmbientSoundEffects() { return ambientSounds; }
+    @Override public net.runelite.api.Deque<net.runelite.api.AmbientSoundEffect> getAmbientSoundEffects() { return worldView.getAmbientSoundEffects(); }
+    @Override public net.runelite.api.AmbientSoundComposition getAmbientSound() { return worldView.ambientSounds.area(); }
+    @Override public void setAmbientSound(net.runelite.api.AmbientSoundComposition sound) { worldView.ambientSounds.setArea(sound); }
+    /** The app has no sign-in at Jagex: there is no session to take a character of. */
+    @Override public void switchJagexAccount(String sessionId, String characterId, String displayName) {}
     /** Desktop's world-map loading percentage; the mobile world map isn't modelled. */
     private int expandedMapLoading;
     @Override public int getExpandedMapLoading() { return expandedMapLoading; }
@@ -1330,7 +1332,6 @@ public class AndroidClient extends ClientStub {
             w.setTypes(net.runelite.api.WorldType.fromMask(info[1]));
             w.setPlayerCount(info[2]);
             w.setLocation(info[3]);
-            w.setIndex(info[5]);
             w.setAddress((String) e[0]);
             w.setActivity((String) e[1]);
             out[i] = w;

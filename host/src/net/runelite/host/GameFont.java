@@ -24,13 +24,14 @@ final class GameFont implements net.runelite.api.FontTypeFace {
      * Desktop's Font.drawLines into the Rasterizer's pixels (AndroidRender BUFFER, the copy of the captured frame;
      * the screen is the game's GPU frame): lines split at {@code <br>} and wrapped to the width, aligned
      * (x 0 left, 1 centre, 2 right; y 0 top, 1 middle, 2 bottom), shadow -1 for none, alpha 0..256 (256 or 0
-     * opaque). The glyphs are RuneLite's bundled RuneScape TTF of the game font's style, not the game's sprite font.
+     * opaque), crop keeps what is drawn inside the box. The glyphs are RuneLite's bundled RuneScape TTF of the game font's style, not the game's sprite font.
      */
-    @Override public void drawWidgetText(String text, int x, int y, int width, int height, int rgb, int shadow, int alpha, int xAlign, int yAlign, int lineHeight) {
+    @Override public void drawWidgetText(String text, int x, int y, int width, int height, int rgb, int shadow, int alpha, int xAlign, int yAlign, int lineHeight, boolean crop) {
         if (text == null || text.isEmpty()) return;
         java.awt.Graphics2D g = AndroidRender.rasterGraphics();
         try {
             g.setFont(awtFont());
+            if (crop) g.clipRect(x, y, width, height);
             java.awt.FontMetrics fm = g.getFontMetrics(g.getFont());
             int asc = getBaseline(), base = asc > 0 ? asc : fm.getAscent();
             if (lineHeight == 0) lineHeight = base;

@@ -1392,6 +1392,30 @@ jintArray n_collision_flags(JNIEnv* env, jclass, jint plane, jint size) {
     if (out) env->SetIntArrayRegion(out, 0, static_cast<jsize>(f.size()), f.data());
     return out;
 }
+jintArray n_ambient_sound(JNIEnv* env, jclass) {
+    if (!require_client_thread(env, "ambientSound")) return nullptr;
+    game::ServerAmbientSound s = game::server_ambient_sound();
+    if (s.id < 0) return nullptr;
+    std::vector<jint> packed{s.id};
+    auto add = [&packed](const std::vector<int32_t>& ids) {
+        packed.push_back(static_cast<jint>(ids.size()));
+        packed.insert(packed.end(), ids.begin(), ids.end());
+    };
+    add(s.sounds);
+    for (const auto& r : s.randoms) add(r);
+    jintArray out = env->NewIntArray(static_cast<jsize>(packed.size()));
+    if (out) env->SetIntArrayRegion(out, 0, static_cast<jsize>(packed.size()), packed.data());
+    return out;
+}
+jboolean n_ambient_sound_set(JNIEnv* env, jclass, jint id) {
+    return require_client_thread(env, "ambientSoundSet") && game::set_server_ambient_sound(id);
+}
+jboolean n_ambient_random_set(JNIEnv* env, jclass, jlong obj, jint index, jintArray ids) {
+    if (!require_client_thread(env, "ambientRandomSet") || !ids) return false;
+    std::vector<int32_t> v(static_cast<size_t>(env->GetArrayLength(ids)));
+    env->GetIntArrayRegion(ids, 0, static_cast<jsize>(v.size()), v.data());
+    return game::set_ambient_random(static_cast<uintptr_t>(obj), index, v);
+}
 jboolean n_ambient_clear(JNIEnv* env, jclass) { return require_client_thread(env, "ambientClear") && game::ambient_clear(); }
 jboolean n_ambient_remove(JNIEnv* env, jclass, jlong obj) {
     return require_client_thread(env, "ambientRemove") && game::ambient_remove(static_cast<uintptr_t>(obj));
@@ -2154,6 +2178,9 @@ const JNINativeMethod kNatives[] = {
     {"projectileSetEndCycle", "(JI)Z", reinterpret_cast<void*>(n_projectile_set_end_cycle)},
     {"projectileCreate", "([I)J", reinterpret_cast<void*>(n_projectile_create)},
     {"graphicsObjectFinish", "(J)Z", reinterpret_cast<void*>(n_graphics_object_finish)},
+    {"ambientSound", "()[I", reinterpret_cast<void*>(n_ambient_sound)},
+    {"ambientSoundSet", "(I)Z", reinterpret_cast<void*>(n_ambient_sound_set)},
+    {"ambientRandomSet", "(JI[I)Z", reinterpret_cast<void*>(n_ambient_random_set)},
     {"ambientClear", "()Z", reinterpret_cast<void*>(n_ambient_clear)},
     {"ambientRestore", "(J)Z", reinterpret_cast<void*>(n_ambient_restore)},
     {"ambientRemove", "(J)Z", reinterpret_cast<void*>(n_ambient_remove)},

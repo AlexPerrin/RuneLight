@@ -4,7 +4,6 @@ import android.util.Log;
 import com.google.inject.Injector;
 import com.google.inject.Key;
 import com.google.inject.Module;
-import java.lang.reflect.Method;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collection;
@@ -20,8 +19,6 @@ import net.runelite.client.config.ConfigManager;
 import net.runelite.client.config.RuneLiteConfig;
 import net.runelite.client.eventbus.EventBus;
 import net.runelite.client.events.PluginChanged;
-import net.runelite.client.task.Schedule;
-import net.runelite.client.task.ScheduledMethod;
 import net.runelite.client.task.Scheduler;
 import net.runelite.client.util.GameEventManager;
 import net.runelite.host.Host;
@@ -158,10 +155,7 @@ public class PluginManager {
             plugin.startUp();
             injector.getInstance(GameEventManager.class).simulateGameEvents(plugin);  // what is in the scene already, when it starts in the game
             eventBus.register(plugin);
-            for (Method m : plugin.getClass().getMethods()) {
-                Schedule s = m.getAnnotation(Schedule.class);
-                if (s != null) scheduler().addScheduledMethod(new ScheduledMethod(s, m, plugin, null));
-            }
+            scheduler().register(plugin);
             Log.i(Host.TAG, "started plugin " + plugin.getName());
             eventBus.post(new PluginChanged(plugin, true));
             return true;
@@ -177,8 +171,7 @@ public class PluginManager {
 
     public boolean stopPlugin(Plugin plugin) throws PluginInstantiationException {
         if (!active.remove(plugin)) return false;
-        for (ScheduledMethod m : new ArrayList<>(scheduler().getScheduledMethods()))
-            if (m.getObject() == plugin) scheduler().removeScheduledMethod(m);
+        scheduler().unregister(plugin);
         eventBus.unregister(plugin);
         try {
             plugin.shutDown();

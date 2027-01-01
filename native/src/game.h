@@ -775,6 +775,16 @@ struct GraphicsObjectInfo {
 };
 std::vector<GraphicsObjectInfo> graphics_objects();  // game thread only  // game thread only; false if obj isn't listed
 std::vector<AmbientSound> ambient_sounds();
+// The one ambient sound the server plays (AMBIENTSOUND_START / _STOP). id -1 = none. Game thread only.
+struct ServerAmbientSound {
+    int32_t id = -1;
+    std::vector<int32_t> sounds;                // each loops
+    std::vector<std::vector<int32_t>> randoms;  // of each, one at random now and then
+};
+ServerAmbientSound server_ambient_sound();
+bool set_server_ambient_sound(int id);  // -1 stops it at once
+// Writes the ids of a random sound: of the live ambient sound obj, or (obj 0) of the server's at index.
+bool set_ambient_random(uintptr_t obj, int index, const std::vector<int32_t>& ids);
 bool ambient_clear();
 // Moves one live entry to the pending vector (as 0x4bb16c does for all of them). Game thread.
 bool ambient_remove(uintptr_t obj);

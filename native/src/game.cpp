@@ -5022,6 +5022,84 @@ bool ambient_clear() {
     return true;
 }
 
+namespace {
+// The context of the server's ambient sound (Client +), its definition (a shared_ptr {ctrl, def*}, both 0 for none), and
+// the definition: id, {count, ids} of the looping sounds, a vector of random sounds by value.
+constexpr uint32_t kServerAmbient = 0x2f20, kServerAmbientDef = 0x2f38;
+constexpr uint32_t kAmbientDefLoops = 0x10, kAmbientDefRandoms = 0x20, kRandomSoundSize = 0x20;
+constexpr uint32_t kAmbientStartArg = 0x22c8, kAmbientStartFlag = 0x14dc;  // what AMBIENTSOUND_START's case passes on
+constexpr uintptr_t kAmbientDefGet = 0x674100, kAmbientDefRelease = 0x4751f0, kServerAmbientStart = 0x4ba124, kServerAmbientStop = 0x4ba2ec;
+
+// {u64 count, int32* ids} at p.
+std::vector<int32_t> id_array(uintptr_t p) {
+    uint64_t n = read_at<uint64_t>(p);
+    auto* ids = read_at<int32_t*>(p + 8);
+    return ids && n < 256 ? std::vector<int32_t>(ids, ids + n) : std::vector<int32_t>();
+}
+}  // namespace
+
+ServerAmbientSound server_ambient_sound() {
+    ServerAmbientSound out;
+    uintptr_t c = client(), def = c ? read_at<uintptr_t>(c + kServerAmbientDef) : 0;
+    if (!def) return out;
+    out.id = read_at<int32_t>(def);
+    out.sounds = id_array(def + kAmbientDefLoops);
+    uintptr_t b = read_at<uintptr_t>(def + kAmbientDefRandoms), e = read_at<uintptr_t>(def + kAmbientDefRandoms + 8);
+    if (b && e > b && e - b < 256 * kRandomSoundSize)
+        for (; b < e; b += kRandomSoundSize) out.randoms.push_back(id_array(b + 8));
+    return out;
+}
+
+bool set_server_ambient_sound(int id) {
+    uintptr_t c = client();
+    if (!c || id < -1 || id > 0xffff) return false;
+    uintptr_t ctx = c + kServerAmbient;
+    if (id < 0) {
+        reinterpret_cast<void (*)(uintptr_t, uint32_t)>(g_base + kServerAmbientStop)(ctx, 0);
+        return true;
+    }
+    // As AMBIENTSOUND_START's case does, without a fade: the definition, start (which takes a reference of its own), release.
+    uintptr_t arg = read_at<uintptr_t>(c + kAmbientStartArg);
+    if (!arg) return false;
+    struct SharedPtr {
+        uintptr_t ctrl, obj;
+        ~SharedPtr() {}
+    };
+    SharedPtr def = reinterpret_cast<SharedPtr (*)(int)>(g_base + kAmbientDefGet)(id);
+    if (!def.obj) return false;
+    reinterpret_cast<void (*)(uintptr_t, SharedPtr*, uint32_t, uint8_t)>(g_base + kServerAmbientStart)(
+        ctx, &def, 0, read_at<uint8_t>(arg + kAmbientStartFlag));
+    reinterpret_cast<void (*)(SharedPtr*)>(g_base + kAmbientDefRelease)(&def);
+    return true;
+}
+
+bool set_ambient_random(uintptr_t obj, int index, const std::vector<int32_t>& ids) {
+    uintptr_t at = 0;  // of the {count, ids}
+    if (obj) {
+        uintptr_t wv = top_world_view();
+        if (!wv) return false;
+        for (uintptr_t p = read_at<uintptr_t>(wv + kAmbientLive), e = read_at<uintptr_t>(wv + kAmbientLive + 8); p && p < e; p += 8)
+            if (read_at<uintptr_t>(p) == obj)
+                if (uintptr_t rnd = read_at<uintptr_t>(obj + 0x38)) at = rnd + 8;
+    } else {
+        uintptr_t c = client(), def = c ? read_at<uintptr_t>(c + kServerAmbientDef) : 0;
+        if (!def || index < 0) return false;
+        uintptr_t b = read_at<uintptr_t>(def + kAmbientDefRandoms) + static_cast<uintptr_t>(index) * kRandomSoundSize;
+        if (b < read_at<uintptr_t>(def + kAmbientDefRandoms + 8)) at = b + 8;
+    }
+    if (!at || ids.size() > 255) return false;
+    auto* to = read_at<int32_t*>(at + 8);
+    // More than it holds: an array of our own. The game's stays allocated, as nothing says it is a block by itself.
+    if (ids.size() > read_at<uint64_t>(at) || !to) {
+        to = static_cast<int32_t*>(malloc(std::max<size_t>(ids.size(), 1) * sizeof(int32_t)));
+        if (!to) return false;
+        *reinterpret_cast<int32_t**>(at + 8) = to;
+    }
+    std::copy(ids.begin(), ids.end(), to);
+    *reinterpret_cast<uint64_t*>(at) = ids.size();  // the game plays none of a count of 0 (the server's 0x4baca4, a loc's 0x4bfee0)
+    return true;
+}
+
 // Both vectors hold owning pointers, 8 bytes each (243.3: the clear 0x4be6a4 moves each one live -> pending, its
 // push_back 0x4d1d14 when pending is full, and deletes through vtable slot 1).
 bool ambient_remove(uintptr_t obj) {

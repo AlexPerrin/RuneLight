@@ -6,7 +6,8 @@ ROOT=$(cd "$(dirname "$0")/../../../.." && pwd)
 HERE=$ROOT/host/plugins/hub/test
 OUT=$(realpath -m "$1")
 W=$(mktemp -d); trap 'rm -rf "$W"' EXIT
-CP=$(ls "$ROOT"/re/runelite/*.jar | paste -sd:)
+. "$ROOT/tools/jars.sh"
+CP=$(IFS=:; echo "${HOST_JARS[*]}")
 plugin() {  # plugin <class> <version>: its jar, $W/<class>-<version>.jar
     mkdir -p "$W/$1-$2/src" "$W/$1-$2/classes"
     sed "s/VERSION/$2/" "$HERE/$1.java" > "$W/$1-$2/src/$1.java"

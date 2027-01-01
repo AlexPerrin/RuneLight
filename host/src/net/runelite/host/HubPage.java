@@ -36,10 +36,10 @@ final class HubPage extends MenuPages.Page {
         }
         if (list == null) return out;
         int left = shown, more = 0;
-        // without a search, those known to do their job here come first, then the others
+        // those known to do their job here come first; of a search, those called that
         for (int pass = 0; pass < 2; pass++) for (HubList.Entry e : list.all) {
             boolean works = "works".equals(Hub.tried(e.name())), mine = Hub.installed(e.name()) != null;
-            if (all ? works != (pass == 0) || mine : pass == 1 || !e.found(words)) continue;
+            if (all ? works != (pass == 0) || mine : e.called(words) != (pass == 0) || !e.found(words)) continue;
             if (left-- <= 0) { more++; continue; }
             Row r = new Row().add(Row.text(e.title(), mine ? MenuView.ORANGE : MenuView.WHITE));
             if (Hub.doing(e.name()) != null) r.add(hint("..."));
@@ -115,7 +115,7 @@ final class HubPage extends MenuPages.Page {
             List<Row> out = new ArrayList<>();
             out.add(line("This plugin reads from:", MenuView.WHITE));
             for (String s : ask.sites) out.add(line(s, MenuView.ORANGE));
-            out.add(line("These websites see your internet address and what is read. The plugin may only read: nothing is posted, and a page whose address names your character is not asked for.", MenuView.WHITE));
+            out.add(line("These websites see your internet address and what the plugin reads. Nothing is posted to them, and a page with your character's name in its address is blocked.", MenuView.WHITE));
             out.add(new Row().add(Row.button("Accept", () -> answer(true))).add(Row.button("Cancel", () -> answer(false))));
             return out;
         }

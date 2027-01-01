@@ -32,6 +32,12 @@ final class HubList {
             for (String w : words) if (!said.contains(w)) return false;
             return true;
         }
+        /** Whether they are in its name. */
+        boolean called(String[] words) {
+            String title = title().toLowerCase(Locale.ROOT);
+            for (String w : words) if (!title.contains(w)) return false;
+            return true;
+        }
         private String said;
     }
 

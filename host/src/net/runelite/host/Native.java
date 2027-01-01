@@ -407,6 +407,12 @@ final class Native {
     static native boolean sceneSet(int what, int plane, int x, int y, long ptr, int field, int value);
     /** Ambient (loc) sounds: per entry obj low, obj high, sound id, plane, n, n background ids; client thread. */
     static native int[] ambientSounds();
+    /** The server's ambient sound: its id, n, n looping sound ids, then per random sound n and n ids; null for none. Client thread. */
+    static native int[] ambientSound();
+    /** Stops the server's ambient sound at once (id -1), or starts that id in its place; client thread. */
+    static native boolean ambientSoundSet(int id);
+    /** The ids of a random sound: of the live ambient sound obj, or (0) of the server's at an index; client thread. */
+    static native boolean ambientRandomSet(long obj, int index, int[] ids);
     /** Projectiles (Client +0xcb30 list): 27 ints each, layout in jni_bridge.cpp n_projectiles; client thread. */
     static native int[] projectiles();
     /** Graphics objects (top-level WorldView +0x160): 32 ints each, layout in jni_bridge.cpp n_graphics_objects; client thread. */

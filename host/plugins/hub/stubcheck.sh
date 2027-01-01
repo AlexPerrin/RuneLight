@@ -9,10 +9,11 @@ ROOT=$(cd "$(dirname "$0")/../../.." && pwd)
 . "$(dirname "$0")/../../../tools/env.sh"
 SDK=$ANDROID_SDK
 AJ=$(ls "$SDK"/platforms/*/android.jar | tail -1)
+. "$ROOT/tools/jars.sh"
 OUT=$ROOT/re/hub-build/stubcheck
 mkdir -p "$OUT"
 [[ $OUT/StubCheck.class -nt $ROOT/host/plugins/hub/StubCheck.java ]] || javac -d "$OUT" "$ROOT/host/plugins/hub/StubCheck.java"
-CP="$OUT:$ROOT/re/host/classes:$(ls "$ROOT"/re/runelite/*.jar | tr '\n' ':')$AJ"
+CP="$OUT:$ROOT/re/host/classes:$(IFS=:; echo "${HOST_JARS[*]}"):$AJ"
 for jar in "$@"; do
     echo "== $jar"
     javap -c -p -cp "$jar" $(unzip -Z1 "$jar" | grep '\.class$' | sed 's/\.class$//' | tr / .) 2>/dev/null \

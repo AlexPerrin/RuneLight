@@ -10,14 +10,14 @@
 set -euo pipefail
 
 ROOT=$(cd "$(dirname "$0")/.." && pwd)
-RL=$ROOT/re/runelite
+. "$ROOT/tools/jars.sh"
 
 if [[ ${1:-} == --core ]]; then
     PKG=$2
     OUT=$(realpath -m "$3")
     WORK=$(mktemp -d)
     trap 'rm -rf "$WORK"' EXIT
-    (cd "$WORK" && unzip -q "$RL/client-1.13.1.jar" "net/runelite/client/plugins/$PKG/*.class")
+    (cd "$WORK" && unzip -q "$(jar_of client)" "net/runelite/client/plugins/$PKG/*.class")
     (cd "$WORK" && grep -l 'Lnet/runelite/client/plugins/PluginDescriptor;' net/runelite/client/plugins/"$PKG"/*.class || true) \
         | sed -e 's|\.class$||' -e 's|/|.|g' > "$WORK/plugin-classes.txt"
     [[ -s $WORK/plugin-classes.txt ]] || { echo "no plugin class in net.runelite.client.plugins.$PKG"; exit 1; }

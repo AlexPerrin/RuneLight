@@ -70,6 +70,7 @@ public class ApiProbePlugin extends Plugin {
         EXCLUDED.put(API + "TileFunction", "a plugin's minimap tile drawer: the client calls it");
         EXCLUDED.put(API + "ClientConfiguration", "RuneLite's loader implements it (RSAppletStub) and hands it to GameEngine.setConfiguration");
         // One method: interface + "." + name.
+        EXCLUDED.put(API + "Client.switchJagexAccount", "takes a character of a session of RuneLite's sign-in at Jagex, which the app does not have");
         EXCLUDED.put(API + "Client.setCameraMouseButtonMask", "the game starts its camera drag (touch state 8) from a touch only: its input dispatcher sends a mouse's right and middle buttons to their own listeners, never to the touch state machine, so no button can be selected (the host keeps it a no-op)");
     }
 
@@ -380,6 +381,12 @@ public class ApiProbePlugin extends Plugin {
     }
 
     private void seedLive() {
+        for (net.runelite.api.AmbientSoundEffect e : client.getAmbientSoundEffects())
+            if (e.getRandomSound() != null) { register(e, 0); register(e.getRandomSound(), 0); break; }
+        net.runelite.api.AmbientSoundComposition playing = client.getAmbientSound();
+        client.setAmbientSound(ambient(net.runelite.api.gameval.AmbientSoundID.THE_GRAVEYARD));
+        register(client.getAmbientSound(), 0);
+        client.setAmbientSound(playing);
         Player me = client.getLocalPlayer();
         register(me, 0);
         register(me.getWorldLocation(), 0);
@@ -1004,8 +1011,8 @@ public class ApiProbePlugin extends Plugin {
             p.set(row, read == old + 1 && back == old ? "pass" : "mismatch", "game type padding " + old + " -> set " + (old + 1) + " -> " + read + " -> restored " + back);
         });
         // Text into the Rasterizer's pixels: white "Wg" in the cleared corner lights some of its pixels.
-        SPECIAL.put("FontTypeFace.drawWidgetText11", (p, row, inst) -> raster(p, row, p.client.getRasterizer(), (r, px, w) -> {
-            ((net.runelite.api.FontTypeFace) inst).drawWidgetText("Wg", 0, 0, 20, 20, 0xffffff, -1, 256, 0, 0, 0);
+        SPECIAL.put("FontTypeFace.drawWidgetText12", (p, row, inst) -> raster(p, row, p.client.getRasterizer(), (r, px, w) -> {
+            ((net.runelite.api.FontTypeFace) inst).drawWidgetText("Wg", 0, 0, 20, 20, 0xffffff, -1, 256, 0, 0, 0, false);
             int[] now = r.getPixels();
             int lit = 0;
             for (int y = 0; y < 20; y++) for (int x = 0; x < 20; x++) if ((now[y * w + x] & 0xffffff) == 0xffffff) lit++;
@@ -1478,6 +1485,25 @@ public class ApiProbePlugin extends Plugin {
                 p.set(row, had && !has && n2 == n1 - 1 ? "pass" : "mismatch", "probe line id " + node.getId() + ": " + type + " buffer " + n1 + " lines (line in it " + had + ") -> removed: " + n2 + " (in it " + has + ")");
             });
         });
+        SPECIAL.put("Client.setAmbientSound1", (p, row, inst) -> {
+            net.runelite.api.AmbientSoundComposition old = p.client.getAmbientSound();
+            p.client.setAmbientSound(ambient(net.runelite.api.gameval.AmbientSoundID.THE_GRAVEYARD));
+            net.runelite.api.AmbientSoundComposition got = p.client.getAmbientSound();
+            p.client.setAmbientSound(null);
+            boolean stopped = p.client.getAmbientSound() == null;
+            p.client.setAmbientSound(old);
+            p.set(row, got != null && got.getId() == net.runelite.api.gameval.AmbientSoundID.THE_GRAVEYARD && got.getSoundEffectIds().length + got.getRandomSounds().size() > 0 && stopped
+                ? "pass" : "mismatch", "ambient sound " + old + " -> " + got + (got == null ? "" : " (loops " + Arrays.toString(got.getSoundEffectIds()) + ", " + got.getRandomSounds().size() + " random)") + " -> null: " + stopped);
+        });
+        SPECIAL.put("RandomSound.setSoundEffectIds1", (p, row, inst) -> {
+            net.runelite.api.RandomSound r = (net.runelite.api.RandomSound) inst;
+            int[] old = r.getSoundEffectIds(), more = Arrays.copyOf(old, old.length + 1);
+            r.setSoundEffectIds(more);
+            int[] got = r.getSoundEffectIds();
+            r.setSoundEffectIds(old);
+            p.set(row, Arrays.equals(more, got) && Arrays.equals(old, r.getSoundEffectIds()) ? "pass" : "mismatch",
+                "ids " + Arrays.toString(old) + " -> " + Arrays.toString(got) + " -> restored " + Arrays.toString(r.getSoundEffectIds()));
+        });
         // The game's ambient sounds, cleared and re-added in the same cycle (as Ambient Sound plugins do).
         Special deque = (p, row, inst) -> {
             net.runelite.api.Deque<net.runelite.api.AmbientSoundEffect> d = p.client.getAmbientSoundEffects();
@@ -1663,6 +1689,11 @@ public class ApiProbePlugin extends Plugin {
                 if (!probewait().contains("modal")) { p.set(row, "skipped", "no modal interface open (name 'modal' in debug.osrsrl.probewait and open one, e.g. equipment stats, while it waits)"); return; }
                 if (row.evidence.isEmpty()) log.info("api-probe: closeInterface waits for a modal interface (open one, e.g. equipment stats)");
                 row.evidence = "waiting";
+                p.later(row, () -> SPECIAL.get("Client.closeInterface2").run(p, row, inst));
+                return;
+            }
+            if (!row.evidence.equals("seen")) {  // closed a tick later: plugins queue work on its widgets as it opens (Wiki's button)
+                row.evidence = "seen";
                 p.later(row, () -> SPECIAL.get("Client.closeInterface2").run(p, row, inst));
                 return;
             }
@@ -2026,6 +2057,15 @@ public class ApiProbePlugin extends Plugin {
     }
 
     /** A different value of the same type, so a read-back proves the write; objects round-trip unchanged. */
+    /** Of an id alone, which is all Client.setAmbientSound takes of one. */
+    static net.runelite.api.AmbientSoundComposition ambient(int id) {
+        return new net.runelite.api.AmbientSoundComposition() {
+            @Override public int getId() { return id; }
+            @Override public int[] getSoundEffectIds() { return new int[0]; }
+            @Override public List<net.runelite.api.RandomSound> getRandomSounds() { return new ArrayList<>(); }
+        };
+    }
+
     static Object alter(Object old, Class<?> t) {
         if (t == int.class) return (Integer) old <= 0 ? (Integer) old + 1 : (Integer) old - 1;  // ids stay >= -1, 1-bit values flip
         if (t == boolean.class) return !(Boolean) old;

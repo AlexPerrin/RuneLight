@@ -6,9 +6,10 @@
 set -euo pipefail
 ROOT=$(cd "$(dirname "$0")/../.." && pwd)
 . "$ROOT/tools/env.sh"
+. "$ROOT/tools/jars.sh"
 OUT=$ROOT/re/host/convert
 D8=${D8_JAR:-$ANDROID_SDK/build-tools/36.0.0/lib/d8.jar}
-ASM=$ROOT/re/tools/asm-9.7.jar
+ASM=$(jar_of asm)
 ANDROID_JAR=${ANDROID_JAR:-$ANDROID_SDK/platforms/android-37.0/android.jar}
 SRC=("$ROOT"/host/convert/net/runelite/host/convert/*.java "$ROOT/host/src/net/runelite/host/NetScan.java")
 STAMP=$(cat "${SRC[@]}" "$0" "$ASM" "$D8" | sha256sum | cut -d' ' -f1)

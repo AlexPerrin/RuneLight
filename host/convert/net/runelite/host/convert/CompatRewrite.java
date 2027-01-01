@@ -9,7 +9,7 @@ import org.objectweb.asm.*;
  * Rewrites calls to Java 9+ library methods that Android 9 lacks (and d8 doesn't backport) into
  * static calls to net.runelite.host.compat.JdkCompat, before d8 (Convert for plugins,
  * host/build.sh for the RuneLite client classes in host.jar). host/tools/api_gaps.py finds new ones.
- * usage: java -cp <host/convert/build.sh's classes>:asm-9.7.jar net.runelite.host.convert.CompatRewrite in.jar out.jar
+ * usage: java -cp <host/convert/build.sh's classes>:<the ASM jar> net.runelite.host.convert.CompatRewrite in.jar out.jar
  */
 public class CompatRewrite {
     // owner.name+desc of an instance method -> JdkCompat static method (receiver becomes arg 0)

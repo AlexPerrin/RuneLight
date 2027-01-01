@@ -26,7 +26,8 @@ Some resources inside `host.jar` come from RuneLite but are derived from Jagex's
 
 ## Summary
 
-Versions are the exact inputs of `host/build.sh` (`re/runelite/*.jar`) and `native/CMakeLists.txt`.
+Versions are the exact inputs of `host/build.sh` and `native/CMakeLists.txt`. RuneLite's, "as pinned", are those of its rows in
+`tools/deps.txt`; host.jar names the client's in `net/runelite/client/runelite.properties`.
 
 | Component | Version | Where | Licence | Copyright |
 |---|---|---|---|---|
@@ -34,13 +35,13 @@ Versions are the exact inputs of `host/build.sh` (`re/runelite/*.jar`) and `nati
 | stb_rect_pack, stb_textedit, stb_truetype (modified, bundled with Dear ImGui) | 1.01, 1.14, 1.26 | libosrsrl.so | MIT or public domain (Unlicense) | Copyright (c) 2017 Sean Barrett |
 | ProggyClean.ttf (Dear ImGui's embedded default font) | - | libosrsrl.so | MIT | Copyright (c) 2004, 2005 Tristan Grimmer |
 | LLVM libc++ / libc++abi (Android NDK r27d, linked statically) | NDK r27d | libosrsrl.so | Apache-2.0 WITH LLVM-exception | The LLVM project contributors |
-| RuneLite client (`net.runelite:client`, subset) | 1.13.1 | host.jar | BSD-2-Clause | Copyright (c) 2018, Adam <Adam@sigterm.info>, and the RuneLite contributors (the plugins': "The core plugins built in") |
-| RuneLite API (`net.runelite:runelite-api`) | 1.13.1 | host.jar | BSD-2-Clause | as above |
-| RuneLite HTTP API (`net.runelite.arn:http-api`) | 1.2.25 | host.jar | BSD-2-Clause | as above |
-| RuneLite GPU bicubic shader (`bicubic.glsl`) | client 1.13.1 | host.jar | BSD-2-Clause | Copyright (c) 2019 logarrhythmic |
-| Hyllian's xBR-lv2 shader (`xbr_lv2_*.glsl`) | client 1.13.1 | host.jar | MIT | Copyright (C) 2011-2016 Hyllian |
-| Hybrid UI scaling shader (`hybrid.glsl`) | client 1.13.1 | host.jar | CC0 1.0 | Casey Zwicker (dedicated to the public domain) |
-| RuneLite fonts (`runescape*.ttf`) | client 1.13.1 | host.jar | CC BY-NC-SA / CC BY-SA 3.0 | WolfieMario, Bucket (see "Fonts") |
+| RuneLite client (`net.runelite:client`, subset) | as pinned | host.jar | BSD-2-Clause | Copyright (c) 2018, Adam <Adam@sigterm.info>, and the RuneLite contributors (the plugins': "The core plugins built in") |
+| RuneLite API (`net.runelite:runelite-api`) | as pinned | host.jar | BSD-2-Clause | as above |
+| RuneLite HTTP API (`net.runelite.arn:http-api`) | as pinned | host.jar | BSD-2-Clause | as above |
+| RuneLite GPU bicubic shader (`bicubic.glsl`) | the client's | host.jar | BSD-2-Clause | Copyright (c) 2019 logarrhythmic |
+| Hyllian's xBR-lv2 shader (`xbr_lv2_*.glsl`) | the client's | host.jar | MIT | Copyright (C) 2011-2016 Hyllian |
+| Hybrid UI scaling shader (`hybrid.glsl`) | the client's | host.jar | CC0 1.0 | Casey Zwicker (dedicated to the public domain) |
+| RuneLite fonts (`runescape*.ttf`) | the client's | host.jar | CC BY-NC-SA / CC BY-SA 3.0 | WolfieMario, Bucket (see "Fonts") |
 | Google Guice (no_aop) | 4.1.0 | host.jar | Apache-2.0 | Copyright 2006-2016 Google, Inc. |
 | Guava | 23.2-jre | host.jar | Apache-2.0 | The Guava Authors |
 | Gson | 2.8.5 | host.jar | Apache-2.0 | Google Inc. |
@@ -65,7 +66,7 @@ Android SDK build-tools NOTICE; SLF4J: the `META-INF/LICENSE.txt` of a later SLF
 `legal/` notice for it). Most of the jars bundled here carry no licence file of their own.
 
 Not in the APK, so not listed: Plugin Hub jars (the phone fetches them from RuneLite when the
-player installs one), `slf4j-simple`, FlatLaf and the other `re/hub-deps` jars (compile-only), OkHttp's public suffix data file (d8 drops jar resources;
+player installs one), FlatLaf and the other `re/hub-deps` jars (compile-only), OkHttp's public suffix data file (d8 drops jar resources;
 only the classes are dexed), and Dear ImGui's demo window (not compiled).
 
 ## libosrsrl.so
@@ -181,7 +182,7 @@ program; it is listed here for completeness.
 
 ## host.jar
 
-### RuneLite client 1.13.1 (subset), RuneLite API 1.13.1, RuneLite HTTP API 1.2.25
+### RuneLite client (subset), RuneLite API, RuneLite HTTP API
 
 `host.jar` contains the client jar's classes, except the ones this host replaces with its own classes of the same
 name, plus all classes of the API and HTTP API jars, and the client jar's resources. RuneLite's files each carry the
@@ -221,7 +222,7 @@ SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 The app starts with these of RuneLite's own plugins (`host/plugins/core.txt`). Their files carry the BSD-2-Clause text above, 43
 of them with "COPYRIGHT HOLDER" where it says "COPYRIGHT OWNER", each with its authors' notices. By package under
-`net.runelite.client.plugins`, as the headers of the client's published sources (`client-1.13.1-sources.jar`) have them:
+`net.runelite.client.plugins`, as the headers of the client's published sources (`client-<version>-sources.jar`) have them:
 
 ```text
 achievementdiary: Diary Requirements

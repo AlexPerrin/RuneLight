@@ -3,7 +3,7 @@
 #   host/plugins/hub/build.sh <hub-name>...      e.g. visual-metronome shortest-path
 # For each name, the pinned repository/commit come from host/plugins/hub/plugins.txt (copied from
 # runelite/plugin-hub's plugins/<name>; refresh with --pin <name>). The source is cloned into the
-# git-ignored re/hub-src/<name>, compiled with Lombok against our RuneLite 1.13.1 jars, and packed
+# git-ignored re/hub-src/<name>, compiled with Lombok against the plugin host's RuneLite jars, and packed
 # with its resources, LICENSE and a manifest (re/hub-build/<name>.jar), then converted with
 # tools/dex-plugin.sh into re/host/plugins-extra/hub-<name>.jar. Never part of the default plugin set.
 # A Maven dependency a plugin declares in build.gradle is used only from its row of tools/deps.txt, which tools/setup.sh
@@ -11,6 +11,7 @@
 # Every jar goes through the host's own network gate (net-check.sh); one it refuses is not kept unless ALLOW_NET=1.
 set -euo pipefail
 ROOT=$(cd "$(dirname "$0")/../../.." && pwd)
+. "$ROOT/tools/jars.sh"
 PINS=$ROOT/host/plugins/hub/plugins.txt
 OUT=$ROOT/re/hub-build
 mkdir -p "$OUT" "$ROOT/re/hub-src" "$ROOT/re/host/plugins-extra"
@@ -40,11 +41,11 @@ pinned() {
     [[ -f $jar && $(sha256sum "$jar" | cut -d' ' -f1) == "$sum" ]] || { echo "$jar is not the jar tools/deps.txt pins -> run tools/setup.sh" >&2; return 1; }
     echo "$jar"
 }
-LOMBOK=$(pinned org.projectlombok:lombok:1.18.30)
+LOMBOK=$(jar_of lombok)
 # FlatLaf (compile only, never packed): RuneLite's laf classes extend it (RuneLiteTabbedPaneUI); the
 # host supplies a stand-in for the parts plugins reach (host/src/com/formdev/flatlaf).
-FLATLAF=$(pinned com.formdev:flatlaf:3.2.5)
-CP=$(ls "$ROOT"/re/runelite/*.jar | grep -v slf4j-simple | tr '\n' ':')$LOMBOK:$FLATLAF
+FLATLAF=$(jar_of flatlaf)
+CP=$(IFS=:; echo "${HOST_JARS[*]}"):$LOMBOK:$FLATLAF
 for name in "$@"; do
     read -r _ repo commit < <(grep "^$name " "$PINS") || { echo "$name: not pinned (use --pin)"; exit 1; }
     src=$ROOT/re/hub-src/$name
