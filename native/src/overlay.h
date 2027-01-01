@@ -16,4 +16,4 @@ enum OverlayLayer { kAboveScene, kUnderWidgets, kAboveWidgets };
 // Has the layer drawn (client_thread::draw_layer) and blended into the game's interface buffer: ARGB, not premultiplied, 0 where nothing is drawn.
 void overlay_draw(int layer, uint32_t* pixels, int width, int height);
 // The picture of the layer that is drawn now, premultiplied RGBA.
-void overlay_picture(const uint8_t* picture, int width, int height, int stride);
+bool overlay_picture(uint8_t* picture, int width, int height, int stride);

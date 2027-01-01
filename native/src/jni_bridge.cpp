@@ -1142,6 +1142,13 @@ jobjectArray n_npcs(JNIEnv* env, jclass) {
     return out;
 }
 
+jintArray n_drawn_actors(JNIEnv* env, jclass, jboolean players) {
+    std::vector<int32_t> v = client_thread::drawn_actors(players);
+    jintArray out = env->NewIntArray(static_cast<jsize>(v.size()));
+    env->SetIntArrayRegion(out, 0, static_cast<jsize>(v.size()), v.data());
+    return out;
+}
+
 // Game strings are CP1252/Latin-1 bytes; JNI wants (modified) UTF-8.
 jstring latin1_string(JNIEnv* env, const std::string& s) {
     std::string u;
@@ -1697,13 +1704,14 @@ jintArray n_screen_size(JNIEnv* env, jclass) {
     return arr;
 }
 
-void n_overlay_picture(JNIEnv* env, jclass, jobject bitmap) {
+jboolean n_overlay_picture(JNIEnv* env, jclass, jobject bitmap) {
     AndroidBitmapInfo info{};
     void* pixels = nullptr;
     if (AndroidBitmap_getInfo(env, bitmap, &info) != ANDROID_BITMAP_RESULT_SUCCESS || info.format != ANDROID_BITMAP_FORMAT_RGBA_8888 ||
-        AndroidBitmap_lockPixels(env, bitmap, &pixels) != ANDROID_BITMAP_RESULT_SUCCESS) return;
-    overlay_picture(static_cast<const uint8_t*>(pixels), static_cast<int>(info.width), static_cast<int>(info.height), static_cast<int>(info.stride));
+        AndroidBitmap_lockPixels(env, bitmap, &pixels) != ANDROID_BITMAP_RESULT_SUCCESS) return false;
+    bool moved = overlay_picture(static_cast<uint8_t*>(pixels), static_cast<int>(info.width), static_cast<int>(info.height), static_cast<int>(info.stride));
     AndroidBitmap_unlockPixels(env, bitmap);
+    return moved;
 }
 
 jintArray n_camera(JNIEnv* env, jclass) {
@@ -2198,9 +2206,10 @@ const JNINativeMethod kNatives[] = {
     {"sceneRemoveGameObject", "(IIIJ)Z", reinterpret_cast<void*>(n_scene_remove_game_object)},
     {"sceneRemoveTile", "(IIIZ)Z", reinterpret_cast<void*>(n_scene_remove_tile)},
     {"typeParam", "(III)Ljava/lang/Object;", reinterpret_cast<void*>(n_type_param)},
-    {"overlayPicture", "(Landroid/graphics/Bitmap;)V", reinterpret_cast<void*>(n_overlay_picture)},
+    {"overlayPicture", "(Landroid/graphics/Bitmap;)Z", reinterpret_cast<void*>(n_overlay_picture)},
     {"message", "(I)[Ljava/lang/String;", reinterpret_cast<void*>(n_message)},
     {"npcs", "()[Ljava/lang/Object;", reinterpret_cast<void*>(n_npcs)},
+    {"drawnActors", "(Z)[I", reinterpret_cast<void*>(n_drawn_actors)},
     {"menuEntries", "()[Ljava/lang/Object;", reinterpret_cast<void*>(n_menu_entries)},
     {"menuSetText", "(ILjava/lang/String;Ljava/lang/String;)Z", reinterpret_cast<void*>(n_menu_set_text)},
     {"clickedMenuEntry", "()[Ljava/lang/Object;", reinterpret_cast<void*>(n_clicked_menu_entry)},

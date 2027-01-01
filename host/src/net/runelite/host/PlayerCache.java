@@ -40,8 +40,16 @@ final class PlayerCache {
         return bySerial.remove(serial);
     }
 
-    /** The game has moved on since the snapshot, within its cycle. */
-    synchronized void stale() { refreshedCycle = Integer.MIN_VALUE; }
+    /** What the draw of the scene made of the actors (Native.drawnActors); where they are is the cycle's. */
+    synchronized void drawn(int[] as) {
+        for (int i = 0; i < as.length; i += 4) {
+            AndroidPlayer a = bySerial.get(as[i]);
+            if (a == null) continue;
+            a.height = as[i + 1];
+            a.lift = as[i + 2];
+            a.footprint = as[i + 3];
+        }
+    }
 
     synchronized void refresh() {
         int cycle = Native.gameCycle();

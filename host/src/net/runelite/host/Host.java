@@ -760,8 +760,8 @@ public final class Host {
             case DRAW_LAYER:
                 if (a == 0) {   // the scene is drawn: the camera and the actors are this frame's
                     ((AndroidClient) client).readCamera();
-                    npcCache.stale();
-                    playerCache.stale();
+                    npcCache.drawn(Native.drawnActors(false));
+                    playerCache.drawn(Native.drawnActors(true));
                 }
                 try {
                     overlayRenderer.draw(a);

@@ -95,6 +95,8 @@ std::vector<game::PlayerInfo> players();
 
 // NPCs as of the end of the last cycle; safe from any thread.
 std::vector<game::Npc> npcs();
+// {serial, height, lift, footprint} of each NPC or player of that list, as the last draw of the scene left them. Game thread only.
+std::vector<int32_t> drawn_actors(bool players);
 
 // The entry being selected while MenuOptionClicked is posted; consume_menu_click() from a
 // listener stops the game from running it.

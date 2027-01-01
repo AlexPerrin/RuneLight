@@ -547,13 +547,7 @@ void subscribe(Listener listener) {
     g_listeners.push_back(std::move(listener));
 }
 
-void draw_layer(int layer) {
-    if (layer == 0 && game::game_state() == 30) {   // the scene is drawn: each actor has the height of the model it was drawn as
-        { std::lock_guard lock(g_npcs_mutex); for (auto& n : g_npcs) game::read_height(n.address, n.actor); }
-        { std::lock_guard lock(g_players_mutex); for (auto& p : g_players) game::read_height(p.address, p.actor); }
-    }
-    post({EventType::DrawLayer, layer});
-}
+void draw_layer(int layer) { post({EventType::DrawLayer, layer}); }
 
 void invoke(std::function<void()> task) {
     if (on_client_thread()) {
@@ -626,6 +620,21 @@ bool world_entry(int id, game::WorldEntry& out) {
 std::vector<game::PlayerInfo> players() {
     std::lock_guard lock(g_players_mutex);
     return g_players;
+}
+
+std::vector<int32_t> drawn_actors(bool players) {
+    std::vector<int32_t> out;
+    if (!on_client_thread() || game::game_state() != 30) return out;
+    auto read = [&](auto& list, std::mutex& mutex) {
+        std::lock_guard lock(mutex);
+        for (auto& a : list) {
+            game::read_height(a.address, a.actor);
+            out.insert(out.end(), {a.serial, a.actor.height, a.actor.lift, a.actor.footprint});
+        }
+    };
+    if (players) read(g_players, g_players_mutex);
+    else read(g_npcs, g_npcs_mutex);
+    return out;
 }
 
 const game::MenuEntry& clicked_menu_entry() { return g_clicked; }

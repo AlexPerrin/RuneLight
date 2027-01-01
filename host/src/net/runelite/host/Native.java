@@ -382,6 +382,8 @@ final class Native {
      * `local` (1/0) in place of id.
      */
     static native Object[] npcs();
+    /** Game thread: {serial, height, lift, footprint} of each NPC or player of the last cycle's list, as it was last drawn. */
+    static native int[] drawnActors(boolean players);
     /** Friends (false) or ignores (true): {String[] names, String[] previous names, int[] {world, rank} pairs}; null until loaded. */
     static native Object[] friends(boolean ignores);
     /** FriendSystem +0x150: 0 none, 1 FRIENDLIST_LOADED, 2 list received. */
@@ -465,8 +467,8 @@ final class Native {
     static native boolean setCameraFocal(int axis, int value);
     /** {width, height} of the game surface in pixels (0 before the first frame). */
     static native int[] screenSize();
-    /** The picture of the layer that is drawn now (Host's DRAW_LAYER), blended into the game's interface buffer. */
-    static native void overlayPicture(android.graphics.Bitmap picture);
+    /** The picture of the layer that is drawn now (Host's DRAW_LAYER), moved into the game's interface buffer: it is empty then. False, and as it was, where there is none of its size. */
+    static native boolean overlayPicture(android.graphics.Bitmap picture);
     /** Players as of the last cycle: {int[] packed, String[] names}, packed = {index, local, localX, localY, worldX, worldY}, positions as npcs()'. */
     static native Object[] players();
     /** Item ids then quantities (2 x slots) of an inventory as of the last cycle, or null. */

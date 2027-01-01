@@ -233,16 +233,14 @@ final class DevScreen {
             int near = Integer.MAX_VALUE;
             for (net.runelite.api.NPC n : c.getTopLevelWorldView().npcs()) {
                 int far = n.getLocalLocation().distanceTo(me);   // one beside the player stands still on the screen as the camera turns round it
-                if (n.getIndex() == index || index < 0 && n.getName() != null && far >= 2 * 128 && far < near) { npc = n; near = far; }
+                if (n.getIndex() == index || index < 0 && n.getName() != null && far >= 2 * 128 && far < near && clear(head(c, n), c.getCanvasWidth(), c.getCanvasHeight())) { npc = n; near = far; }
                 if (n.getIndex() == index) break;
             }
             if (npc == null) return null;
             index = npc.getIndex();
             npc.setOverheadText("O O");
             npc.setOverheadCycle(100);
-            net.runelite.api.Point p = net.runelite.api.Perspective.localToCanvas(c, npc.getLocalLocation().getX(), npc.getLocalLocation().getY(),
-                net.runelite.api.Perspective.getFootprintTileHeight(c, npc.getLocalLocation(), c.getTopLevelWorldView().getPlane(), npc.getFootprintSize())
-                    - npc.getAnimationHeightOffset() - npc.getLogicalHeight());
+            net.runelite.api.Point p = head(c, npc);
             int frame = Host.frame;
             if (drawn++ > 0) missed += Math.max(0, frame - last - 1);
             last = frame;
@@ -250,6 +248,17 @@ final class DevScreen {
             g.setColor(Color.MAGENTA);
             g.fillRect(p.getX() - SIDE / 2, p.getY() + UNDER - SIDE / 2, SIDE, SIDE);
             return null;
+        }
+
+        private static net.runelite.api.Point head(net.runelite.api.Client c, net.runelite.api.NPC n) {
+            net.runelite.api.coords.LocalPoint at = n.getLocalLocation();
+            int ground = net.runelite.api.Perspective.getFootprintTileHeight(c, at, c.getTopLevelWorldView().getPlane(), n.getFootprintSize());
+            return net.runelite.api.Perspective.localToCanvas(c, at.getX(), at.getY(), ground - n.getAnimationHeightOffset() - n.getLogicalHeight());
+        }
+
+        /** In the part of the scene no widget lies over, and not at its edge. */
+        private static boolean clear(net.runelite.api.Point p, int w, int h) {
+            return p != null && p.getX() > w * 35 / 100 && p.getX() < w * 65 / 100 && p.getY() > h * 4 / 10 && p.getY() < h * 7 / 10;
         }
     }
 

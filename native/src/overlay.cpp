@@ -50,25 +50,30 @@ uint32_t over(uint32_t s, uint32_t d) {
     return sum << 24 | mix(16) | mix(8) | mix(0);
 }
 
-// Most of a layer is empty. Its pixels are premultiplied ABGR words.
-void blend(const uint8_t* picture, int stride) {
+// Most of a layer is empty, so it is passed over a cache line at a time, and a pixel is emptied as it is moved: the next picture
+// begins with none. Its pixels are premultiplied ABGR words.
+void move_picture(uint8_t* picture, int stride) {
+    constexpr int kLine = 16;
     for (int y = 0; y < g_target.height; y++) {
-        const uint8_t* row = picture + static_cast<size_t>(y) * stride;
+        auto* from = reinterpret_cast<uint32_t*>(picture + static_cast<size_t>(y) * stride);
         uint32_t* to = g_target.pixels + static_cast<size_t>(y) * g_target.width;
-        for (int x = 0; x < g_target.width; x++) {
-            uint64_t two;
-            while (x + 2 <= g_target.width && (memcpy(&two, row + x * 4, 8), !two)) x += 2;
-            if (x >= g_target.width) break;
-            uint32_t v;
-            memcpy(&v, row + x * 4, 4);
-            if (!v) continue;
-            uint32_t a = v >> 24, r = v & 0xff, g = v >> 8 & 0xff, b = v >> 16 & 0xff;
-            if (a && a < 255) {
-                r = std::min(255u, (r * 255 + a / 2) / a);
-                g = std::min(255u, (g * 255 + a / 2) / a);
-                b = std::min(255u, (b * 255 + a / 2) / a);
+        for (int x = 0; x < g_target.width; x += kLine) {
+            const int end = std::min(x + kLine, g_target.width);
+            uint32_t any = 0;
+            for (int i = x; i < end; i++) any |= from[i];
+            if (!any) continue;
+            for (int i = x; i < end; i++) {
+                const uint32_t v = from[i], a = v >> 24;
+                if (!v) continue;
+                from[i] = 0;
+                uint32_t r = v & 0xff, g = v >> 8 & 0xff, b = v >> 16 & 0xff;
+                if (a && a < 255) {
+                    r = std::min(255u, (r * 255 + a / 2) / a);
+                    g = std::min(255u, (g * 255 + a / 2) / a);
+                    b = std::min(255u, (b * 255 + a / 2) / a);
+                }
+                to[i] = over(a << 24 | r << 16 | g << 8 | b, to[i]);
             }
-            to[x] = over(a << 24 | r << 16 | g << 8 | b, to[x]);
         }
     }
 }
@@ -123,8 +128,10 @@ void overlay_draw(int layer, uint32_t* pixels, int width, int height) {
     g_target = {};
 }
 
-void overlay_picture(const uint8_t* picture, int width, int height, int stride) {
-    if (g_target.pixels && width == g_target.width && height == g_target.height) blend(picture, stride);
+bool overlay_picture(uint8_t* picture, int width, int height, int stride) {
+    if (!g_target.pixels || width != g_target.width || height != g_target.height) return false;
+    move_picture(picture, stride);
+    return true;
 }
 
 void overlay_context_gone(EGLContext context) {

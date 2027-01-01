@@ -132,7 +132,6 @@ final class OverlayRenderer {
     }
 
     private void draw(int picture, Dimension size) {
-        bitmap.eraseColor(0);
         try {
             for (OverlayLayer layer : PICTURES[picture]) {
                 int save = canvas.save();
@@ -150,7 +149,7 @@ final class OverlayRenderer {
         } finally {
             net.runelite.client.ui.overlay.outline.ModelOutlineRenderer.target = null;
         }
-        Native.overlayPicture(bitmap);
+        if (!Native.overlayPicture(bitmap)) bitmap.eraseColor(0);
     }
 
     private void renderLayer(CanvasGraphics root, OverlayLayer layer, Dimension size) {
