@@ -70,7 +70,9 @@ bool sends_browser_on(int client, std::string* first) {
         if (first->find("\r\n\r\n") != std::string::npos) break;
         if (first->size() > 65536) return false;
     }
-    std::string path = first->substr(4, first->find_first_of(" \r", 4) - 4);
+    // From /oauth2/auth? to the first space or control character: no line of the answer is the request's to write.
+    auto path_end = std::find_if(first->begin() + 4, first->end(), [](unsigned char c) { return c <= ' ' || c == 127; });
+    std::string path(first->begin() + 4, path_end);
     std::string answer = "HTTP/1.1 302 Found\r\nLocation: http://" + g_address + path +
                          "\r\nCache-Control: no-store\r\nContent-Length: 0\r\nConnection: close\r\n\r\n";
     send_all(client, answer.data(), answer.size());
@@ -125,22 +127,31 @@ void listen_on(int port, sockaddr_in to, bool http) {
     }).detach();
 }
 
+// An address as text, for the file and the browser: of what the relay connects to, never of what was typed.
+std::string host_of(const sockaddr_in& at) {
+    char host[INET_ADDRSTRLEN] = {};
+    inet_ntop(AF_INET, &at.sin_addr, host, sizeof host);
+    return host;
+}
+
+std::string text_of(const sockaddr_in& at) { return host_of(at) + ":" + std::to_string(ntohs(at.sin_port)); }
+
 }  // namespace
 
 std::string parse(const std::string& text, sockaddr_in* to) {
     size_t colon = text.find(':');
     std::string host = text.substr(0, colon), port = colon == std::string::npos ? "" : text.substr(colon + 1);
-    in_addr at{};
-    if (inet_pton(AF_INET, host.c_str(), &at) != 1) return "Type its IP address, such as 192.168.1.20:8084";
+    sockaddr_in at{};
+    at.sin_family = AF_INET;
+    // Android takes 010.8.8.8 for 10.8.8.8, and a browser for 8.8.8.8: an address is taken only as it is written back.
+    if (inet_pton(AF_INET, host.c_str(), &at.sin_addr) != 1 || host_of(at) != host) return "Type its IP address, such as 192.168.1.20:8084";
     if (port.empty() || port.size() > 5 || port.find_first_not_of("0123456789") != std::string::npos || atoi(port.c_str()) < 1 || atoi(port.c_str()) > 65535)
         return "Add its port, such as " + host + ":8084";
-    unsigned a = ntohl(at.s_addr) >> 24, b = ntohl(at.s_addr) >> 16 & 255;
+    unsigned a = ntohl(at.sin_addr.s_addr) >> 24, b = ntohl(at.sin_addr.s_addr) >> 16 & 255;
     if (!(a == 10 || (a == 172 && b / 16 == 1) || (a == 192 && b == 168) || (a == 100 && b / 64 == 1)))
         return "Only an address of a home network or of Tailscale is taken";
-    *to = {};
-    to->sin_family = AF_INET;
-    to->sin_addr = at;
-    to->sin_port = htons(static_cast<uint16_t>(atoi(port.c_str())));
+    at.sin_port = htons(static_cast<uint16_t>(atoi(port.c_str())));
+    *to = at;
     return "";
 }
 
@@ -171,7 +182,7 @@ void start(const std::string& file, int port) {
         LOGE("relay: the address kept is refused: %s", why.c_str());
         return;
     }
-    g_address = text;
+    g_address = text_of(to);
     // The server's jav_config may name its http port as it is: the world list is read there.
     for (int p : std::set<int>{port, ntohs(to.sin_port)}) listen_on(p, to, true);
     sockaddr_in game = to;
@@ -188,7 +199,7 @@ std::string set_address(const std::string& text) {
     if (std::string why = parse(text, &to); !why.empty()) return why;
     std::string next = g_file + ".new";
     FILE* f = fopen(next.c_str(), "w");
-    bool kept = f && fputs(text.c_str(), f) >= 0;
+    bool kept = f && fputs(text_of(to).c_str(), f) >= 0;
     if (f) kept = fclose(f) == 0 && kept;
     if (!kept || rename(next.c_str(), g_file.c_str()) != 0) return std::string("The address could not be kept: ") + strerror(errno);
     return "";

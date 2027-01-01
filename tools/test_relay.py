@@ -6,11 +6,25 @@ from pathlib import Path
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 LOG = "#pragma once\n#include <cstdio>\n#define ANDROID_LOG_INFO 4\n#define ANDROID_LOG_ERROR 6\n" \
       "#define __android_log_print(p, t, ...) (fprintf(stderr, __VA_ARGS__), fputc('\\n', stderr))\n"
-MAIN = """#include <unistd.h>
+# The inet_pton below reads as Android's does, in place of glibc's, which refuses leading zeros by itself.
+MAIN = """#include <arpa/inet.h>
+#include <unistd.h>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
 #include "relay.h"
+extern "C" int inet_pton(int, const char* text, void* to) noexcept {
+    auto* out = static_cast<unsigned char*>(to);
+    for (int i = 0; i < 4; i++) {
+        int n = 0, digits = 0;
+        for (; *text >= '0' && *text <= '9'; text++, digits++)
+            if ((n = n * 10 + (*text - '0')) > 255) return 0;
+        if (!digits || *text != (i < 3 ? '.' : 0)) return 0;
+        if (i < 3) text++;
+        out[i] = n;
+    }
+    return 1;
+}
 int main(int argc, char** argv) {
     if (!strcmp(argv[1], "set")) {  // set <file> <address>
         relay::start(argv[2], 1);
@@ -75,9 +89,13 @@ class Relay(unittest.TestCase):
             self.assertEqual(Path(self.file).read_text(), ok)
         for no in ("8.8.8.8:80", "172.15.0.1:80", "172.32.0.1:80", "192.169.0.1:80", "100.63.255.255:80", "100.128.0.1:80", "127.0.0.1:80", "0.0.0.0:80", "169.254.1.1:80",
                    "oldschool.runescape.com:80", "server.ts.net:8084", "192.168.1.20", "192.168.1.20:", "192.168.1.20:0", "192.168.1.20:65536", "192.168.1.20:80x",
+                   "010.8.8.8:80", "0100.64.0.1:80", "010.0.0.1:80", "10.0.0.010:80", "10.00.0.1:80", "0xa.0.0.1:80", "192.168.1.20:080000",
                    "192.168.1.20:80:80", "http://192.168.1.20:80", "::1", "", "192.168.1:80", "192.168.1.20 :80"):
             self.assertNotEqual(self.said("set", self.file, no), "", no)
             self.assertEqual(Path(self.file).read_text(), ok)
+
+        self.assertEqual(self.said("set", self.file, "192.168.1.20:08084"), "")
+        self.assertEqual(Path(self.file).read_text(), "192.168.1.20:8084")
 
     def test_the_apks_own_port(self):
         self.assertEqual(self.said("port", "x http://127.0.0.1:1/other http://127.0.0.1:8443/jav_config.ws?m=0&p=jagex.com"), "8443")
@@ -89,10 +107,17 @@ class Relay(unittest.TestCase):
         self.assertEqual(p.stdout.readline(), "started\n")
 
     def test_listens_only_with_a_private_address(self):
-        for kept in ("", "8.8.8.8:80"):
+        for kept in ("", "8.8.8.8:80", "010.8.8.8:80", "0100.64.0.1:80"):
             Path(self.file).write_text(kept)
             self.run_relay(port := free())
             self.assertRaises(ConnectionRefusedError, socket.create_connection, ("127.0.0.1", port))
+
+    def test_sends_the_browser_where_it_connects(self):
+        Path(self.file).write_text("192.168.1.20:08084")
+        self.run_relay(port := free())
+        with socket.create_connection(("127.0.0.1", port)) as c:
+            c.sendall(b"GET /oauth2/auth?a HTTP/1.1\r\n\r\n")
+            self.assertIn(b"\r\nLocation: http://192.168.1.20:8084/oauth2/auth?a\r\n", b"".join(iter(lambda: c.recv(65536), b"")))
 
     def test_carries_both_ways_and_each_end(self):
         server = reached()
@@ -117,6 +142,12 @@ class Relay(unittest.TestCase):
             said = b"".join(iter(lambda: c.recv(65536), b"")).decode()
             self.assertTrue(said.startswith("HTTP/1.1 302 "), said)
             self.assertIn(f"\r\nLocation: http://{Path(self.file).read_text()}/oauth2/auth?state=a\r\n", said)
+        for end in (b"\n", b"\r", b"\0", b"\t", b"\x7f"):   # no line of the answer is the request's to write
+            with socket.create_connection(("127.0.0.1", port)) as c:
+                c.sendall(b"GET /oauth2/auth?state=a" + end + b"Set-Cookie:b HTTP/1.1\r\n\r\n")
+                said = b"".join(iter(lambda: c.recv(65536), b"")).decode()
+                self.assertIn("/oauth2/auth?state=a\r\nCache-Control: ", said)
+                self.assertNotIn("Set-Cookie", said)
         with socket.create_connection(("127.0.0.1", port)) as c:
             c.sendall(sent)
             c.shutdown(socket.SHUT_WR)
