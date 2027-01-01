@@ -42,7 +42,7 @@ abstract class AndroidTileObject implements net.runelite.api.TileObject {
     @Override public int getX() { return sceneX() * 128 + sizeX * 64; }
     @Override public int getY() { return sceneY() * 128 + sizeY * 64; }
     @Override public int getZ() {
-        return Host.worldView().getTileHeight(getX(), getY(), plane);
+        return net.runelite.api.Perspective.getTileHeight(Host.client(), new net.runelite.api.coords.LocalPoint(getX(), getY(), net.runelite.api.WorldView.TOPLEVEL), plane);
     }
     @Override public int getPlane() { return plane; }
     @Override public WorldView getWorldView() { return Host.worldView(); }
@@ -73,7 +73,7 @@ abstract class AndroidTileObject implements net.runelite.api.TileObject {
         }
         int h = boxHeight();
         if (h <= 0) return getCanvasTilePoly();
-        return Hulls.box(getX(), getY(), sizeX * 64 - 8, sizeY * 64 - 8, plane, h);
+        return Hulls.box(getX(), getY(), sizeX * 64 - 8, sizeY * 64 - 8, plane, 0, h);
     }
     @Override public String getOpOverride(int op) { return null; }
     @Override public boolean isOpShown(int op) { return true; }

@@ -8,7 +8,7 @@ import net.runelite.api.coords.WorldPoint;
 public class AndroidPlayer extends PlayerStub {
     private final int index;
     String name;
-    int localX, localY, worldX, worldY, height, lift;
+    int localX, localY, worldX, worldY, height, lift, footprint;
 
     AndroidPlayer(int index) {
         this.index = index;
@@ -49,13 +49,13 @@ public class AndroidPlayer extends PlayerStub {
     @Override public int getLogicalHeight() { return height; }
     @Override public net.runelite.api.Model getModel() { return AndroidModel.of(true, index); }
     @Override public int getAnimationHeightOffset() { return lift; }
-    @Override public int getFootprintSize() { return 1; }
+    @Override public int getFootprintSize() { return footprint; }
     @Override public java.awt.Shape getConvexHull() {
         if (Hulls.modelHulls() && Native.isClientThread()) {
-            java.awt.Shape s = Hulls.model(Native.actorModel(true, index), localX, localY, currentOrientation, Host.worldView().getPlane(), lift);
+            java.awt.Shape s = Hulls.model(Native.actorModel(true, index), localX, localY, currentOrientation, Host.worldView().getPlane(), footprint, lift);
             if (s != null) return s;
         }
-        return Hulls.box(localX, localY, 48, 48, Host.worldView().getPlane(), height); }
+        return Hulls.box(localX, localY, 48, 48, Host.worldView().getPlane(), footprint, height); }
     @Override public net.runelite.api.Point getCanvasImageLocation(java.awt.image.BufferedImage image, int zOffset) {
         net.runelite.api.Client c = Host.client();
         return c == null ? null : net.runelite.api.Perspective.getCanvasImageLocation(c, getLocalLocation(), image, zOffset);
@@ -148,6 +148,7 @@ public class AndroidPlayer extends PlayerStub {
         healthScale = p[o + 17];
         height = p[o + 30];
         lift = p[o + 31];
+        footprint = p[o + 32];
         newHitsplats = AndroidHitsplat.diff(p, o + 18, hitsplatSlots);
         if (newHitsplats != null) changed |= CHANGED_HITSPLAT;
         return changed;

@@ -1100,13 +1100,13 @@ jintArray n_player_position(JNIEnv* env, jclass) {
 }
 
 // NPC/player snapshots: 6 ints of identity/position, the actor state, then the serial (see Native.java).
-constexpr int kActorStride = 39;
+constexpr int kActorStride = 40;
 void pack_actor(std::vector<jint>& v, const game::ActorState& a) {
     v.insert(v.end(), {a.animation, a.animation_frame, a.orientation, a.current_orientation, a.interacting, a.overhead_cycle});
     v.insert(v.end(), a.pose, a.pose + 8);
     v.insert(v.end(), {a.pose_animation, a.pose_frame, a.health_ratio, a.health_scale});
     v.insert(v.end(), a.hitsplats, a.hitsplats + 12);
-    v.insert(v.end(), {a.height, a.lift});
+    v.insert(v.end(), {a.height, a.lift, a.footprint});
 }
 jstring latin1_string(JNIEnv* env, const std::string& s);
 void set_overhead(JNIEnv* env, jobjectArray arr, jsize i, const game::ActorState& a) {

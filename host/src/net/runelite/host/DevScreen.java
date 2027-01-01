@@ -240,7 +240,9 @@ final class DevScreen {
             index = npc.getIndex();
             npc.setOverheadText("O O");
             npc.setOverheadCycle(100);
-            net.runelite.api.Point p = net.runelite.api.Perspective.localToCanvas(c, npc.getLocalLocation(), c.getTopLevelWorldView().getPlane(), npc.getLogicalHeight() + npc.getAnimationHeightOffset());
+            net.runelite.api.Point p = net.runelite.api.Perspective.localToCanvas(c, npc.getLocalLocation().getX(), npc.getLocalLocation().getY(),
+                net.runelite.api.Perspective.getFootprintTileHeight(c, npc.getLocalLocation(), c.getTopLevelWorldView().getPlane(), npc.getFootprintSize())
+                    - npc.getAnimationHeightOffset() - npc.getLogicalHeight());
             int frame = Native.frameCount();
             if (drawn++ > 0) missed += Math.max(0, frame - last - 1);
             last = frame;

@@ -102,3 +102,4 @@ game.cpp	kHeightSlot	off	0xb0	Ghidra 0x56bb80, objdump: the slot of the Npc and 
 game.cpp	kLiftSlot	off	0x50	objdump: both vtables' slot 0x50 is 0x47dd20, the height of the actor's sequence (SeqType +0xc0), which slot 0xb0 adds
 npc_probe.cpp:56	0x1fc	off	0x1fc	objdump: 0x6f6b54 str w27, [x8, #0x1fc] as the scene takes the actor in: the x it was last drawn at
 npc_probe.cpp:56	0x200	off	0x200	objdump: 0x6f6b5c str w24, [x8, #0x200], the y
+game.cpp	kFootprintSlot	off	0xd0	Ghidra 0x56bb80, 0x53f5cc: the slot of the Npc and Player vtables (0x45f1c0, 0x43f7a4) whose square the ground height under the actor is taken over

@@ -19,12 +19,13 @@ final class Hulls {
     /**
      * @param centerX,centerY box centre in local units
      * @param halfX,halfY     half extents in local units
-     * @param height          box height in local units above the ground at the centre
+     * @param height          box height in local units above the ground
+     * @param footprint       side of the square whose highest ground it stands on, 0 for its centre
      */
-    static Shape box(int centerX, int centerY, int halfX, int halfY, int plane, int height) {
+    static Shape box(int centerX, int centerY, int halfX, int halfY, int plane, int footprint, int height) {
         Client client = Host.client();
         if (client == null) return null;
-        int ground = Perspective.getTileHeight(client, new LocalPoint(centerX, centerY, WorldView.TOPLEVEL), plane);
+        int ground = Perspective.getFootprintTileHeight(client, new LocalPoint(centerX, centerY, WorldView.TOPLEVEL), plane, footprint);
         int[] xs = new int[8], ys = new int[8];
         int n = 0;
         for (int dz = 0; dz < 2; dz++)
@@ -46,10 +47,10 @@ final class Hulls {
      * orientation (0..2047, Jagex direction) and placed at the local point, lifted off the ground, as
      * RuneLite's Model.getConvexHull. Null when nothing projects.
      */
-    static Shape model(int[] m, int localX, int localY, int orientation, int plane, int lift) {
+    static Shape model(int[] m, int localX, int localY, int orientation, int plane, int footprint, int lift) {
         Client client = Host.client();
         if (client == null || m == null || m.length < 4) return null;
-        int ground = Perspective.getTileHeight(client, new LocalPoint(localX, localY, WorldView.TOPLEVEL), plane) - lift;
+        int ground = Perspective.getFootprintTileHeight(client, new LocalPoint(localX, localY, WorldView.TOPLEVEL), plane, footprint) - lift;
         int sin = Perspective.SINE[orientation & 2047], cos = Perspective.COSINE[orientation & 2047];
         int n = (m.length - 1) / 3;
         int[] xs = new int[n], ys = new int[n];

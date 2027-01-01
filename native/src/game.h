@@ -110,7 +110,7 @@ struct ActorState {
     int animation = -1, animation_frame = -1;  // +0x4d8 sequence id, +0x4de frame (s16)
     int orientation = 0, current_orientation = 0;  // +0x3e0 target, +0x270 current (0..2047)
     int interacting = -1;  // RuneLite encoding: NPC index, or player index + 32768; -1 none
-    int height = 0, lift = 0;  // read_height
+    int height = 0, lift = 0, footprint = 0;  // read_height
     int overhead_cycle = 0;  // +0x2f4 ticks left for the overhead text
     std::string overhead_text;  // +0x2d8
     // Pose animations copied from NpcType +0x58..+0x74 by NPC_INFO (players: from the appearance):
@@ -431,7 +431,7 @@ bool model_data(int id, std::vector<int32_t>& out);
 // packed as actor_mesh. False for an unloaded model, a vertex count other than n, or a frame out of range.
 // Game thread only.
 bool pose_model(int id, const std::vector<int32_t>& xyz, int seq_a, int frame_a, int seq_b, int frame_b, std::vector<int32_t>& out);
-// Reads the actor's height and lift as it was last drawn: desktop's Actor.getLogicalHeight and getAnimationHeightOffset. Game thread only.
+// Reads how the actor was last drawn: desktop's Actor.getLogicalHeight, getAnimationHeightOffset and getFootprintSize. Game thread only.
 void read_height(uintptr_t actor, ActorState& state);
 // A scene object's model vertices this frame (layer = SceneLayer, tag = the object's tag; same
 // vertex convention as actor_model, wall decoration offsets applied), with its local position,

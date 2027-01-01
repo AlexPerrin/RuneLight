@@ -691,12 +691,16 @@ constexpr uint32_t kActorX = 0x268, kActorY = 0x26c;
 
 // What the game puts over an actor's head lies at slot kHeightSlot's height: that of its model as last drawn (+0x49c), or
 // the one its NpcType sets, and slot kLiftSlot's, how far its animation (SeqType +0xc0) has it drawn above the ground.
-constexpr uint32_t kHeightSlot = 0xb0, kLiftSlot = 0x50;
+// Slot kFootprintSlot is the square of ground under the actor, {its corner from the middle, its sides}: the actor stands on the
+// highest ground of it (0x43f5cc), one point while the sides are 0.
+constexpr uint32_t kHeightSlot = 0xb0, kLiftSlot = 0x50, kFootprintSlot = 0xd0;
 
 void read_height(uintptr_t a, ActorState& st) {
     auto call = [&](uint32_t slot) { return reinterpret_cast<int (*)(uintptr_t)>(read_at<uintptr_t>(read_at<uintptr_t>(a) + slot))(a); };
     st.lift = call(kLiftSlot);
     st.height = call(kHeightSlot) - st.lift;
+    struct Square { int32_t x, y, width, depth; };
+    st.footprint = reinterpret_cast<Square (*)(uintptr_t)>(read_at<uintptr_t>(read_at<uintptr_t>(a) + kFootprintSlot))(a).width;
 }
 
 static ActorState read_actor(uintptr_t a) {

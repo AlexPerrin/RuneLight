@@ -50,14 +50,14 @@ final class NpcCache {
         int[] packed = (int[]) snap[0];
         String[] names = (String[]) snap[1];
         String[] overheads = (String[]) snap[2];
-        final int S = 39;  // see Native.npcs()/players()
+        final int S = 40;  // see Native.npcs()/players()
         byIndex.clear();
         List<AndroidNPC> next = new ArrayList<>(names.length);
         for (int i = 0; i < names.length; i++) {
             int index = packed[i * S];
-            AndroidNPC npc = bySerial.get(packed[i * S + 38]);
+            AndroidNPC npc = bySerial.get(packed[i * S + 39]);
             boolean known = npc != null;
-            if (!known) bySerial.put(packed[i * S + 38], npc = new AndroidNPC(index));
+            if (!known) bySerial.put(packed[i * S + 39], npc = new AndroidNPC(index));
             int oldId = npc.id;
             npc.id = packed[i * S + 1];
             npc.name = names[i];

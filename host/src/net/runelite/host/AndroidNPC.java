@@ -9,7 +9,7 @@ public class AndroidNPC extends NPCStub {
     private final int index;
     int id;
     String name;
-    int localX, localY, worldX, worldY, height, lift;
+    int localX, localY, worldX, worldY, height, lift, footprint;
 
     AndroidNPC(int index) {
         this.index = index;
@@ -84,13 +84,13 @@ public class AndroidNPC extends NPCStub {
         net.runelite.api.NPCComposition base = getComposition();
         if (base != null && base.getConfigs() != null && base.getConfigs().length > 0 && getTransformedComposition() == null) return null;
         if (Hulls.modelHulls() && Native.isClientThread()) {
-            java.awt.Shape s = Hulls.model(Native.actorModel(false, index), localX, localY, currentOrientation, Host.worldView().getPlane(), lift);
+            java.awt.Shape s = Hulls.model(Native.actorModel(false, index), localX, localY, currentOrientation, Host.worldView().getPlane(), footprint, lift);
             if (s != null) return s;
         }
         net.runelite.api.NPCComposition c = getComposition();
         int size = c != null ? Math.max(1, c.getSize()) : 1;
         int half = size * 64 - 16;
-        return Hulls.box(localX, localY, half, half, Host.worldView().getPlane(), height);
+        return Hulls.box(localX, localY, half, half, Host.worldView().getPlane(), footprint, height);
     }
 
     // Canvas helpers (Actor), as RuneLite's client implements them: anchored at the logical height.
@@ -119,10 +119,7 @@ public class AndroidNPC extends NPCStub {
     }
     @Override public int getHealthRatio() { return healthRatio; }
     @Override public int getHealthScale() { return healthScale; }
-    @Override public int getFootprintSize() {
-        net.runelite.api.NPCComposition c = getComposition();
-        return c != null ? Math.max(1, c.getSize()) : 1;
-    }
+    @Override public int getFootprintSize() { return footprint; }
 
     /** Position on the minimap (null when off it), as RuneLite computes it. */
     @Override public net.runelite.api.Point getMinimapLocation() {
@@ -166,6 +163,7 @@ public class AndroidNPC extends NPCStub {
         healthScale = p[o + 17];
         height = p[o + 30];
         lift = p[o + 31];
+        footprint = p[o + 32];
         newHitsplats = AndroidHitsplat.diff(p, o + 18, hitsplatSlots);
         if (newHitsplats != null) changed |= CHANGED_HITSPLAT;
         return changed;
