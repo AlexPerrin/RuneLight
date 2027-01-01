@@ -19,6 +19,7 @@ import net.runelite.api.events.GameStateChanged;
 import net.runelite.api.events.GameTick;
 import net.runelite.api.events.ChatMessage;
 import net.runelite.api.events.ClientTick;
+import net.runelite.api.events.NpcChanged;
 import net.runelite.api.events.NpcDespawned;
 import net.runelite.api.events.NpcSpawned;
 import net.runelite.api.events.VarbitChanged;
@@ -61,7 +62,7 @@ public final class Host {
         }
     }
 
-    /** GraphicChanged, then AnimationChanged / InteractingChanged / OverheadTextChanged from the per-cycle snapshots. */
+    /** GraphicChanged, then NpcChanged / AnimationChanged / InteractingChanged / OverheadTextChanged from the per-cycle snapshots. */
     private static void postActorChanges(EventBus bus) {
         if (client.getGameState().getState() < GameState.LOADING.getState()) Native.takeGraphicChanges();  // logged out: dropped
         if (client.getGameState() != GameState.LOGGED_IN) return;
@@ -75,6 +76,7 @@ public final class Host {
             if (log) Log.i(TAG, "actor change " + bits + " " + a + " anim " + a.getAnimation() + " interacting " + a.getInteracting()
                 + " overhead " + a.getOverheadText() + " orient " + a.getOrientation() + "/" + a.getCurrentOrientation());
             try {
+                if ((bits & AndroidNPC.CHANGED_ID) != 0) bus.post(new NpcChanged((AndroidNPC) a, AndroidNPCComposition.lookup((Integer) c[2])));
                 if ((bits & AndroidNPC.CHANGED_ANIMATION) != 0) {
                     net.runelite.api.events.AnimationChanged e = new net.runelite.api.events.AnimationChanged();
                     e.setActor(a);
@@ -415,6 +417,7 @@ public final class Host {
     private static final java.util.List<Integer> pendingStats = new java.util.ArrayList<>();
     /** Inventories changed before the local player exists (login burst), posted once it does. */
     private static final java.util.Set<Integer> pendingInvs = new java.util.LinkedHashSet<>();
+    /** NPCs that came before the local player exists, by serial. */
     private static final java.util.Map<Integer, AndroidNPC> pendingNpcs = new java.util.LinkedHashMap<>();
 
     private static boolean pendingLoggedIn;
@@ -733,8 +736,8 @@ public final class Host {
                 break;
             }
             case NPC_SPAWNED: {
-                AndroidNPC npc = npcCache.getFresh(a);
-                if (npc == null) Log.w(TAG, "NpcSpawned " + a + " (id " + b + "): not in the NPC snapshot");
+                AndroidNPC npc = npcCache.spawned(b);
+                if (npc == null) Log.w(TAG, "NpcSpawned " + a + ": not in the NPC snapshot");
                 if (npc != null && "1".equals(Native.property("debug.osrsrl.actorlog"))) {
                     net.runelite.api.coords.LocalPoint lp = npc.getLocalLocation();
                     Log.i(TAG, "NpcSpawned " + npc.getName() + " id " + npc.getId() + " idx " + a + " local " + lp
@@ -744,15 +747,13 @@ public final class Host {
                 if (npc == null) break;
                 // Desktop reads the local player before the NPCs of the same update; plugins
                 // (Attack Timer Metronome) read it in onNpcSpawned. Held until it exists.
-                if (localPlayer() == null) { pendingNpcs.put(a, npc); break; }
+                if (localPlayer() == null) { pendingNpcs.put(b, npc); break; }
                 bus.post(new NpcSpawned(npc));
                 break;
             }
             case NPC_DESPAWNED: {
-                if (pendingNpcs.remove(a) != null) { npcCache.despawned(a); break; }
-                AndroidNPC npc = npcCache.cached(a);
-                npcCache.despawned(a);
-                if (npc != null) bus.post(new NpcDespawned(npc));
+                AndroidNPC npc = npcCache.despawned(b);
+                if (npc != null && pendingNpcs.remove(b) == null) bus.post(new NpcDespawned(npc));
                 break;
             }
             case CHAT_MESSAGE: {
@@ -780,13 +781,12 @@ public final class Host {
                 break;
             }
             case PLAYER_SPAWNED: {
-                AndroidPlayer p = playerCache.getFresh(a);
+                AndroidPlayer p = playerCache.spawned(b);
                 if (p != null) bus.post(new net.runelite.api.events.PlayerSpawned(p));
                 break;
             }
             case PLAYER_DESPAWNED: {
-                AndroidPlayer p = playerCache.cached(a);
-                playerCache.despawned(a);
+                AndroidPlayer p = playerCache.despawned(b);
                 if (p != null) bus.post(new net.runelite.api.events.PlayerDespawned(p));
                 break;
             }

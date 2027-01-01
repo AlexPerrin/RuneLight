@@ -1,0 +1,96 @@
+diff --git a/src/main/java/com/openrune/devtools/McpEventRecorder.java b/src/main/java/com/openrune/devtools/McpEventRecorder.java
+index 7d4e4d29..79a66199 100644
+--- a/src/main/java/com/openrune/devtools/McpEventRecorder.java
++++ b/src/main/java/com/openrune/devtools/McpEventRecorder.java
+@@ -30,12 +30,15 @@ import com.google.gson.JsonObject;
+ import java.util.ArrayDeque;
+ import java.util.ArrayList;
+ import java.util.Arrays;
++import java.util.Collections;
+ import java.util.Deque;
+ import java.util.HashMap;
+ import java.util.HashSet;
++import java.util.IdentityHashMap;
+ import java.util.List;
+ import java.util.Map;
+ import java.util.Set;
++import net.runelite.api.NPC;
+ import net.runelite.client.util.Text;
+ 
+ /**
+@@ -122,6 +125,7 @@ class McpEventRecorder
+ 		lastBoostedLevels.clear();
+ 		lastContainerContents.clear();
+ 		spawns.clear();
++		heldNpcs.clear();
+ 		loot.clear();
+ 		overheads.clear();
+ 		interfaces.clear();
+@@ -624,6 +628,30 @@ class McpEventRecorder
+ 		return result;
+ 	}
+ 
++	/** NPCs a spawn event named and no despawn event has since, by object: what a plugin that marks NPCs holds. */
++	private final Set<NPC> heldNpcs = Collections.newSetFromMap(new IdentityHashMap<>());
++
++	synchronized void trackNpc(String kind, NPC npc)
++	{
++		if ("spawn".equals(kind))
++		{
++			heldNpcs.add(npc);
++		}
++		else if ("despawn".equals(kind))
++		{
++			heldNpcs.remove(npc);
++		}
++	}
++
++	synchronized JsonObject addNpcAccount(List<NPC> listed, JsonObject result)
++	{
++		Set<NPC> present = Collections.newSetFromMap(new IdentityHashMap<>());
++		present.addAll(listed);
++		result.addProperty("outlived", heldNpcs.stream().filter(n -> !present.contains(n)).count());
++		result.addProperty("unannounced", present.stream().filter(n -> !heldNpcs.contains(n)).count());
++		return result;
++	}
++
+ 	synchronized JsonObject spawnHistory(long sinceMs, String kind, String nameFilter, int limit)
+ 	{
+ 		long cutoff = System.currentTimeMillis() - sinceMs;
+diff --git a/src/main/java/com/openrune/devtools/McpTools.java b/src/main/java/com/openrune/devtools/McpTools.java
+index e3ae94fc..e2e5f3a0 100644
+--- a/src/main/java/com/openrune/devtools/McpTools.java
++++ b/src/main/java/com/openrune/devtools/McpTools.java
+@@ -799,17 +799,17 @@ class McpTools
+ 		// ---- new history channels ----
+ 
+ 		register("get_spawn_history",
+-			"NPC lifecycle events: spawn, despawn and transform (id change at a stable index — boss phase changes). Filter by kind/name.",
++			"NPC lifecycle events: spawn, despawn and transform (id change at a stable index — boss phase changes). Filter by kind/name. outlived: NPCs a spawn event named, no longer listed, and that no despawn event named (a plugin still holds them); unannounced: listed NPCs no spawn event named. Both are by object, and 0 when the events are right.",
+ 			schema(props(
+ 				"sinceMs", "integer", "Window in ms (default 60000)",
+ 				"kind", "string", "spawn, despawn or transform",
+ 				"nameFilter", "string", "NPC name substring",
+ 				"limit", "integer", "Max events (default 100)")),
+-			args -> textResult(recorder.spawnHistory(
++			args -> textResult(onClientThread(() -> recorder.addNpcAccount(client.getNpcs(), recorder.spawnHistory(
+ 				optInt(args, "sinceMs", 60_000),
+ 				args.has("kind") ? args.get("kind").getAsString() : null,
+ 				args.has("nameFilter") ? args.get("nameFilter").getAsString() : null,
+-				optInt(args, "limit", 100))));
++				optInt(args, "limit", 100))))));
+ 
+ 		register("get_loot_history",
+ 			"Ground-item lifecycle: spawned (drops!) and despawned events with item, quantity, tile, tick — deterministic drop-table evidence.",
+diff --git a/src/main/java/com/openrune/devtools/OpenRuneDevToolsPlugin.java b/src/main/java/com/openrune/devtools/OpenRuneDevToolsPlugin.java
+index ace29e34..8ee78d62 100644
+--- a/src/main/java/com/openrune/devtools/OpenRuneDevToolsPlugin.java
++++ b/src/main/java/com/openrune/devtools/OpenRuneDevToolsPlugin.java
+@@ -365,6 +365,7 @@ public class OpenRuneDevToolsPlugin extends Plugin
+ 		{
+ 			return;
+ 		}
++		recorder.trackNpc(kind, npc);
+ 		WorldPoint wp = npc.getWorldLocation();
+ 		recorder.recordSpawn(kind, "npc", npc.getName(), npc.getIndex(), npc.getId(), oldNpcId,
+ 			wp != null ? wp.getX() : null, wp != null ? wp.getY() : null, client.getTickCount());

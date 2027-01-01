@@ -174,29 +174,40 @@ void diff_varps() {
     g_varp_shadow.swap(now);
 }
 
-void diff_npcs() {
-    std::vector<game::Npc> now = game::read_npcs();
-    // A just-added Npc has no position until its first movement update (fine 0,0, which is never a
+// Makes `now` the list the other threads read, and posts a despawn for each actor that left it and a spawn for each that
+// came. An actor is its index and its object: an index is given to another actor once its own is gone. Each gets a
+// serial when it comes, which the snapshots and both events carry, so the host's object of it is told apart from any
+// other the index had.
+int g_last_serial = 0;  // game thread only
+template <class T>
+void diff_actors(std::vector<T> now, std::mutex& mutex, std::vector<T>& list, EventType spawned, EventType despawned) {
+    // A just-added actor has no position until its first movement update (fine 0,0, which is never a
     // real position: actors stand on tile centres). RuneLite posts NpcSpawned after placement, and
     // QH's NpcStep rejects an NPC outside its roam range at spawn time, so hold it back until then.
-    std::erase_if(now, [](const game::Npc& n) { return n.fine_x == 0 && n.fine_y == 0; });
-    std::vector<game::Npc> old;
+    std::erase_if(now, [](const T& a) { return a.fine_x == 0 && a.fine_y == 0; });
+    std::vector<T> old;
     {
-        std::lock_guard lock(g_npcs_mutex);
-        old.swap(g_npcs);
-        g_npcs = now;
+        std::lock_guard lock(mutex);
+        old.swap(list);
+        for (T& n : now) {
+            auto o = std::find_if(old.begin(), old.end(), [&](const T& a) { return a.index == n.index && a.address == n.address; });
+            n.serial = o != old.end() ? o->serial : ++g_last_serial;
+        }
+        list = now;
     }
-    auto same = [](const game::Npc& a, const game::Npc& b) { return a.index == b.index && a.address == b.address; };
-    for (const auto& o : old) {
-        bool kept = false;
-        for (const auto& n : now) kept |= same(o, n);
-        if (!kept) post({EventType::NpcDespawned, o.index, o.id});
-    }
-    for (const auto& n : now) {
-        bool existed = false;
-        for (const auto& o : old) existed |= same(o, n);
-        if (!existed) post({EventType::NpcSpawned, n.index, n.id});
-    }
+    auto in = [](const std::vector<T>& v, int serial) {
+        return std::any_of(v.begin(), v.end(), [&](const T& a) { return a.serial == serial; });
+    };
+    for (const T& o : old) if (!in(now, o.serial)) post({despawned, o.index, o.serial});
+    for (const T& n : now) if (!in(old, n.serial)) post({spawned, n.index, n.serial});
+}
+
+void diff_npcs(std::vector<game::Npc> now) {
+    diff_actors(std::move(now), g_npcs_mutex, g_npcs, EventType::NpcSpawned, EventType::NpcDespawned);
+}
+
+void diff_players(std::vector<game::PlayerInfo> now) {
+    diff_actors(std::move(now), g_players_mutex, g_players, EventType::PlayerSpawned, EventType::PlayerDespawned);
 }
 
 // What getItemContainer sees while events are posted (game thread): set to the inventories as of
@@ -290,28 +301,6 @@ void diff_inventories() {
     post_inventory_changes(game::read_inventories());
 }
 
-void diff_players() {
-    std::vector<game::PlayerInfo> now = game::read_players();
-    std::erase_if(now, [](const game::PlayerInfo& p) { return p.fine_x == 0 && p.fine_y == 0; });  // see diff_npcs
-    std::vector<game::PlayerInfo> old;
-    {
-        std::lock_guard lock(g_players_mutex);
-        old.swap(g_players);
-        g_players = now;
-    }
-    auto same = [](const game::PlayerInfo& a, const game::PlayerInfo& b) { return a.index == b.index && a.address == b.address; };
-    for (const auto& o : old) {
-        bool kept = false;
-        for (const auto& n : now) kept |= same(o, n);
-        if (!kept) post({EventType::PlayerDespawned, o.index});
-    }
-    for (const auto& n : now) {
-        bool existed = false;
-        for (const auto& o : old) existed |= same(o, n);
-        if (!existed) post({EventType::PlayerSpawned, n.index});
-    }
-}
-
 bool g_menu_was_open = false;
 
 void diff_menu() {
@@ -401,22 +390,6 @@ void install_menu_hook() {
     }
 }
 
-// Login screens: post despawns for what was there, without reading game memory.
-void clear_actors() {
-    std::vector<game::Npc> npcs;
-    std::vector<game::PlayerInfo> players;
-    {
-        std::lock_guard lock(g_npcs_mutex);
-        npcs.swap(g_npcs);
-    }
-    {
-        std::lock_guard lock(g_players_mutex);
-        players.swap(g_players);
-    }
-    for (const auto& o : npcs) post({EventType::NpcDespawned, o.index, o.id});
-    for (const auto& o : players) post({EventType::PlayerDespawned, o.index});
-}
-
 // World Hopper and WorldService ask for the current world's entry from their own threads; the
 // game frees and rebuilds the list on this thread, so it is copied here.
 void cache_world() {
@@ -455,12 +428,8 @@ void after_cycle() {
     // login screens they are empty, as on desktop.
     bool world_up = state == 25 || state == 30;
     if (world_up || state < 25) {
-        if (world_up) {
-            diff_npcs();
-            diff_players();
-        } else {
-            clear_actors();
-        }
+        diff_npcs(world_up ? game::read_npcs() : std::vector<game::Npc>());
+        diff_players(world_up ? game::read_players() : std::vector<game::PlayerInfo>());
     }
     diff_skills();
     game::sync_members_world();

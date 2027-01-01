@@ -128,6 +128,7 @@ struct Npc {
     int fine_x = 0, fine_y = 0;    // drawn scene position, 1/128 tile
     int world_x = 0, world_y = 0;  // the server's world tile (path head), ahead of the drawn one while it walks
     uintptr_t address = 0;         // Npc object; changes when the index is reused
+    int serial = 0;                // one per stay in the list (client_thread's diff_actors); 0 from read_npcs
     ActorState actor;
 };
 // RuneLite conventions: x/y horizontal (local units), z height (negative is up).
@@ -274,6 +275,7 @@ struct PlayerInfo {
     std::string name;
     int fine_x = 0, fine_y = 0, world_x = 0, world_y = 0;  // as Npc: drawn position, the server's tile
     uintptr_t address = 0;
+    int serial = 0;  // as Npc's
     ActorState actor;
     // Appearance (PLAYER_INFO mask 0x10, decoder 0x4762d4). Equipment uses RuneLite's encoding
     // (0 empty, kit + 0x100, item + 0x800); has_appearance is false before the first block.
