@@ -73,9 +73,12 @@ final class Sidebar {
 
     private Sidebar() {}
 
-    static void start(ClientToolbar tb) {
-        toolbar = tb;
-        installTouchRouter(0);
+    static void start(ClientToolbar tb) { toolbar = tb; }
+
+    /** Game thread, as a game starts: it has an Activity of its own, and what of ours is a window's is made for this one. */
+    static void newScreen() {
+        dirty = true;   // the menu
+        installTouchRouter();
     }
 
     // --- what is shown ---
@@ -768,15 +771,11 @@ final class Sidebar {
     private static boolean ours;   // the touch that is down began on the menu
     static volatile int toGame;    // touches that did not
 
-    private static void installTouchRouter(final int attempt) {
-        final Handler main = new Handler(Looper.getMainLooper());
-        main.postDelayed(() -> {
+    private static void installTouchRouter() {
+        new Handler(Looper.getMainLooper()).post(() -> {
             try {
                 Activity a = currentActivity();
-                if (a == null || a.getWindow() == null) {
-                    if (attempt < 60) installTouchRouter(attempt + 1);
-                    return;
-                }
+                if (a == null) return;   // it is ending already, and the game with it
                 final Window w = a.getWindow();
                 final Window.Callback orig = w.getCallback();
                 InvocationHandler h = (proxy, m, args) -> {
@@ -830,7 +829,7 @@ final class Sidebar {
             } catch (Throwable t) {
                 Log.e(TAG, "sidebar touch router failed", t);
             }
-        }, attempt == 0 ? 500 : 2000);
+        });
     }
 
     @SuppressWarnings({"unchecked", "rawtypes"})

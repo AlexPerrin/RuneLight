@@ -2745,11 +2745,17 @@ void write_string(uint8_t* dst, const std::string& s, std::vector<std::unique_pt
 }
 }  // namespace
 
+// Client: the js5 archive of the client scripts (12), null from a game's start until it opens its cache. The script lookup
+// 0x3fd4d4 loads from it unchecked.
+constexpr uint32_t kScriptArchive = 0x23f8;
+
 bool run_script(const std::vector<ScriptArg>& args, ScriptResult& out, std::string& error) {
     if (!g_build || !g_build->run_script_event) { error = "unsupported build"; return false; }
     if (args.empty() || args[0].is_string) { error = "first argument must be the script id"; return false; }
     uintptr_t vm = g_base + g_build->script_vm;
     if (read_at<uint8_t>(vm + 4)) { error = "script VM busy"; return false; }
+    uintptr_t c = client();
+    if (!c || !read_at<uintptr_t>(c + kScriptArchive)) { error = "the game has not opened its scripts yet"; return false; }
 
     std::vector<std::unique_ptr<char[]>> keep;
     std::vector<Variant> vars(args.size());

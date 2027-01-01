@@ -132,6 +132,23 @@ final class DevScreen {
             .put("covered", under.length()).put("under", under).put("gameButtons", buttons.size()).put("overButtons", over.length()).put("over", over).put("rects", rects).toString();
     }
 
+    /** The settings whose change restarts an activity that does not take it itself: android:configChanges' names and ActivityInfo's bits. */
+    private static final Object[][] RESTARTING = {{"mcc", 0x1}, {"mnc", 0x2}, {"locale", 0x4}, {"touchscreen", 0x8}, {"keyboard", 0x10},
+        {"keyboardHidden", 0x20}, {"navigation", 0x40}, {"orientation", 0x80}, {"screenLayout", 0x100}, {"uiMode", 0x200}, {"screenSize", 0x400},
+        {"smallestScreenSize", 0x800}, {"density", 0x1000}, {"layoutDirection", 0x2000}, {"colorMode", 0x4000}, {"grammaticalGender", 0x8000},
+        {"fontWeightAdjustment", 0x10000000}, {"fontScale", 0x40000000}, {"assetsPaths", 0x80000000}};
+
+    /** The developer tools' restart_screen: Android ends the game's activity and makes it again, as it does for a setting the app does not take. */
+    static String restart() throws Exception {
+        final android.app.Activity was = Sidebar.currentActivity();
+        int takes = was.getPackageManager().getActivityInfo(was.getComponentName(), 0).configChanges;
+        JSONArray on = new JSONArray();
+        for (Object[] s : RESTARTING) if ((takes & (Integer) s[1]) == 0) on.put(s[0]);
+        main(() -> { was.recreate(); return null; });
+        until("the screen is another", () -> main(() -> { android.app.Activity now = Sidebar.currentActivity(); return now != null && now != was; }));
+        return new JSONObject().put("restarted", true).put("restartsOn", on).toString();
+    }
+
     private static <T> T main(java.util.concurrent.Callable<T> c) throws Exception {
         FutureTask<T> t = new FutureTask<>(c);
         new Handler(Looper.getMainLooper()).post(t);
