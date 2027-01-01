@@ -111,18 +111,20 @@ game's port on the server has to be 43594.
 
 ### Add plugins
 
-The app starts with no plugins. Each one you want is a jar, converted for Android and put in the app's `plugins` directory:
+The app comes with [89 of RuneLite's core plugins](host/plugins/core.txt), on and off as they are in RuneLite (HiScore is off). The
+Plugins tab of the RL menu turns each on or off, and that is kept over restarts and updates.
+
+Any other RuneLite plugin is a jar, converted for Android and put in the app's `plugins` directory:
 
 ```sh
-tools/dex-plugin.sh --core grounditems re/out/grounditems.jar    # a core plugin, by its package name
-tools/dex-plugin.sh <plugin.jar> re/out/<name>.jar               # any other RuneLite plugin's jar
+tools/dex-plugin.sh <plugin.jar> re/out/<name>.jar
 
 PLUGINS=/sdcard/Android/data/app.runelight.client/files/plugins
 adb shell "mkdir -p $PLUGINS && chmod 777 $PLUGINS"
-adb push re/out/grounditems.jar $PLUGINS/
+adb push re/out/<name>.jar $PLUGINS/
 ```
 
-The app loads them when it starts, so restart it after adding one. It refuses a jar that opens its own network connections instead of
+The app loads them when it starts, so restart it after adding one. A plugin there replaces the app's own of the same class. It refuses a jar that opens its own network connections instead of
 using RuneLite's HTTP client, unless we [reviewed it](docs/app-telemetry.md#r1-load-time-gate-implemented).
 
 ## How it works

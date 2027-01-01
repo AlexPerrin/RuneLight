@@ -10,11 +10,24 @@ game thread ── Client vtable slot 5 (doCycle) ──> client_thread.cpp ─�
             net.runelite.host.Host (host/src, dexed into re/host/host.jar, embedded in libosrsrl.so)
               ├─ AndroidClient implements net.runelite.api.Client (generated ClientStub; overrides → Native)
               ├─ HostEventBus: honours net.runelite.client.eventbus.@Subscribe
-              ├─ HostPluginManager: Guice child injector per plugin, startUp(), register
+              ├─ PluginManager: Guice child injector per plugin, on and off by its setting, startUp(), register
               ├─ java.awt shim (host/awt): geometry, Color, Font, strokes, Graphics2D; CanvasGraphics draws it
               ├─ OverlayManager/FontManager replacements + RuneLite's own Overlay/components
               └─ slf4j → logcat binding (tags "rl.<Class>")
 ```
+
+## Which plugins the app has
+
+- **Built in**: `host/plugins/core.txt`, the plugins of the table below that do their job on a device. Their classes are in host.jar with the
+  rest of the client; `host/build.sh` adds the list as `core-plugins.txt`, and `./check` (`tools/core_plugins.py`, FAIL `apk/plugins`)
+  holds the APK, the pinned client jar and THIRD_PARTY_NOTICES.md to it. A row with `off <why>` is not on by itself.
+- **The `plugins` folder**: every jar in it, loaded first. A plugin there replaces a built-in one of the same class, and is on by itself.
+- **On or off**: the setting `runelite.<plugin>` (RuneLite's own key: the config name, else the class name, in lower case) when it is there,
+  else the plugin's `enabledByDefault`. The Plugins tab of the RL menu writes it, by `PluginManager.setPluginEnabled` and then
+  `startPlugin` or `stopPlugin`; two plugins that conflict are not on together. Nothing writes a setting for a default.
+- Settings are in `settings.properties` in the app's `files` directory, which an update keeps. A save writes a new file and renames it.
+- What a plugin holds itself it writes on RuneLite's `ConfigSync` (Loot Tracker its loot): posted every 5 minutes and as the app leaves the front.
+- Not built in: World Hopper, whose hop takes the game to one of Jagex's worlds, and the core plugins that are not in the table.
 
 ## Core plugin status
 

@@ -14,8 +14,8 @@ import net.runelite.client.util.AsyncBufferedImage;
 /**
  * Replaces RuneLite's ItemManager (same name). Definitions come from the client; images are the
  * game's own item icons. Prices come from RuneLite's price API like desktop's (ItemClient's
- * read-only GET of `<api base>/item/prices.js`, refreshed every 30 minutes; NetGuard lets GETs
- * through). Until the first download succeeds (offline, or right after start) an item's store
+ * read-only GET of `<api base>/item/prices.js`, refreshed every 30 minutes, which NetGuard
+ * passes). Until the first download succeeds (offline, or right after start) an item's store
  * value stands in, so value thresholds still order items sensibly.
  */
 @javax.inject.Singleton
