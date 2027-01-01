@@ -1,7 +1,8 @@
 # Releasing
 
 Releases are one universal arm64-v8a APK of the official OSRS app (build 243.3 at present) with `libosrsrl.so` and the
-plugin host added, plus the third-party notices.
+plugin host added, plus the third-party notices. The APK is an app of its own, RuneLight (`app.runelight.client`), always
+signed with the same key: a release installs over the one before it and beside the official app.
 
 **Name.** `<OSRS build>-v<n>`: tag `243.3-v1`, title `RuneLight 243.3-v1`, asset `RuneLight-243.3-v1.apk`.
 The OSRS build is the repacked `base.apk`'s `versionName`; its major number is the game revision the build speaks, so a

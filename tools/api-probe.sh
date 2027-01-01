@@ -41,7 +41,6 @@ OUT=${1:-$ROOT/re/out/api-probe}
 : "${ANDROID_SERIAL:?set ANDROID_SERIAL to your own instance (127.0.0.1:<adb port>)}"
 . "$(dirname "$0")/env.sh"
 : "${HD_ROOT:?set HD_ROOT to the harness's checkout: its stack/desktop.py starts the friend's client}"
-PKG=com.jagex.oldscape.android
 F=/sdcard/Android/data/$PKG/files
 WAIT=PendingLogin,Script,Hitsplat,GraphicsObject,HealthBarConfig,modal
 PREFS="'files/Old School Runescape/preferences_client.dat'" PREFS0=files/preferences_client.before-probe   # the game saves the idle logout in it, and the world changeWorld's row picks

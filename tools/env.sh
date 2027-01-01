@@ -16,4 +16,5 @@ if [[ -z ${ADB:-} ]]; then
 fi
 ADB=${ADB:-adb}
 APKTOOL_JAR=${APKTOOL_JAR:-$HOME/tools/apktool.jar}
+PKG=app.runelight.client   # the repacked app's package, by which its data and plugins directories are named
 export ANDROID_SDK ADB APKTOOL_JAR

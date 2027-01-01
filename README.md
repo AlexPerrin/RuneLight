@@ -84,9 +84,11 @@ A correct build prints 10 lines that start with `telemetry:`, one for each [priv
 ### Install it
 
 ```sh
-adb uninstall com.jagex.oldscape.android    # the official app is signed differently, so it has to go first
 adb install re/out/RuneLight.apk
 ```
+
+RuneLight is an app of its own, `app.runelight.client`, and installs beside the official one. A release up to 243.3-v2 used the
+official app's package: it stays as a second app, whose settings and plugins RuneLight does not take over.
 
 The device must reach both ports of the server, and any other its `jav_config` names. For a server on your computer, build with
 `SERVER=127.0.0.1:8443` and forward them:
@@ -104,7 +106,7 @@ The app starts with no plugins. Each one you want is a jar, converted for Androi
 tools/dex-plugin.sh --core grounditems re/out/grounditems.jar    # a core plugin, by its package name
 tools/dex-plugin.sh <plugin.jar> re/out/<name>.jar               # any other RuneLite plugin's jar
 
-PLUGINS=/sdcard/Android/data/com.jagex.oldscape.android/files/plugins
+PLUGINS=/sdcard/Android/data/app.runelight.client/files/plugins
 adb shell "mkdir -p $PLUGINS && chmod 777 $PLUGINS"
 adb push re/out/grounditems.jar $PLUGINS/
 ```
@@ -126,7 +128,7 @@ RuneLight does not emulate or rewrite the game. The official app runs as it is, 
 | **Native library** | Hooks the game's own thread, so it sees every client cycle. Reads the game's state from memory, carries out actions, and draws the overlays just before each frame is shown | [`native/`](native/src) |
 | **Plugin host** | Implements the RuneLite API on that state. Gives plugins their events, settings and overlays, and stands in for the desktop Java classes that Android lacks | [`host/`](host) |
 | **Plugins** | Core plugins come from RuneLite's own client. Plugin Hub plugins are built from their source and converted for Android | [`host/plugins/`](host/plugins) |
-| **Repack** | Patches the official app: loads the native library, sets the server and turns telemetry off | [`tools/repack.sh`](tools/repack.sh) |
+| **Repack** | Patches the official app: makes it an app of its own, loads the native library, sets the server and turns telemetry off | [`tools/repack.sh`](tools/repack.sh) |
 
 ## Protocol mapping
 
