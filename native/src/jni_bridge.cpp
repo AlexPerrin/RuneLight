@@ -1272,6 +1272,15 @@ jintArray n_sub_interfaces(JNIEnv* env, jclass) {
     env->SetIntArrayRegion(arr, 0, static_cast<jsize>(v.size()), v.data());
     return arr;
 }
+// Seven ints for each component of the group that is on the screen: child, type, what it is (1 has a sprite, 2 filled, 4 acts), x, y, width, height.
+jintArray n_shown_components(JNIEnv* env, jclass, jint group) {
+    if (!client_thread::on_client_thread()) return env->NewIntArray(0);
+    std::vector<int32_t> v;
+    for (const game::Shown& s : game::shown_components(group))
+        v.insert(v.end(), {s.child, s.type, s.sprite | s.filled << 1 | s.acts << 2, s.x, s.y, s.width, s.height});
+    return int_array(env, v);
+}
+jlong n_interface_print(JNIEnv*, jclass) { return client_thread::on_client_thread() ? static_cast<jlong>(game::interface_print()) : 0; }
 jboolean n_reload_scene(JNIEnv*, jclass) { return client_thread::on_client_thread() && game::reload_scene(); }
 bool require_client_thread(JNIEnv* env, const char* what);
 jboolean n_remove_ground_object(JNIEnv* env, jclass, jint plane, jint x, jint y) {
@@ -2186,6 +2195,8 @@ const JNINativeMethod kNatives[] = {
     {"ambientRemove", "(J)Z", reinterpret_cast<void*>(n_ambient_remove)},
     {"collisionFlags", "(II)[I", reinterpret_cast<void*>(n_collision_flags)},
     {"subInterfaces", "()[I", reinterpret_cast<void*>(n_sub_interfaces)},
+    {"shownComponents", "(I)[I", reinterpret_cast<void*>(n_shown_components)},
+    {"interfacePrint", "()J", reinterpret_cast<void*>(n_interface_print)},
     {"drawMinimap", "(I)[I", reinterpret_cast<void*>(n_draw_minimap)},
     {"closeSubInterface", "(IIZ)Z", reinterpret_cast<void*>(n_close_sub_interface)},
     {"triggerDialogAbort", "()Z", reinterpret_cast<void*>(n_trigger_dialog_abort)},

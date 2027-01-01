@@ -447,6 +447,10 @@ final class Native {
     static native boolean actorCreateSpotAnim(boolean player, int index, int slot, int id, int height, int delay);
     /** Open sub-interfaces: {component, group, modal mode} triples. */
     static native int[] subInterfaces();
+    /** What of an interface is on the screen, seven ints each: child, type, what it is (1 has a sprite, 2 filled, 4 acts), x, y, width, height. Game thread. */
+    static native int[] shownComponents(int group);
+    /** A number of all that shownComponents reads of the open interfaces: while it stays, so does what it gives. Cheap. Game thread. */
+    static native long interfacePrint();
     static native boolean widgetExists(int componentId);
     static native boolean widgetHidden(int componentId);
     /** Widget text, or null if the widget's group isn't loaded. */

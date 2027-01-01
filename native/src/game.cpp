@@ -244,6 +244,7 @@ int server_tick() { return g_build ? field(g_build->f_server_tick) : -1; }
 
 int varp_count() { return g_build ? static_cast<int>(read_at<uint32_t>(g_base + g_build->varps + 8)) : 0; }
 int varp(int id) { return g_build ? read_varp_table(g_build->varps, id) : 0; }
+const int32_t* varp_values() { return g_build ? read_at<const int32_t*>(g_base + g_build->varps + 0x10) : nullptr; }
 
 // UPDATE_RUNWEIGHT (dispatcher case 0x1a) stores s16 at Client+0x33a4; UPDATE_RUNENERGY (0x66)
 // stores 0..10000 at Client+0x33a0.
@@ -1532,6 +1533,81 @@ int widget_child_count(int group) {
 }
 
 bool widget_hidden(uintptr_t w) { return w && read_at<uint8_t>(w + g_build->w_hidden) != 0; }
+
+namespace {
+// Whether it has an op that is not empty (as widget_strings reads them, without a copy of each).
+bool acts(uintptr_t w) {
+    uint64_t ops = read_at<uint64_t>(w + 0x2e0);
+    uintptr_t op = read_at<uintptr_t>(w + 0x2e8);
+    for (uint64_t i = 0; op && ops <= 64 && i < ops; i++) {
+        uint8_t last = read_at<uint8_t>(op + i * 0x18 + 23);  // as read_string
+        if ((last & 0xc0) == 0 ? last < 23 : read_at<uint64_t>(op + i * 0x18 + 8) != 0) return true;
+    }
+    return false;
+}
+
+struct Place { bool known = false, hidden = false; int x = 0, y = 0; };
+
+// The place of `component` and whether it or anything it lies in is hidden. `mine`: those of `group` worked out so far. A chain that
+// does not end in the root interface is of a group that is not mounted (a closed interface stays loaded).
+Place place_of(int component, int group, std::vector<Place>& mine, const std::vector<SubInterface>& subs, int depth) {
+    int root = root_interface(), child = component & 0xffff;
+    bool own = component >> 16 == group && static_cast<size_t>(child) < mine.size();
+    if (own && mine[child].known) return mine[child];
+    Place p{true, root >= 0 && component >> 16 != root};
+    if (uintptr_t w = widget(component)) {
+        int parent = read_at<int32_t>(w + g_build->w_parent);
+        for (size_t i = 0; parent == -1 && i < subs.size(); i++) if (subs[i].group == component >> 16) parent = subs[i].component;
+        if (parent != -1 && depth < 64) p = place_of(parent, group, mine, subs, depth + 1);
+        p.hidden |= widget_hidden(w);
+        p.x += read_at<int32_t>(w + g_build->w_x);
+        p.y += read_at<int32_t>(w + g_build->w_y);
+    }
+    if (own) mine[child] = p;
+    return p;
+}
+}  // namespace
+
+std::vector<Shown> shown_components(int group) {
+    std::vector<Shown> out;
+    std::vector<Place> places(widget_child_count(group));
+    std::vector<SubInterface> subs = open_sub_interfaces();
+    for (int child = 0; child < static_cast<int>(places.size()); child++) {
+        uintptr_t w = widget(group << 16 | child);
+        if (!w) break;
+        int width = read_at<int32_t>(w + g_build->w_width), height = read_at<int32_t>(w + g_build->w_height);
+        if (width <= 0) continue;
+        Place p = place_of(group << 16 | child, group, places, subs, 0);
+        if (p.hidden) continue;
+        out.push_back({child, read_at<int32_t>(w + 0x28), read_at<int32_t>(w + 0xc8) >= 0, read_at<uint8_t>(w + 0xa8) != 0, acts(w), p.x, p.y, width, height});
+    }
+    return out;
+}
+
+uint64_t interface_print() {
+    uint64_t print = 1469598103934665603u;  // FNV-1a's, a word at a time
+    auto add = [&print](uint64_t v) { print = (print ^ v) * 1099511628211u; print ^= print >> 32; };
+    uintptr_t c = client(), im = c ? read_at<uintptr_t>(c + g_build->f_interfaces) : 0;
+    add(game_state());
+    auto group = [&](int id) {
+        add(id);
+        if (!im || id < 0 || static_cast<uint64_t>(id) >= read_at<uint64_t>(im + 0x6888)) return;  // as widget()
+        uintptr_t g = read_at<uintptr_t>(im + 0x6890) + id * 0x18ull;
+        uint64_t n = read_at<uint64_t>(g + 8);
+        auto slots = read_at<uintptr_t>(g + 0x10);
+        for (uint64_t i = 0; slots && i < n; i++) {
+            uintptr_t w = read_at<uintptr_t>(slots + i * 0x10 + 8);
+            if (!w) break;
+            add(static_cast<uint64_t>(read_at<uint32_t>(w + g_build->w_x)) << 32 | read_at<uint32_t>(w + g_build->w_y));
+            add(static_cast<uint64_t>(read_at<uint32_t>(w + g_build->w_width)) << 32 | read_at<uint32_t>(w + g_build->w_height));
+            add(static_cast<uint64_t>(read_at<uint32_t>(w + g_build->w_parent)) << 8 | read_at<uint32_t>(w + 0x28) << 4 | acts(w) << 2
+                | (read_at<int32_t>(w + 0xc8) >= 0) << 1 | widget_hidden(w));
+        }
+    };
+    group(root_interface());
+    for (const SubInterface& s : open_sub_interfaces()) { add(static_cast<uint64_t>(s.type) << 32 | static_cast<uint32_t>(s.component)); group(s.group); }
+    return print;
+}
 std::string widget_text(uintptr_t w) { return w ? read_string(w + g_build->w_text) : std::string(); }
 
 std::vector<std::string> widget_strings(uintptr_t w) {
@@ -1655,32 +1731,54 @@ Skills skills() {
     return out;
 }
 
-std::vector<Inventory> read_inventories() {
-    std::vector<Inventory> out;
-    if (!g_build) return out;
+namespace {
+// Calls `each(id, item ids, slots, quantities, their count)` for every inventory the client holds, until one says stop (false).
+template <class F>
+void walk_inventories(F each) {
+    if (!g_build) return;
     uintptr_t map = g_base + g_build->inventories;
     auto buckets = read_at<uintptr_t>(map + 8);
     auto count = read_at<uint64_t>(map + 0x10) & 0xffffffff;
-    if (!buckets || !count || count > 1 << 16) return out;
+    if (!buckets || !count || count > 1 << 16) return;
     uintptr_t sentinel = read_at<uintptr_t>(buckets + count * 8);
     for (uint64_t b = 0; b < count; b++) {
         int guard = 0;
         for (auto node = read_at<uintptr_t>(buckets + b * 8); node && node != sentinel && guard++ < 1024;
              node = read_at<uintptr_t>(node + 0x38)) {
-            Inventory inv;
-            inv.id = read_at<int32_t>(node);
             auto ids = read_at<const int32_t*>(node + 0x08), ids_end = read_at<const int32_t*>(node + 0x10);
             auto qty = read_at<const int32_t*>(node + 0x20), qty_end = read_at<const int32_t*>(node + 0x28);
             size_t n = ids && ids_end > ids ? static_cast<size_t>(ids_end - ids) : 0;
             size_t nq = qty && qty_end > qty ? static_cast<size_t>(qty_end - qty) : 0;
-            if (n > 4096) continue;
-            inv.ids.assign(ids, ids + n);
-            inv.quantities.assign(n, 0);
-            for (size_t i = 0; i < n && i < nq; i++) inv.quantities[i] = qty[i];
-            out.push_back(std::move(inv));
+            if (n <= 4096 && !each(read_at<int32_t>(node), ids, n, qty, std::min(n, nq))) return;
         }
     }
+}
+}  // namespace
+
+std::vector<Inventory> read_inventories() {
+    std::vector<Inventory> out;
+    walk_inventories([&](int id, const int32_t* ids, size_t n, const int32_t* quantities, size_t nq) {
+        Inventory inv;
+        inv.id = id;
+        inv.ids.assign(ids, ids + n);
+        inv.quantities.assign(quantities, quantities + nq);
+        inv.quantities.resize(n);
+        out.push_back(std::move(inv));
+        return true;
+    });
     return out;
+}
+
+bool inventories_differ(const std::vector<Inventory>& from) {
+    bool differ = false;
+    walk_inventories([&](int id, const int32_t* ids, size_t n, const int32_t* quantities, size_t nq) {
+        auto was = std::find_if(from.begin(), from.end(), [&](const Inventory& i) { return i.id == id; });
+        differ = was == from.end() || was->ids.size() != n || !std::equal(ids, ids + n, was->ids.begin()) ||
+                 !std::equal(quantities, quantities + nq, was->quantities.begin()) ||
+                 std::any_of(was->quantities.begin() + nq, was->quantities.end(), [](int q) { return q != 0; });
+        return !differ;
+    });
+    return differ;
 }
 
 int next_message_id() { return g_build ? read_at<int32_t>(g_base + g_build->next_message_id) : -1; }

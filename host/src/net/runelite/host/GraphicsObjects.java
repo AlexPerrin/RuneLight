@@ -15,7 +15,7 @@ final class GraphicsObjects implements net.runelite.api.Deque<net.runelite.api.G
 
     void poll(EventBus bus) {
         int[] r = Native.graphicsObjects();
-        if (r == null) return;
+        if (r == null || r.length == 0 && live.isEmpty()) return;
         boolean log = "1".equals(Native.property("debug.osrsrl.projlog"));
         java.util.LinkedHashMap<Long, AndroidGraphicsObject> next = new java.util.LinkedHashMap<>();
         java.util.List<AndroidGraphicsObject> added = new java.util.ArrayList<>();
