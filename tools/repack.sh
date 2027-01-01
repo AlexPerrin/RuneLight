@@ -1,9 +1,7 @@
 #!/usr/bin/env bash
-# Rebuilds the official OSRS app with libosrsrl.so injected.
-#   tools/repack.sh            -> re/out/RuneLight.apk (ONE universal arm64 APK, the release artifact) and
-#                                 the split pair re/out/{base,split}.apk, all signed with re/debug.keystore
-#   tools/repack.sh --install  -> also replaces the app on the connected device (the single APK, `adb install -r`)
-#   tools/repack.sh --install-split -> the same with the split pair (`adb install-multiple -r`)
+# Rebuilds the official OSRS app with libosrsrl.so injected, as an app of its own (tools/patch_package.py): RuneLight, package $PKG.
+#   tools/repack.sh            -> re/out/RuneLight.apk, one universal arm64 APK, signed with re/debug.keystore
+#   tools/repack.sh --install  -> also installs it on the connected device, over an older one (`adb install -r`)
 #   SERVER=10.0.2.2:8080 tools/repack.sh
 #                              -> also points the game at the test server (config URLs +
 #                                 login RSA modulus from $SERVER_TOOLS/sidecar/data/rsa.properties, or $MODULUS)
@@ -68,6 +66,9 @@ fi
 #     disabled, Firebase Analytics deactivated, Crashlytics collection off.
 python3 -I "$ROOT/tools/patch_telemetry.py" "$RE/apk/base"
 
+# 1c. An app of its own: its package, links, name and icon.
+python3 -I "$ROOT/tools/patch_package.py" "$RE/apk/base" "$PKG" "$ROOT/docs/assets/logo.svg"
+
 # 2. Load our library right after the game's.
 SMALI=$(grep -rl 'const-string [vp][0-9]*, "libs.hal.system.osclient"' "$RE/apk/base"/smali*/com/jagex/android/)
 python3 -I - "$SMALI" <<'EOF'
@@ -84,14 +85,10 @@ inject = (f'\n    const-string {reg}, "osrsrl"\n\n'
 open(path, "w").write(src[:m.end()] + inject + src[m.end():])
 print("patched", path)
 EOF
-$APKTOOL b -q "$RE/apk/base" -o "$OUT/base-unsigned.apk"
 
-# 2b. The single-APK variant of the base: the same decoded tree with the split-required flags removed
-#     (android:requiredSplitTypes/splitTypes on <manifest>, android:isSplitRequired and the
-#     com.android.vending.splits.required meta-data), so the base installs without the ABI split.
-rm -rf "$RE/apk/base-single"
-cp -a "$RE/apk/base" "$RE/apk/base-single"
-python3 -I - "$RE/apk/base-single/AndroidManifest.xml" <<'EOF'
+# 2b. One APK: without the split-required flags (android:requiredSplitTypes/splitTypes on <manifest>, android:isSplitRequired
+#     and the com.android.vending.splits.required meta-data) the base installs without the ABI split.
+python3 -I - "$RE/apk/base/AndroidManifest.xml" <<'EOF'
 import re, sys
 p = sys.argv[1]
 s = open(p).read()
@@ -104,13 +101,15 @@ if "requiredSplitTypes" in s or "splits.required" in s or "isSplitRequired" in s
 open(p, "w").write(s)
 print("single: removed %d split-required attributes/meta-data" % n)
 EOF
-$APKTOOL b -q "$RE/apk/base-single" -o "$OUT/single-unsigned.apk"
+$APKTOOL b -q "$RE/apk/base" -o "$OUT/base-unsigned.apk"
 
 # 3. The game library: consent sync URLs zeroed in every build (patch_telemetry.py --native, so the
 #    app never posts to account.jagex.com), then optionally retargeted at the test server.
 GAME_SO=$OUT/liblibs.hal.system.osclient.so
 unzip -p "$SPLIT_APK" lib/arm64-v8a/liblibs.hal.system.osclient.so > "$GAME_SO.orig"
 python3 -I "$ROOT/tools/patch_telemetry.py" --native "$GAME_SO.orig" "$GAME_SO"
+mv "$GAME_SO" "$GAME_SO.orig"
+python3 -I "$ROOT/tools/patch_package.py" --native "$GAME_SO.orig" "$GAME_SO" "$PKG"
 rm "$GAME_SO.orig"
 if [[ -n ${SERVER:-} ]]; then
     MODULUS=${MODULUS:-$(grep '^modulus=' "${SERVER_TOOLS:-$HOME/src/openrune-work/server-tools}/sidecar/data/rsa.properties" | cut -d= -f2)}
@@ -123,72 +122,51 @@ if [[ -n ${SERVER:-} ]]; then
     fi
 fi
 
-# 4. Add the hook library (and patched game library) to the ABI split, dropping the old signature.
-python3 -I - "$SPLIT_APK" "$HOOK_SO" "$OUT/split-unsigned.apk" "$GAME_SO" <<'EOF'
-import sys, zipfile
-src, so, dst, game_so = sys.argv[1:]
-with zipfile.ZipFile(src) as zin, zipfile.ZipFile(dst, "w") as zout:
-    for item in zin.infolist():
-        if item.filename.startswith("META-INF/"): continue
-        data = zin.read(item.filename)
-        if game_so and item.filename == "lib/arm64-v8a/liblibs.hal.system.osclient.so":
-            data = open(game_so, "rb").read()
-        zout.writestr(item, data)
-    zout.write(so, "lib/arm64-v8a/libosrsrl.so", compress_type=zipfile.ZIP_DEFLATED)
-EOF
-
-# 4b. The single APK: the single-variant base plus every native library of the arm64 split (the game library
-#     as patched in step 3, the hook library, crashlytics, ...). The split's manifest, signature and stamp
-#     files are not carried over.
-#     THIRD_PARTY_NOTICES.md travels inside it as assets/THIRD_PARTY_NOTICES.md (next to assets/LICENCE.txt).
-python3 -I - "$OUT/single-unsigned.apk" "$OUT/split-unsigned.apk" "$OUT/RuneLight-unsigned.apk" "$ROOT/THIRD_PARTY_NOTICES.md" <<'EOF'
+# 4. The APK: the base plus every native library of the official arm64 split (crashlytics, ...), the game library as
+#    patched in step 3, and the hook library. The split's manifest, signature and stamp files are not carried over.
+#    THIRD_PARTY_NOTICES.md travels inside it as assets/THIRD_PARTY_NOTICES.md (next to assets/LICENCE.txt).
+python3 -I - "$OUT/base-unsigned.apk" "$SPLIT_APK" "$GAME_SO" "$HOOK_SO" "$OUT/RuneLight-unsigned.apk" "$ROOT/THIRD_PARTY_NOTICES.md" <<'EOF'
 import re, sys, zipfile
-base, split, dst, notices = sys.argv[1:]
+base, split, game_so, hook_so, dst, notices = sys.argv[1:]
+GAME = "lib/arm64-v8a/liblibs.hal.system.osclient.so"
 with zipfile.ZipFile(base) as zb, zipfile.ZipFile(split) as zs, zipfile.ZipFile(dst, "w") as zout:
-    names = set()
     for item in zb.infolist():
         # signature files go (apksigner re-signs); META-INF/services and the rest stay (kotlinx's Main dispatcher
         # is found through META-INF/services, without it the consent library crashes at sign-in)
         if re.fullmatch(r"META-INF/(MANIFEST\.MF|[^/]+\.(SF|RSA|DSA|EC))", item.filename) or item.filename.startswith("lib/"): continue
-        zout.writestr(item, zb.read(item.filename)); names.add(item.filename)
-    for item in zs.infolist():
-        if not item.filename.startswith("lib/arm64-v8a/") or item.filename in names: continue
-        zout.writestr(item, zs.read(item.filename)); names.add(item.filename)
-    zout.write(notices, "assets/THIRD_PARTY_NOTICES.md", compress_type=zipfile.ZIP_DEFLATED); names.add("assets/THIRD_PARTY_NOTICES.md")
-    if not {"lib/arm64-v8a/libosrsrl.so", "lib/arm64-v8a/liblibs.hal.system.osclient.so"} <= names:
-        sys.exit("hook or game library missing from the single APK")
-    print("single: %d entries, %d native libraries" % (len(names), sum(n.startswith("lib/") for n in names)))
+        zout.writestr(item, zb.read(item.filename))
+    libs = [i for i in zs.infolist() if i.filename.startswith("lib/arm64-v8a/")]
+    if GAME not in [i.filename for i in libs]: sys.exit("the official split holds no game library")
+    for item in libs:
+        zout.writestr(item, open(game_so, "rb").read() if item.filename == GAME else zs.read(item.filename))
+    zout.write(hook_so, "lib/arm64-v8a/libosrsrl.so", compress_type=zipfile.ZIP_DEFLATED)
+    zout.write(notices, "assets/THIRD_PARTY_NOTICES.md", compress_type=zipfile.ZIP_DEFLATED)
+    print("%d entries, %d native libraries" % (len(zout.namelist()), len(libs) + 1))
 EOF
-rm "$OUT/single-unsigned.apk"
+rm "$OUT/base-unsigned.apk"
 
-# 5. Align + sign with one key (all splits must share a signer).
+# 5. Align + sign with our key.
 if [[ ! -f $KEYSTORE ]]; then
     keytool -genkeypair -keystore "$KEYSTORE" -storepass $KS_PASS -keypass $KS_PASS -alias osrsrl \
         -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=osrsrl" >/dev/null
 fi
-for name in base split RuneLight; do
-    zipalign -p -f 4 "$OUT/$name-unsigned.apk" "$OUT/$name.apk"
-    apksigner sign --ks "$KEYSTORE" --ks-pass pass:$KS_PASS "$OUT/$name.apk"
-    rm "$OUT/$name-unsigned.apk"
-done
-echo "built $OUT/RuneLight.apk (single) and $OUT/base.apk $OUT/split.apk (split pair)"
+zipalign -p -f 4 "$OUT/RuneLight-unsigned.apk" "$OUT/RuneLight.apk"
+apksigner sign --ks "$KEYSTORE" --ks-pass pass:$KS_PASS "$OUT/RuneLight.apk"
+rm "$OUT/RuneLight-unsigned.apk"
+echo "built $OUT/RuneLight.apk"
 
-if [[ ${1:-} == --install || ${1:-} == --install-split ]]; then
+if [[ ${1:-} == --install ]]; then
     # Under WSL the emulator is only visible to Windows adb: ADB=/mnt/c/.../adb.exe
     SERIAL_ARGS=(); [[ -n ${ANDROID_SERIAL:-} ]] && SERIAL_ARGS=(-s "$ANDROID_SERIAL")
     apk_path() { [[ $ADB == *.exe ]] && wslpath -w "$1" || echo "$1"; }
-    # Update in place so app data (the Jagex sign-in) survives. Only when the installed app has a
-    # different signer (e.g. the Play build) does it have to be uninstalled first.
-    if [[ ${1:-} == --install ]]; then
-        install() { "$ADB" "${SERIAL_ARGS[@]}" install -r "$(apk_path "$OUT/RuneLight.apk")"; }
-    else
-        install() { "$ADB" "${SERIAL_ARGS[@]}" install-multiple -r "$(apk_path "$OUT/base.apk")" "$(apk_path "$OUT/split.apk")"; }
-    fi
+    # Update in place so app data (the sign-in, the settings) survives. Only when the installed RuneLight has another
+    # signer (one built with another keystore) does it have to be uninstalled first.
+    install() { "$ADB" "${SERIAL_ARGS[@]}" install -r "$(apk_path "$OUT/RuneLight.apk")"; }
     if ! out=$(install 2>&1); then
         echo "$out"
         if [[ $out == *INSTALL_FAILED_UPDATE_INCOMPATIBLE* ]]; then
-            echo "signer differs: uninstalling the installed app (this signs it out)"
-            "$ADB" "${SERIAL_ARGS[@]}" uninstall com.jagex.oldscape.android
+            echo "signer differs: uninstalling the installed RuneLight (its settings go with it)"
+            "$ADB" "${SERIAL_ARGS[@]}" uninstall "$PKG"
             install
         else
             exit 1

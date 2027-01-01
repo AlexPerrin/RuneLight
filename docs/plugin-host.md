@@ -269,7 +269,7 @@ host/build.sh                       # re/host/host.jar (runelite-api 1.13.1 + gu
 ninja -C re/build                   # embeds host.jar into libosrsrl.so (host_blob.S)
 OPENRUNE=1 LOCAL_AUTH=1 SERVER=127.0.0.1:8443 MODULUS=<256 hex digits> tools/repack.sh --install
 tools/dex-plugin.sh plugin.jar out.jar   # any RuneLite plugin jar → dex + plugin-classes.txt
-adb push out.jar /sdcard/Android/data/com.jagex.oldscape.android/files/plugins/
+adb push out.jar /sdcard/Android/data/app.runelight.client/files/plugins/
 ```
 
 The app reads the test server on the mobile's own loopback: `adb reverse` maps 43594 (game), 8443 (http: jav_config and the
@@ -317,7 +317,7 @@ A `LOCAL_AUTH=1` build signs in with no Jagex account, against the server its ja
 - Native code then calls the game-session API on the same base: `POST game-session/v1/sessions`, `GET .../accounts` (the
   characters) and `POST .../tokens`, whose token is what the game login presents.
 - The client ID, scope and redirect URI are hard-coded in native code. What the repack changes for it is in
-  `tools/patch_local_auth.py`.
+  `tools/patch_local_auth.py`, and the redirect URI, whose scheme is our own package, in `tools/patch_package.py`.
 
 ## Mobile gameframe
 
@@ -572,7 +572,7 @@ in the host so agents can drive device tests. Off by default and never in the de
   1. Device: start your own client (harness skill `test-instances`). The sign-in safety rule applies; devtools input is refused unless LOGGED_IN.
   2. Build once if needed: `host/plugins/devtools/build.sh` (makes `re/host/plugins-extra/devtools.jar`).
   3. Push and enable: `$ADB -s $ANDROID_SERIAL push re/host/plugins-extra/devtools.jar
-     /sdcard/Android/data/com.jagex.oldscape.android/files/plugins/`, then
+     /sdcard/Android/data/app.runelight.client/files/plugins/`, then
      `$ADB -s $ANDROID_SERIAL shell setprop debug.osrsrl.devtools 1`.
   4. Restart the game and log in: `EXTRA="devtools" tools/plugin-test.sh` (push, restart, sign in through
      `~/osrs-harness/bench/emulator_login.py`, which exits 0 in game). Check `get_client_state` says LOGGED_IN.

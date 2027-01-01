@@ -279,7 +279,7 @@ change the app's network behaviour:
 Always, even without QA: every build goes through `tools/repack.sh` (with `patch_telemetry.py`, which prints its
 `telemetry:` lines), and anyone who happens to see a new outbound host (logcat, netd, sockets) stops and reports it at once.
 
-**Procedure** (LOCAL_AUTH build, your own mobile; the app's uid is given at install: `adb shell pm list packages -U com.jagex.oldscape.android`):
+**Procedure** (LOCAL_AUTH build, your own mobile; the app's uid is given at install: `adb shell pm list packages -U app.runelight.client`):
 
 1. Before starting: `adb logcat -c`, then start a socket sampler that runs every 0.5 s and keeps ESTABLISHED (state `01`) rows of the app uid
    from `adb shell cat /proc/net/tcp /proc/net/tcp6` (remote address = column 3, hex little-endian), timestamped.

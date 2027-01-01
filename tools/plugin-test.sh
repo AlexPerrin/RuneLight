@@ -9,7 +9,6 @@ set -u
 ROOT=$(cd "$(dirname "$0")/.." && pwd)
 . "$(dirname "$0")/env.sh"
 S="-s ${ANDROID_SERIAL:?set ANDROID_SERIAL to your emulator (emulator-<port>)}"
-PKG=com.jagex.oldscape.android
 P=/sdcard/Android/data/$PKG/files/plugins
 
 $ADB $S logcat -G 16M

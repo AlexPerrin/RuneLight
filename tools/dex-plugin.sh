@@ -2,7 +2,7 @@
 # Converts a RuneLite plugin jar (e.g. from the Plugin Hub) for the Android host:
 #   tools/dex-plugin.sh plugin.jar out.jar
 # The output holds classes*.dex plus plugin-classes.txt (classes annotated with
-# @PluginDescriptor). Push it to /sdcard/Android/data/com.jagex.oldscape.android/files/plugins/.
+# @PluginDescriptor). Push it to /sdcard/Android/data/app.runelight.client/files/plugins/.
 #
 # Core RuneLite plugins are already inside host.jar (it embeds the client jar), so they need no
 # dex; this writes a jar holding only plugin-classes.txt for one plugin package:
