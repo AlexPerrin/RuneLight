@@ -424,18 +424,18 @@ bool update_plugin_texture(ContextState& st) {
     return true;
 }
 
-// `setprop debug.osrsrl.overlay 0` hides the debug window, `2` shows it in full (NPC list and
-// recent events); otherwise it is a compact status block (checked about once a second).
-// Plugin overlays are still drawn. The window never takes touches (NoInputs, not in the
-// overlay_touch rects), but a full one covers much of the game's left side.
+// Our own debug window is drawn only when asked: `setprop debug.osrsrl.overlay 1` shows a compact
+// status block, `2` shows it in full (NPC list and recent events); checked about once a second.
+// It never takes touches (NoInputs, not in the overlay_touch rects), but a full one covers much of
+// the game's left side.
 int debug_window_mode() {
     static std::atomic<int64_t> next_check{0};
-    static std::atomic<int> mode{1};
+    static std::atomic<int> mode{0};
     int64_t now = std::chrono::steady_clock::now().time_since_epoch().count();
     if (now >= next_check.load(std::memory_order_relaxed)) {
         char value[PROP_VALUE_MAX] = {};
         __system_property_get("debug.osrsrl.overlay", value);
-        mode = value[0] == '0' ? 0 : value[0] == '2' ? 2 : 1;
+        mode = !strcmp(value, "1") ? 1 : !strcmp(value, "2") ? 2 : 0;
         next_check = now + std::chrono::nanoseconds(std::chrono::seconds(1)).count();
     }
     return mode;
