@@ -15,6 +15,9 @@ The OSRS build is the repacked `base.apk`'s `versionName`; its major number is t
 
 The notes link `docs/offsets.md` and `docs/android-protocol.md` at the tag: the offset map and protocol of exactly this build.
 
+**Never a release.** `./check --phone` builds an app for one's own phone, which asks for the server's address. `./check --release`
+refuses an APK that does, read in the APK itself.
+
 **Build and checks.** `./check --release` in a clean checkout of the commit to release builds `build/check/client.apk`, the
 APK to attach. It refuses one whose repack log lacks any of the 10 `telemetry:` lines, that is debuggable, that does
 not carry the server's login modulus and `jav_config` address, or that carries a key or personal data (a private key or

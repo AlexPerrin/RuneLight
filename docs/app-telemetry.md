@@ -292,6 +292,7 @@ Always, even without QA: every build goes through `tools/repack.sh` (with `patch
    - the test server on the mobile's own loopback, which `adb reverse` maps to the server's ports: `127.0.0.1:43594` (game),
      `127.0.0.1:8443` (http: jav_config and the sign-in) and the HTTPS port that the server's jav_config names (8543 on one
      test server);
+   - in an app of `./check --phone` alone: the private address typed into it, at the server's http port and 43594 (`native/src/relay.cpp`);
    - `api.runelite.net`, `static.runelite.net`: the host's read-only GETs. On a mobile of the test stack their sockets go to
      `10.0.2.2:443`, the relay that lets only these hosts through; elsewhere to Cloudflare (e.g. 104.26.8.233 / 104.26.9.233 /
      172.67.74.139);

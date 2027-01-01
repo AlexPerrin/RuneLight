@@ -98,6 +98,17 @@ adb reverse tcp:8443 tcp:<the server's http port>
 adb reverse tcp:43594 tcp:43594
 ```
 
+Without a cable, on your home network or over [Tailscale](https://tailscale.com), build an app that asks for the server's address.
+`KEY_PAIR` is the directory of the server's `client.key`:
+
+```sh
+KEY_PAIR=<directory> ./check --phone    # writes build/phone/client.apk
+```
+
+When no server answers at its start, it asks for the address and the http port, such as `192.168.1.20:8080`, and keeps them. It takes
+addresses of private networks alone. The sign-in goes there as plain http, which Tailscale encrypts and a home network does not. The
+game's port on the server has to be 43594.
+
 ### Add plugins
 
 The app starts with no plugins. Each one you want is a jar, converted for Android and put in the app's `plugins` directory:

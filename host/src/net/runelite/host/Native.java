@@ -554,4 +554,9 @@ final class Native {
     static native Object[] varcEntries();
     /** IF_SETEVENTS ranges, 5 ints each {component, start, end, flags, op mask}. */
     static native int[] widgetEventRanges();
+
+    /** The server's address this phone was given ("" none), or null when this app takes none (native/src/relay.h). */
+    static native String serverAddress();
+    /** Keeps an address for the next start; why it is refused, or null. */
+    static native String setServerAddress(String address);
 }

@@ -1,11 +1,14 @@
 #!/usr/bin/env bash
 # The client's checks of one tree. The harness runs it on every merge before it goes live; a clean clone runs it the same way.
-#   ./check [--base <commit>] [--release] [stage...]     stages: lint native build privacy apk (default: all, in that order)
+#   ./check [--base <commit>] [--release | --phone] [stage...]     stages: lint native build privacy apk (default: all, in that order)
 # exit 0: passed. 1: the tree fails, a line each: FAIL <stage>/<rule> <what> -> <fix>. 75: could not run (the store, a tool, a download, a script).
 # --base: the live commit the tree is compared with; lint reads the lines added since.
 # --release: refuses an APK that is debuggable, or that carries a key or personal data in a file we add or change, or in the
 #   plugin host's jar inside libosrsrl.so: a private key or key file, the private exponent of KEY_PAIR's game.key (looked for
-#   only when game.key is there), our name, a gmail address THIRD_PARTY_NOTICES.md does not credit, a home path.
+#   only when game.key is there), our name, a gmail address THIRD_PARTY_NOTICES.md does not credit, a home path. And one that
+#   asks for the server's address.
+# --phone: a build for one's own phone, held to all of --release, but that it asks for the server's address when none answers at
+#   its start (native/src/relay.h). It is left in build/phone/client.apk.
 # OSRS_RE   the store of what git does not hold: the official APK pair store.sha256 pins, RuneLite's jars, the keystore, the
 #           devtools clone (default: the re/ of the main checkout)
 # KEY_PAIR  the directory of the test server's client.key, whose modulus the APK logs in with; or MODULUS, 256 hex digits
@@ -13,10 +16,11 @@
 # It leaves build/check/: client.apk, devtools.jar, devtools-desktop.jar and each step's log.
 set -uo pipefail
 cd "$(dirname "$(readlink -f "$0")")" || exit 75
-base=origin/main release=
-while :; do case ${1:-} in --base) base=$2; shift 2 ;; --release) release=1; shift ;; *) break ;; esac; done
+base=origin/main release= ask=OFF
+while :; do case ${1:-} in --base) base=$2; shift 2 ;; --release) release=1; shift ;; --phone) release=1 ask=ON; shift ;; *) break ;; esac; done
 [ $# -gt 0 ] || set -- lint native build privacy apk
-out=build/check; mkdir -p "$out"
+out=build/check; [ $ask = OFF ] || out=build/phone
+mkdir -p "$out"
 failed=0
 fail() { echo "FAIL $*"; failed=1; }
 cannot() { echo "could not run: $*"; exit 75; }
@@ -85,7 +89,7 @@ build() {
   [ ${#modulus} = 256 ] || cannot "no login modulus: set KEY_PAIR (a directory holding client.key) or MODULUS"
   . tools/env.sh
   local ndk=${ANDROID_NDK:-$(ls -d "$ANDROID_SDK"/ndk/*/ "$HOME"/Android/Sdk/ndk/*/ 2>/dev/null | sort -V | tail -1)}; ndk=${ndk%/}
-  [ -f re/build/build.ninja ] || cmake -S native -B re/build -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_TOOLCHAIN_FILE="$ndk/build/cmake/android.toolchain.cmake" \
+  grep -qs "^ASK_SERVER:BOOL=$ask$" re/build/CMakeCache.txt || cmake -S native -DASK_SERVER=$ask -B re/build -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_TOOLCHAIN_FILE="$ndk/build/cmake/android.toolchain.cmake" \
       -DANDROID_ABI=arm64-v8a -DANDROID_PLATFORM=android-26 > "$out/cmake.log" 2>&1 || cannot "cmake: $out/cmake.log"
   step devtools host/plugins/devtools/build.sh || { fail "build/devtools $(last devtools) -> $out/devtools.log"; return; }
   step host host/build.sh || { fail "build/host $(last host) -> $out/host.log"; return; }
@@ -115,6 +119,10 @@ apk() {  # the one installable file a release attaches
   local abis; abis=$(unzip -Z1 "$apk" 'lib/*' | cut -d/ -f2 | sort -u | paste -sd' ')
   [ "$abis" = arm64-v8a ] || fail "apk/abi the APK holds libraries for '$abis' -> arm64-v8a alone"
   unzip -p "$apk" assets/THIRD_PARTY_NOTICES.md | cmp -s - THIRD_PARTY_NOTICES.md || fail "apk/notices the embedded notices are not THIRD_PARTY_NOTICES.md -> tools/repack.sh"
+  local asks=OFF; unzip -p "$apk" lib/arm64-v8a/libosrsrl.so > "$out/osrsrl.so"
+  grep -aqF /files/server-address "$out/osrsrl.so" && asks=ON   # read in the APK itself: the file an address is kept in
+  rm -f "$out/osrsrl.so"
+  [ $asks = $ask ] || fail "apk/asks-server the APK asks for the server's address: $asks, and this build is to be $ask -> ./check --phone alone builds one that asks"
   if [ -n "$release" ]; then
     local rc=0; tools/not-debuggable.sh "$apk" > "$out/debuggable.log" 2>&1 || rc=$?
     case $rc in 0) ;; 1) fail "apk/debuggable a release is not debuggable -> ./check --release" ;; *) cannot "tools/not-debuggable.sh: exit $rc: $(last debuggable)" ;; esac
