@@ -365,6 +365,8 @@ final class Native {
     static native boolean menuClose();
     /** Game thread: {planes, sizeX, sizeY, heights[planes][sx+1][sy+1]..., settings[planes][sx][sy]...}, or null. */
     static native int[] sceneHeights();
+    /** Game thread: the ground at a local point as the game stands an actor on it, a shaped tile's own faces included; it goes up a bridge itself. */
+    static native int tileHeight(int localX, int localY, int plane);
     /** Game thread: {int[] {keyType, valueType, defaultInt}, String defaultString, int[] keys, int[] intValues, String[] stringValues}, or null. */
     static native Object[] enumDef(int id);
     /**

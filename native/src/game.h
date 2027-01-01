@@ -472,6 +472,9 @@ struct SceneHeights {
     std::vector<uint8_t> settings;
 };
 bool scene_heights(SceneHeights& out);  // game thread only
+// The ground at a local point as the game stands an actor on it: on the faces of a shaped tile, under what a ground decoration raises. It goes
+// up a bridge itself. Game thread only.
+int tile_height(int x, int y, int plane);
 
 // Enums (cache config type), from the game's cache. Game thread only.
 struct EnumDef {

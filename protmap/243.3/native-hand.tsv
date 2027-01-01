@@ -103,3 +103,4 @@ game.cpp	kLiftSlot	off	0x50	objdump: both vtables' slot 0x50 is 0x47dd20, the he
 npc_probe.cpp:56	0x1fc	off	0x1fc	objdump: 0x6f6b54 str w27, [x8, #0x1fc] as the scene takes the actor in: the x it was last drawn at
 npc_probe.cpp:56	0x200	off	0x200	objdump: 0x6f6b5c str w24, [x8, #0x200], the y
 game.cpp	kFootprintSlot	off	0xd0	Ghidra 0x56bb80, 0x53f5cc: the slot of the Npc and Player vtables (0x45f1c0, 0x43f7a4) whose square the ground height under the actor is taken over
+game.cpp	kTileHeight	text	0x4c02c4	Ghidra 0x5c02c4: what 0x53f5cc takes an actor's ground from: the faces of the tile's model (+0x130, +0x128), else between its corners, less the ground decoration's +0x134

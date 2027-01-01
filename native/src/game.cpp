@@ -4265,6 +4265,14 @@ bool loc_def(int id, LocDef& out) {
     return true;
 }
 
+constexpr uintptr_t kTileHeight = 0x4c02c4;
+
+int tile_height(int x, int y, int plane) {
+    uintptr_t c = client(), wv = c ? read_at<uintptr_t>(c + g_build->f_world_view) : 0;
+    if (!wv || !read_at<uintptr_t>(wv + 0x10)) return 0;
+    return reinterpret_cast<int (*)(uintptr_t, int, int, int)>(g_base + kTileHeight)(wv, x, y, plane);
+}
+
 bool scene_heights(SceneHeights& out) {
     if (!g_build || !g_build->tile_settings) return false;
     uintptr_t c = client();

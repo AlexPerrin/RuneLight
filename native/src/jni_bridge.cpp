@@ -737,6 +737,8 @@ jobjectArray n_loc_def(JNIEnv* env, jclass, jint id) {
 }
 jboolean n_menu_close(JNIEnv*, jclass) { return game::menu_close(); }
 // {planes, sizeX, sizeY, heights..., settings...} (layouts in game.h), or null.
+jint n_tile_height(JNIEnv*, jclass, jint x, jint y, jint plane) { return client_thread::on_client_thread() ? game::tile_height(x, y, plane) : 0; }
+
 jintArray n_scene_heights(JNIEnv* env, jclass) {
     if (!client_thread::on_client_thread()) return nullptr;
     game::SceneHeights h;
@@ -2349,6 +2351,7 @@ const JNINativeMethod kNatives[] = {
     {"npcDef", "(I)[Ljava/lang/Object;", reinterpret_cast<void*>(n_npc_def)},
     {"locDef", "(I)[Ljava/lang/Object;", reinterpret_cast<void*>(n_loc_def)},
     {"menuClose", "()Z", reinterpret_cast<void*>(n_menu_close)},
+    {"tileHeight", "(III)I", reinterpret_cast<void*>(n_tile_height)},
     {"sceneHeights", "()[I", reinterpret_cast<void*>(n_scene_heights)},
     {"enumDef", "(I)[Ljava/lang/Object;", reinterpret_cast<void*>(n_enum_def)},
     {"runScript", "([Ljava/lang/Object;)[Ljava/lang/Object;", reinterpret_cast<void*>(n_run_script)},
