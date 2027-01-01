@@ -26,7 +26,11 @@ final class GameHud {
         if (cycles++ % 25 != 0) return;
         Dimension c = OverlayRenderer.canvasSize();
         if (c.width <= 0) return;
-        List<Rect> now = components(Native.rootInterface() == ROOT && Native.gameState() == 30 ? c : null);
+        List<Rect> now = new ArrayList<>();
+        if (Native.rootInterface() == ROOT && Native.gameState() == 30) {
+            now.addAll(components(c));
+            for (AndroidWidget b : buttons(c)) now.add(rect(b));   // one takes touches beyond the graphic it shows
+        }
         float[][] to = new float[now.size()][];
         for (int i = 0; i < to.length; i++) {
             Rect r = now.get(i);
@@ -66,6 +70,22 @@ final class GameHud {
             out.add(rect(w));
         }
         return out;
+    }
+
+    /** Game thread: the game's buttons, what of its play screen does something when tapped, but for its lines of text. */
+    static List<AndroidWidget> buttons(Dimension canvas) {
+        List<AndroidWidget> out = new ArrayList<>();
+        for (int group : groups()) for (int child = 0; child < 1024 && Native.widgetExists(group << 16 | child); child++) {
+            AndroidWidget b = new AndroidWidget(group << 16 | child);
+            if (b.getType() != 4 && !b.isHidden() && b.getWidth() > 0 && b.getWidth() * b.getHeight() <= canvas.width * canvas.height / 12 && acts(b)) out.add(b);
+        }
+        return out;
+    }
+
+    private static boolean acts(AndroidWidget w) {
+        String[] ops = w.getActions();
+        if (ops != null) for (String op : ops) if (op != null && !op.isEmpty()) return true;
+        return false;
     }
 
     static Rect rect(AndroidWidget w) {

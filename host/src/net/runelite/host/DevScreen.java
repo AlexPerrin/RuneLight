@@ -109,15 +109,12 @@ final class DevScreen {
             String what = covers(in, b, w, h);
             if (!what.isEmpty()) under.put(e.getKey() + " under " + what);
         }
-        // the game's buttons: what of its play screen does something when tapped, but for its lines of text
         FutureTask<List<double[]>> read = new FutureTask<>(() -> {
             List<double[]> out = new ArrayList<>();
-            for (int group : GameHud.groups()) for (int child = 0; child < 1024 && Native.widgetExists(group << 16 | child); child++) {
-                AndroidWidget b = new AndroidWidget(group << 16 | child);
-                if (b.getType() == 4 || b.isHidden() || b.getWidth() <= 0 || b.getWidth() * b.getHeight() > canvas.width * canvas.height / 12 || !acts(b)) continue;
+            double x = w / (double) canvas.width, y = h / (double) canvas.height;
+            for (AndroidWidget b : GameHud.buttons(canvas)) {
                 Rect r = GameHud.rect(b);
-                double x = w / (double) canvas.width, y = h / (double) canvas.height;
-                out.add(new double[] {r.left * x, r.top * y, r.right * x, r.bottom * y, group, child});
+                out.add(new double[] {r.left * x, r.top * y, r.right * x, r.bottom * y, b.getId() >> 16, b.getId() & 0xffff});
             }
             return out;
         });
@@ -133,12 +130,6 @@ final class DevScreen {
         safe.put("left", s.x).put("top", s.y).put("right", w - s.x - s.width).put("bottom", h - s.y - s.height);
         return said.put("window", w + "x" + h).put("safe", safe).put("menu", Sidebar.isOpen()).put("placed", placed.size())
             .put("covered", under.length()).put("under", under).put("gameButtons", buttons.size()).put("overButtons", over.length()).put("over", over).put("rects", rects).toString();
-    }
-
-    private static boolean acts(AndroidWidget w) {
-        String[] ops = w.getActions();
-        if (ops != null) for (String op : ops) if (op != null && !op.isEmpty()) return true;
-        return false;
     }
 
     private static <T> T main(java.util.concurrent.Callable<T> c) throws Exception {

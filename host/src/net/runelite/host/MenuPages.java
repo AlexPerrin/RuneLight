@@ -161,7 +161,7 @@ final class MenuPages {
                 for (int n = 0; n < all.length; n++) { names.add(said(all[n])); if (all[n] == now) at = n; }
                 int chosen = at;
                 Runnable pick = () -> Sidebar.open(new Choice(i.name(), names, chosen, n -> m.setConfiguration(group, key, all[n]), this));
-                r.add(Row.button(now == null ? "..." : said(now), pick));
+                r.add(Row.button(now == null ? "..." : said(now), pick)).tap(pick);
             } else if (type instanceof java.lang.reflect.ParameterizedType && now instanceof Set) {   // several of an enum's
                 Class e = (Class) ((java.lang.reflect.ParameterizedType) type).getActualTypeArguments()[0];
                 for (Object o : e.getEnumConstants()) {
