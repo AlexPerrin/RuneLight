@@ -802,8 +802,14 @@ final class Sidebar {
                         if (v != 0) Native.addWheel(v > 0 ? -Math.max(1, Math.round(v)) : Math.max(1, Math.round(-v)),
                             at ? Math.round(se.getX() * cs.width / screen[0]) : -1, at ? Math.round(se.getY() * cs.height / screen[1]) : -1);
                     }
-                    if (m.getName().equals("dispatchKeyEvent") && args != null && args[0] instanceof android.view.KeyEvent
-                            && !(view != null && view.typing()) && KeyRouter.onKey((android.view.KeyEvent) args[0], orig)) return true;
+                    if (m.getName().equals("dispatchKeyEvent") && args != null && args[0] instanceof android.view.KeyEvent) {
+                        android.view.KeyEvent e = (android.view.KeyEvent) args[0];
+                        if (view != null && view.typing() && !e.isSystem()) {   // past the game's Activity, which reads every key that comes to it
+                            view.findFocus().dispatchKeyEvent(e);
+                            return true;
+                        }
+                        if (KeyRouter.onKey(e, orig)) return true;
+                    }
                     try {
                         return m.invoke(orig, args);
                     } catch (InvocationTargetException ex) {

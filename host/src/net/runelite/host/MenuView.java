@@ -340,6 +340,7 @@ final class MenuView extends FrameLayout {
             setVerticalScrollBarEnabled(false);
             setOverScrollMode(OVER_SCROLL_NEVER);
             setFillViewport(true);
+            setSmoothScrollingEnabled(false);   // else, as it shrinks, it glides to where the field was before its rows were laid out anew
         }
         private int range() { return getChildCount() == 0 ? 0 : Math.max(0, getChildAt(0).getHeight() - getHeight()); }
         @Override public boolean onInterceptTouchEvent(MotionEvent e) {
@@ -355,12 +356,13 @@ final class MenuView extends FrameLayout {
         }
         private int grip(int track) { return Math.max(16 * k, (int) ((long) track * getHeight() / Math.max(1, getChildAt(0).getHeight()))); }
         @Override protected void onScrollChanged(int l, int t, int ol, int ot) { super.onScrollChanged(l, t, ol, ot); invalidate(); }
-        /** The keyboard takes of its height: the field that has it stays in sight. */
+        /** As the keyboard takes of its height, and as one types: the field stays in sight, and one that is taller than the list its caret's line. */
         @Override protected void onLayout(boolean changed, int l, int t, int r, int b) {
             super.onLayout(changed, l, t, r, b);
             View f = findFocus();
-            if (!changed || !(f instanceof EditText)) return;
-            Rect at = new Rect(0, 0, f.getWidth(), f.getHeight());
+            if (!(f instanceof Field) || !changed && !((Field) f).typed) return;
+            ((Field) f).typed = false;
+            Rect at = f.getHeight() <= getHeight() ? new Rect(0, 0, f.getWidth(), f.getHeight()) : ((Field) f).caret();
             offsetDescendantRectToMyCoords(f, at);
             scrollTo(0, Math.max(at.bottom - getHeight(), Math.min(getScrollY(), at.top)));   // in this layout, so no frame shows it covered
         }
@@ -569,6 +571,7 @@ final class MenuView extends FrameLayout {
         private Row.Cell cell;
         private List<int[]> lines = new ArrayList<>();
         private boolean setting;
+        boolean typed;                     // since it was last laid out
 
         Field(Context c, Row.Cell cell) {
             super(c);
@@ -584,6 +587,7 @@ final class MenuView extends FrameLayout {
                 @Override public void beforeTextChanged(CharSequence s, int st, int n, int a) {}
                 @Override public void onTextChanged(CharSequence s, int st, int b, int n) {}
                 @Override public void afterTextChanged(Editable s) {
+                    typed = true;
                     requestLayout();
                     final java.util.function.Consumer<String> to = Field.this.cell.typed;
                     final String now = s.toString();
@@ -620,8 +624,18 @@ final class MenuView extends FrameLayout {
         @Override protected void onMeasure(int ws, int hs) {
             int w = MeasureSpec.getSize(ws);
             lines = font().lines(getText(), cell.lines ? Math.max(1, (w - getPaddingLeft() - getPaddingRight()) / k - 4) : Integer.MAX_VALUE);
-            setMeasuredDimension(w, Math.max(target, (cell.lines ? Math.max(4, lines.size()) : 1) * line() + getPaddingTop() + getPaddingBottom()));
+            setMeasuredDimension(w, Math.max(target, (cell.lines ? Math.max(3, lines.size()) : 1) * line() + getPaddingTop() + getPaddingBottom()));
         }
+
+        /** The line its caret is on. */
+        Rect caret() {
+            int n = 0;
+            while (n < lines.size() - 1 && getSelectionEnd() > lines.get(n)[1]) n++;
+            return new Rect(0, first() + n * line() - 2 * k, getWidth(), first() + (n + 1) * line());
+        }
+
+        /** Android's own lines are not those drawn here: the list keeps the caret in sight. */
+        @Override public boolean bringPointIntoView(int offset) { return false; }
 
         /** How far the one line is moved left for its caret to be seen. */
         private int off() {
