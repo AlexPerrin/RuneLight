@@ -120,12 +120,12 @@ final class KeyRouter {
     private static boolean shiftDown;
 
     /**
-     * Client thread, per cycle: the overlay's Shift toggle (Native.shiftHeld, what isKeyPressed(KC_SHIFT)
+     * Client thread, per cycle: the overlay's Shift toggle (Sidebar.shiftHeld, what isKeyPressed(KC_SHIFT)
      * reports) as VK_SHIFT press/release events for KeyListeners, which desktop plugins use to arm
      * shift-click modes (Line Markers, Ground Markers' hotkey). Listeners only; the game sees no key.
      */
     static void syncShift() {
-        boolean held = Native.shiftHeld();
+        boolean held = Sidebar.shiftHeld();
         if (held == shiftDown) return;
         shiftDown = held;
         KeyManager m = manager;

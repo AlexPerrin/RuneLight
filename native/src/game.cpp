@@ -2953,6 +2953,40 @@ int font_ascent(int font_id) {
     return font ? read_at<int32_t>(font) : -1;
 }
 
+constexpr uint32_t kDrawFonts = 0x415050;
+constexpr uint32_t kFontGlyphArrays = 0x440;
+// A game font's glyphs, as its text drawing 0x68a7c4 reads them (Ghidra 0078a7c4.c, its constructor 007841c8.c): advances[256] +0x30, the
+// widths, heights, lefts and tops as int arrays at the pointers +0x440, +0x458, +0x470, +0x488, and at the pointer +0x28 a record of 0x18 bytes
+// per character whose +0x10 is its pixels, a byte each, 0 for none. The font of an id (0x445508) has its measures alone; those the game draws
+// with are four pointers from kDrawFonts on, 0x10 apart, and the id's is the one of the same advances. False when none is. Game thread.
+bool font_glyphs(int font_id, std::vector<int32_t>& out) {
+    uintptr_t c = client();
+    if (!c || font_id < 0) return false;
+    uintptr_t measures = reinterpret_cast<uintptr_t (*)(uintptr_t, int)>(g_base + 0x445508)(c, font_id), font = 0;
+    for (int i = 0; measures && !font && i < 4; i++) {
+        uintptr_t drawn = read_at<uintptr_t>(c + kDrawFonts + 0x10 * i);
+        if (drawn && !memcmp(reinterpret_cast<void*>(drawn + 0x30), reinterpret_cast<void*>(measures + 0x30), 256 * 4)) font = drawn;
+    }
+    if (!font) return false;
+    const auto* advance = reinterpret_cast<const int32_t*>(font + 0x30);
+    const int32_t* of[4];
+    for (int i = 0; i < 4; i++) {
+        of[i] = read_at<const int32_t*>(font + kFontGlyphArrays + 0x18 * i);
+        if (!of[i]) return false;
+    }
+    uintptr_t pixels = read_at<uintptr_t>(font + 0x28);
+    if (!pixels) return false;
+    out.clear();
+    for (int i = 0; i < 256; i++) out.insert(out.end(), {advance[i], of[0][i], of[1][i], of[2][i], of[3][i]});
+    for (int i = 0; i < 256; i++) {
+        int n = of[0][i] * of[1][i];
+        const auto* px = read_at<const uint8_t*>(pixels + 0x18 * i + 0x10);
+        if (n < 0 || n > 4096 || (n > 0 && !px)) return false;
+        for (int j = 0; j < n; j++) out.push_back(px[j] != 0);
+    }
+    return true;
+}
+
 // The VM's active components (RuneLite's scriptActiveWidget / scriptDotWidget): {ctrl, Widget*}
 // pairs at vm +0xded8 (cc_*) and +0xdee8 (.cc_*, the opcode's isLong flag), set by CC_CREATE /
 // CC_FIND and read by every CC_* handler in 0x589b20 (case 0x65 null-checks +0 and bumps its
