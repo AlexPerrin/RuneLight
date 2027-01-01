@@ -445,7 +445,7 @@ final class AndroidMenu implements Menu {
     private static void show(List<AndroidMenuEntry> entries, java.awt.Rectangle r) {
         shown = entries;
         if (shown.isEmpty() || r == null) {
-            Native.pluginMenu(null, 0, 0, 0, 0);
+            Sidebar.strip(null, null);
             return;
         }
         String[] labels = new String[shown.size()];
@@ -455,11 +455,7 @@ final class AndroidMenu implements Menu {
                 + net.runelite.client.util.Text.removeTags(e.getTarget())).trim()
                 + (e.subMenu != null && !e.subMenu.added.isEmpty() ? "  >" : "");
         }
-        java.awt.Dimension canvas = OverlayRenderer.canvasSize();
-        java.awt.Rectangle safe = SafeArea.of(canvas);
-        int y = r.y + r.height;
-        if (y + ROW * labels.length + 8 > safe.y + safe.height) y = Math.max(safe.y, r.y - ROW * labels.length - 8);
-        Native.pluginMenu(labels, r.x, y, r.width, canvas.height);
+        Sidebar.strip(labels, r);
         Log.i(Host.TAG, "plugin menu entries: " + java.util.Arrays.toString(labels));
     }
 
@@ -467,7 +463,7 @@ final class AndroidMenu implements Menu {
     static void onCycle() {
         if (!shown.isEmpty() && !Native.menuOpen() && android.os.SystemClock.uptimeMillis() > tapStripUntil) {
             shown = new ArrayList<>();
-            Native.pluginMenu(null, 0, 0, 0, 0);
+            Sidebar.strip(null, null);
         }
     }
 
@@ -486,7 +482,7 @@ final class AndroidMenu implements Menu {
         shown = new ArrayList<>();
         boolean fromTap = tapStripUntil != 0;
         tapStripUntil = 0;
-        Native.pluginMenu(null, 0, 0, 0, 0);
+        Sidebar.strip(null, null);
         Log.i(Host.TAG, "plugin menu entry tapped: " + e);
         try {
             if (e.onClick != null) e.onClick.accept(e);

@@ -181,12 +181,6 @@ final class OverlayRenderer {
         }
     }
 
-    /**
-     * Android root (601) children that are opaque panels: side tab stones, minimap block, side
-     * panel (inventory etc.), and the left button column (41: logout / chat toggle / chat buttons,
-     * 40: the button below them).
-     */
-    private static final int[] OPAQUE_ROOT_CHILDREN = {50, 36, 111, 41, 40};
     private int exclusionsCycle = Integer.MIN_VALUE;
     private List<Rect> exclusions = new ArrayList<>();
     private static volatile List<Rect> lastExclusions = new ArrayList<>();
@@ -203,43 +197,7 @@ final class OverlayRenderer {
         // (exclusionsCycle starts at MIN_VALUE: cycle - MIN_VALUE overflows, so test it first.)
         if (exclusionsCycle != Integer.MIN_VALUE && cycle >= exclusionsCycle && cycle - exclusionsCycle < 25) return exclusions;
         exclusionsCycle = cycle;
-        List<Rect> out = new ArrayList<>();
-        int root = Native.rootInterface();
-        if (root == 601) {
-            List<Integer> ids = new ArrayList<>();
-            for (int i : OPAQUE_ROOT_CHILDREN) ids.add(i);
-            for (String t : Native.property("debug.osrsrl.clipui").split(",")) {  // experiments
-                try { ids.add(Integer.parseInt(t.trim())); } catch (NumberFormatException ignored) { }
-            }
-            for (int child : ids) {
-                AndroidWidget w = new AndroidWidget(root << 16 | child);
-                if (w.rawGeo() == null || w.isHidden() || w.getWidth() <= 0) continue;
-                java.awt.Rectangle b = w.getBounds();
-                out.add(new Rect(b.x, b.y, b.x + b.width, b.y + b.height));
-            }
-        }
-        // Small opaque graphics anywhere in the root or its overlay sub-interfaces (the mobile button
-        // columns, orbs, minimap frame are sprite components): RuneLite draws scene overlays under
-        // every widget. Large sprites are skipped: some interfaces lay translucent full-screen ones.
-        if (root >= 0) {
-            Dimension c = canvasSize();
-            int maxArea = c.width * c.height / 12;
-            List<Integer> groups = new ArrayList<>();
-            groups.add(root);
-            int[] subsAll = Native.subInterfaces();
-            for (int i = 0; i + 2 < subsAll.length; i += 3) if (subsAll[i + 2] != 0) groups.add(subsAll[i + 1]);
-            for (int group : groups) {
-                for (int child = 0; child < 1024; child++) {
-                    int id = group << 16 | child;
-                    if (!Native.widgetExists(id)) break;
-                    AndroidWidget w = new AndroidWidget(id);
-                    if (w.getType() != 5 || w.getSpriteId() < 0 || w.getWidth() <= 0 || w.getWidth() * w.getHeight() > maxArea) continue;
-                    if (w.isHidden()) continue;
-                    java.awt.Rectangle b = w.getBounds();
-                    out.add(new Rect(b.x, b.y, b.x + b.width, b.y + b.height));
-                }
-            }
-        }
+        List<Rect> out = GameHud.components(canvasSize());   // RuneLite draws scene overlays under every widget
         // Modal interfaces (IF_OPENSUB mode 0, e.g. the quest-complete scroll): their root layer and
         // the graphics and filled rectangles they draw, as RuneLite's widgets would paint over scene overlays.
         int[] subs = Native.subInterfaces();
@@ -351,11 +309,10 @@ final class OverlayRenderer {
                 case TOP_LEFT: {
                     // The mobile chatbox and the left button column fill the desktop top-left
                     // corner: stack these down from the chatbox's bottom-left corner instead.
-                    // Start right of the host's RL/Shift toggle (native overlay.cpp: buttons 56/720
-                    // of the screen height wide plus window padding, from the safe area's left), which the stack reaches lower down
-                    // (Barrows' brothers panel was under it, gen 22).
+                    // Right of the RL and Shift stones, which stand below the chatbox too.
                     Rectangle chat = chatBounds();
-                    int toggleRight = safe.x + Math.round(size.height * 56f / 720f) + 8;
+                    float[] stones = MenuView.stonesAt;
+                    int toggleRight = Math.round(stones[2] * size.width);
                     c = chat != null ? new Point(Math.max(chat.x, toggleRight) + BORDER, chat.y + chat.height + BORDER)
                         : new Point(LEFT_COLUMN + BORDER, BORDER);
                     break;

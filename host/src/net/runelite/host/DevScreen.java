@@ -26,7 +26,7 @@ import org.json.JSONArray;
 import org.json.JSONObject;
 
 /**
- * The developer tools' screen_shape: gives the game's window the insets of a phone of another shape, by Android's own dispatch, and says
+ * What the developer tools ask of the mobile's own screen. screen_shape gives the game's window the insets of a phone of another shape, by Android's own dispatch, and says
  * what of ours then lies under a corner, a cutout or a gesture edge. Measured against the insets themselves, not against SafeArea.
  */
 final class DevScreen {
@@ -58,10 +58,10 @@ final class DevScreen {
         OverlayManager overlays = Host.overlayManager();
         final View window = Sidebar.currentActivity().getWindow().getDecorView();
         final int w = window.getWidth(), h = window.getHeight();
-        FutureTask<WindowInsets> dispatch = new FutureTask<>(() -> {
-            WindowInsets in = window.getRootWindowInsets();
+        WindowInsets in = main(() -> {
+            WindowInsets now = window.getRootWindowInsets();
             if (corner + cutoutLeft + cutoutRight + gesture > 0) {
-                WindowInsets.Builder b = new WindowInsets.Builder(in);
+                WindowInsets.Builder b = new WindowInsets.Builder(now);
                 int far = w - corner, low = h - corner;
                 if (corner > 0) b.setRoundedCorner(RoundedCorner.POSITION_TOP_LEFT, new RoundedCorner(RoundedCorner.POSITION_TOP_LEFT, corner, corner, corner))
                     .setRoundedCorner(RoundedCorner.POSITION_TOP_RIGHT, new RoundedCorner(RoundedCorner.POSITION_TOP_RIGHT, corner, far, corner))
@@ -70,13 +70,11 @@ final class DevScreen {
                 if (cutoutLeft + cutoutRight > 0) b.setDisplayCutout(new DisplayCutout(Insets.of(cutoutLeft, 0, cutoutRight, 0),
                     cutoutLeft > 0 ? new Rect(0, h / 3, cutoutLeft, h * 2 / 3) : null, null, cutoutRight > 0 ? new Rect(w - cutoutRight, h / 3, w, h * 2 / 3) : null, null));
                 if (gesture > 0) b.setSystemGestureInsets(Insets.of(gesture, gesture, gesture, gesture));
-                in = b.build();
+                now = b.build();
             }
-            window.dispatchApplyWindowInsets(in);
-            return in;
+            window.dispatchApplyWindowInsets(now);
+            return now;
         });
-        new Handler(Looper.getMainLooper()).post(dispatch);
-        WindowInsets in = dispatch.get();
 
         Map<String, double[]> placed = new LinkedHashMap<>();
         List<Panel> panels = new ArrayList<>();
@@ -84,27 +82,23 @@ final class DevScreen {
         Dimension canvas = OverlayRenderer.canvasSize();
         try {
             for (Panel p : panels) overlays.add(p);
-            Native.sidebarSetOpen(menu);
-            Native.pluginMenu(new String[] {"Mark Tile", "Walk here"}, canvas.width - 60, canvas.height - 20, 120, canvas.height);
-            // the second frame drawn from here on: one may have begun before; a panel at the right stands by its size of the frame before
-            float from = Native.overlayRects()[12];
-            long end = SystemClock.uptimeMillis() + 20000;
-            while (Native.overlayRects()[12] < from + 3 || panels.stream().anyMatch(p -> p.drawn < 3)) {
-                if (SystemClock.uptimeMillis() > end) throw new IllegalStateException("nothing is drawn: not in the game?");
-                SystemClock.sleep(20);
-            }
-            float[] r = Native.overlayRects();
-            int[] surface = Native.screenSize();
-            String[] ours = {"RL and Shift", "menu", "plugin entries"};
-            for (int i = 0; i < 3; i++) if (r[i * 4 + 2] > r[i * 4])
-                placed.put(ours[i], scaled(r[i * 4], r[i * 4 + 1], r[i * 4 + 2], r[i * 4 + 3], w / (double) surface[0], h / (double) surface[1]));
+            if (Sidebar.isOpen() != menu) Sidebar.toggle();
+            Sidebar.strip(new String[] {"Mark Tile", "Walk here"}, new Rectangle(canvas.width - 60, canvas.height - 20, 120, 20));
+            settled();
+            until("the overlays are drawn", () -> panels.stream().allMatch(p -> p.drawn >= 3));   // one at the right stands by its size of the frame before
+            final MenuView m = Sidebar.view();
+            main(() -> {
+                for (View v : new View[] {m.stones, m.panel, m.strip}) if (v.getVisibility() == View.VISIBLE)
+                    placed.put(v == m.stones ? "RL and Shift" : v == m.panel ? "menu" : "plugin entries", new double[] {v.getLeft(), v.getTop(), v.getRight(), v.getBottom()});
+                return null;
+            });
             for (Panel p : panels) {
                 Rectangle b = p.getBounds();
                 placed.put(p.getPosition().name(), scaled(b.x, b.y, b.x + b.width, b.y + b.height, w / (double) canvas.width, h / (double) canvas.height));
             }
         } finally {
             for (Panel p : panels) overlays.remove(p);
-            Native.pluginMenu(null, 0, 0, 0, 0);
+            Sidebar.strip(null, null);
         }
 
         JSONObject said = new JSONObject(), rects = new JSONObject(), safe = new JSONObject();
@@ -115,10 +109,176 @@ final class DevScreen {
             String what = covers(in, b, w, h);
             if (!what.isEmpty()) under.put(e.getKey() + " under " + what);
         }
+        // the game's buttons: what of its play screen does something when tapped, but for its lines of text
+        FutureTask<List<double[]>> read = new FutureTask<>(() -> {
+            List<double[]> out = new ArrayList<>();
+            for (int group : GameHud.groups()) for (int child = 0; child < 1024 && Native.widgetExists(group << 16 | child); child++) {
+                AndroidWidget b = new AndroidWidget(group << 16 | child);
+                if (b.getType() == 4 || b.isHidden() || b.getWidth() <= 0 || b.getWidth() * b.getHeight() > canvas.width * canvas.height / 12 || !acts(b)) continue;
+                Rect r = GameHud.rect(b);
+                double x = w / (double) canvas.width, y = h / (double) canvas.height;
+                out.add(new double[] {r.left * x, r.top * y, r.right * x, r.bottom * y, group, child});
+            }
+            return out;
+        });
+        Host.invoke(read);
+        List<double[]> buttons = read.get();
+        if (buttons.isEmpty()) throw new IllegalStateException("the game shows no button: is it in the game?");
+        JSONArray over = new JSONArray();
+        for (String ours : new String[] {"RL and Shift", "menu"}) for (double[] b : buttons) {
+            double[] o = placed.get(ours);
+            if (o != null && Math.min(o[2], b[2]) - Math.max(o[0], b[0]) > 1 && Math.min(o[3], b[3]) - Math.max(o[1], b[1]) > 1) over.put(ours + " over " + (int) b[4] + ":" + (int) b[5]);
+        }
         Rectangle s = SafeArea.of(new Dimension(w, h));
         safe.put("left", s.x).put("top", s.y).put("right", w - s.x - s.width).put("bottom", h - s.y - s.height);
-        return said.put("window", w + "x" + h).put("safe", safe).put("menu", Native.sidebarOpen()).put("placed", placed.size())
-            .put("covered", under.length()).put("under", under).put("rects", rects).toString();
+        return said.put("window", w + "x" + h).put("safe", safe).put("menu", Sidebar.isOpen()).put("placed", placed.size())
+            .put("covered", under.length()).put("under", under).put("gameButtons", buttons.size()).put("overButtons", over.length()).put("over", over).put("rects", rects).toString();
+    }
+
+    private static boolean acts(AndroidWidget w) {
+        String[] ops = w.getActions();
+        if (ops != null) for (String op : ops) if (op != null && !op.isEmpty()) return true;
+        return false;
+    }
+
+    private static <T> T main(java.util.concurrent.Callable<T> c) throws Exception {
+        FutureTask<T> t = new FutureTask<>(c);
+        new Handler(Looper.getMainLooper()).post(t);
+        return t.get();
+    }
+
+    private interface Holds { boolean now() throws Exception; }
+
+    private static void until(String what, Holds h) throws Exception {
+        for (long end = SystemClock.uptimeMillis() + 20000; !h.now(); SystemClock.sleep(20))
+            if (SystemClock.uptimeMillis() > end) throw new IllegalStateException("never happened: " + what + "; is it in the game?");
+    }
+
+    /** What was asked of the menu is done on the event thread, and shown: twice, as a build may have begun before it. */
+    private static void settled() throws Exception {
+        for (int i = 0; i < 2; i++) {
+            int was = Sidebar.view() == null ? 0 : Sidebar.view().shows;
+            Sidebar.refresh();
+            until("the menu is shown", () -> Sidebar.view() != null && Sidebar.view().shows > was);
+        }
+        main(() -> null);   // laid out after it
+    }
+
+    /**
+     * The developer tools' rl_menu: a finger on the menu, by the window's own touch and key events, and what it then shows. tap: what a stone, a
+     * button or a line says; part: what of that line, "switch", "field", "+" or "-"; type: in place of what the field holds; drag: pixels down.
+     */
+    static String menu(String tap, String part, String type, int drag) throws Exception {
+        if (Sidebar.view() == null) settled();
+        final MenuView m = Sidebar.view();
+        final int before = Sidebar.toGame;
+        if (!tap.isEmpty()) {
+            float[] at = main(() -> {
+                View v = find(m, tap, part);
+                if (v == null) throw new IllegalArgumentException("the menu shows no " + tap + (part.isEmpty() ? "" : " with a " + part));
+                v.requestRectangleOnScreen(new Rect(0, 0, v.getWidth(), v.getHeight()), true);
+                int[] p = new int[2];
+                v.getLocationInWindow(p);
+                return new float[] {p[0] + v.getWidth() / 2f, p[1] + v.getHeight() / 2f};
+            });
+            finger(at[0], at[1], at[1]);
+        }
+        if (!type.isEmpty()) main(() -> {
+            View f = m.findFocus();
+            if (!(f instanceof android.widget.EditText)) throw new IllegalStateException("no field has the keyboard");
+            ((android.widget.EditText) f).selectAll();
+            for (android.view.KeyEvent k : android.view.KeyCharacterMap.load(android.view.KeyCharacterMap.VIRTUAL_KEYBOARD).getEvents(type.toCharArray()))
+                window().dispatchKeyEvent(k);
+            return null;
+        });
+        if (drag != 0) {
+            int[] r = main(() -> { int[] p = new int[2]; m.scroll.getLocationInWindow(p); return new int[] {p[0] + m.scroll.getWidth() / 2, p[1], m.scroll.getHeight()}; });
+            float from = drag < 0 ? r[1] + r[2] - 10 : r[1] + 10;
+            finger(r[0], from, from + drag);
+        }
+        main(() -> null);   // the tap is a message after the touch
+        settled();
+        until("the keyboard is as the field asks", () -> main(() -> m.typing() == m.keyboard > 0));
+        settled();
+        return main(() -> {
+            JSONObject said = new JSONObject();
+            JSONArray rows = new JSONArray();
+            for (android.widget.LinearLayout l : new android.widget.LinearLayout[] {m.pinned, m.rows}) for (int i = 0; i < l.getChildCount(); i++) {
+                JSONObject o = new JSONObject();
+                for (Row.Cell c : ((MenuView.Line) l.getChildAt(i)).row.cells) switch (c.kind) {
+                    case TEXT: o.put("text", c.text); break;
+                    case CHECK: o.put("on", c.on); break;
+                    case FIELD: o.put("field", c.text); break;
+                    case BUTTON: o.put("button", c.text); break;
+                    default: break;
+                }
+                rows.put(o);
+            }
+            View f = m.findFocus();
+            Rect seen = new Rect();
+            said.put("open", Sidebar.isOpen()).put("title", m.title.text).put("keyboard", m.keyboard > 0).put("toGame", Sidebar.toGame - before)
+                .put("atTop", m.scroll.getScrollY() == 0).put("small", small(m, m)).put("count", m.rows.getChildCount()).put("rows", rows);
+            if (f instanceof android.widget.EditText) said.put("typed", ((android.widget.EditText) f).getText().toString())
+                .put("fieldCovered", !f.getGlobalVisibleRect(seen) || seen.height() < f.getHeight() || seen.bottom > m.getHeight() - m.keyboard);
+            return said.toString();
+        });
+    }
+
+    private static android.view.Window.Callback window() throws Exception { return Sidebar.currentActivity().getWindow().getCallback(); }
+
+    private static void finger(float x, float from, float to) throws Exception {
+        final long down = SystemClock.uptimeMillis();
+        for (int i = 0; i <= 11; i++) {
+            final int action = i == 0 ? android.view.MotionEvent.ACTION_DOWN : i == 11 ? android.view.MotionEvent.ACTION_UP : android.view.MotionEvent.ACTION_MOVE;
+            final float y = from + (to - from) * Math.min(i, 10) / 10;
+            if (from != to || i == 0 || i == 11) main(() -> {
+                android.view.MotionEvent e = android.view.MotionEvent.obtain(down, SystemClock.uptimeMillis(), action, x, y, 0);
+                e.setSource(android.view.InputDevice.SOURCE_TOUCHSCREEN);
+                window().dispatchTouchEvent(e);
+                e.recycle();
+                return null;
+            });
+            SystemClock.sleep(16);
+        }
+    }
+
+    private static View find(android.view.ViewGroup in, String tap, String part) {
+        for (int i = 0; i < in.getChildCount(); i++) {
+            View v = in.getChildAt(i);
+            if (v.getVisibility() != View.VISIBLE) continue;
+            if (v instanceof MenuView.Line) {
+                MenuView.Line l = (MenuView.Line) v;
+                boolean said = false;
+                for (Row.Cell c : l.row.cells) said |= tap.equals(c.text) || c.kind == Row.Kind.FIELD && tap.equals(c.hint);
+                if (!said) continue;
+                if (part.isEmpty()) {
+                    for (int n = 0; n < l.getChildCount(); n++) if (l.row.cells.get(n).kind == Row.Kind.FIELD || l.row.tap == null && l.row.cells.get(n).tap != null && tap.equals(l.row.cells.get(n).text)) return l.getChildAt(n);
+                    return l;
+                }
+                for (View at : new View[] {l, in.getChildAt(i + 1)}) for (int n = 0; at instanceof MenuView.Line && n < ((MenuView.Line) at).getChildCount(); n++) {
+                    Row.Cell c = ((MenuView.Line) at).row.cells.get(n);
+                    if (part.equals("switch") ? c.kind == Row.Kind.CHECK : part.equals("field") ? c.kind == Row.Kind.FIELD : part.equals(c.text)) return ((MenuView.Line) at).getChildAt(n);
+                }
+            } else if (tap.contentEquals(v.getContentDescription() == null ? "" : v.getContentDescription()) && v.isClickable()) {
+                return v;
+            } else if (v instanceof android.view.ViewGroup) {
+                View got = find((android.view.ViewGroup) v, tap, part);
+                if (got != null) return got;
+            }
+        }
+        return null;
+    }
+
+    /** How many of what can be tapped are less than 48 dp one way; what scrolls is measured as it is, not as it is cut off. */
+    private static int small(MenuView m, android.view.ViewGroup in) {
+        int n = 0;
+        for (int i = 0; i < in.getChildCount(); i++) {
+            View v = in.getChildAt(i);
+            if (v.getVisibility() != View.VISIBLE) continue;
+            if (v != m.panel && (v.isClickable() || v instanceof android.widget.EditText) && Math.min(v.getWidth(), v.getHeight()) < m.target) n++;
+            if (v instanceof android.view.ViewGroup) n += small(m, (android.view.ViewGroup) v);
+        }
+        return n;
     }
 
     private static double[] scaled(double x0, double y0, double x1, double y1, double sx, double sy) {
