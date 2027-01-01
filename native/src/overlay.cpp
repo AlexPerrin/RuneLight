@@ -132,6 +132,19 @@ void overlay_publish(int width, int height) {
     g_front_seq++;
 }
 
+void overlay_context_gone(EGLContext context) {
+    std::lock_guard lock(g_mutex);
+    auto it = g_states.find(context);
+    if (it == g_states.end()) return;
+    EGLContext current = eglGetCurrentContext();
+    if (current == context || current == EGL_NO_CONTEXT) {  // in another's, the same names are other objects
+        ImGui::SetCurrentContext(it->second.imgui);
+        ImGui_ImplOpenGL3_Shutdown();
+        ImGui::DestroyContext(it->second.imgui);
+    }
+    g_states.erase(it);
+}
+
 void overlay_frame(EGLDisplay display, EGLSurface surface) {
     EGLContext ctx = eglGetCurrentContext();
     if (ctx == EGL_NO_CONTEXT) return;

@@ -69,6 +69,22 @@ python3 -I "$ROOT/tools/patch_telemetry.py" "$RE/apk/base"
 # 1c. An app of its own: its package, links, name and icon.
 python3 -I "$ROOT/tools/patch_package.py" "$RE/apk/base" "$PKG" "$ROOT/docs/assets/logo.svg"
 
+# 1d. No setting changed while the app is open restarts the game's screen, which ends the game and asks for the sign-in again. The official
+#     manifest names what it takes itself; these are the rest that Android restarts an activity for: bold text, a theme's or wallpaper's
+#     colours and other resource overlays, the form of address, the display's colour range. The game draws none of it from resources.
+python3 -I - "$RE/apk/base/AndroidManifest.xml" <<'EOF'
+import re, sys
+p = sys.argv[1]
+s = open(p).read()
+m = re.search(r'<activity [^>]*android:name="com\.jagex\.android\.MainActivity"[^>]*>', s)
+c = m and re.search(r'android:configChanges="([^"]*)"', m[0])
+if not c: sys.exit("no configChanges on the game's activity in " + p)
+names = c[1].split("|")
+names += [n for n in ("fontWeightAdjustment", "assetsPaths", "grammaticalGender", "colorMode") if n not in names]
+open(p, "w").write(s.replace(m[0], m[0].replace(c[0], 'android:configChanges="%s"' % "|".join(names))))
+print("patched", p, "configChanges", "|".join(names))
+EOF
+
 # 2. Load our library right after the game's.
 SMALI=$(grep -rl 'const-string [vp][0-9]*, "libs.hal.system.osclient"' "$RE/apk/base"/smali*/com/jagex/android/)
 python3 -I - "$SMALI" <<'EOF'

@@ -34,6 +34,14 @@ EGLBoolean hook_eglSwapBuffers(EGLDisplay display, EGLSurface surface) {
     return g_orig_swap(display, surface);
 }
 
+using DestroyContextFn = EGLBoolean (*)(EGLDisplay, EGLContext);
+DestroyContextFn g_orig_destroy_context = nullptr;
+
+EGLBoolean hook_eglDestroyContext(EGLDisplay display, EGLContext context) {
+    overlay_context_gone(context);
+    return g_orig_destroy_context(display, context);
+}
+
 }  // namespace
 
 extern "C" JNIEXPORT jint JNI_OnLoad(JavaVM* vm, void*) {
@@ -50,6 +58,9 @@ extern "C" JNIEXPORT jint JNI_OnLoad(JavaVM* vm, void*) {
         LOGE("eglSwapBuffers hook failed; overlay disabled");
         g_orig_swap = eglSwapBuffers;
     }
+    g_orig_destroy_context = reinterpret_cast<DestroyContextFn>(
+        got_hook(kGameLib, "eglDestroyContext", reinterpret_cast<void*>(hook_eglDestroyContext)));
+    if (!g_orig_destroy_context) LOGE("eglDestroyContext hook failed");
 #ifdef ASK_SERVER
     int loopback = 0;
     module_constants(kGameLib, [&](const char* data, size_t size) { if (!loopback) loopback = relay::loopback_port(data, size); });

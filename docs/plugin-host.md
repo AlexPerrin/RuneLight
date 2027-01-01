@@ -311,6 +311,16 @@ The app draws nothing of ours over the game but the RL menu with its stones and 
 rate, tick, tile, NPC count; top-left corner) is off in every build until asked for: `setprop debug.osrsrl.overlay 1` shows it, `2` in
 full (the NPC list and recent events), any other value hides it. It follows the property within about a second, without a restart.
 
+## When Android restarts the screen
+
+A setting that changes while the app is open restarts an activity that does not name it in `android:configChanges`. The official manifest
+leaves out four (`fontWeightAdjustment`, `assetsPaths`, `grammaticalGender`, `colorMode`); `tools/repack.sh` adds them, so none restarts the
+game. Android may still do it (`Activity.recreate`, "Don't keep activities"): the game then ends with its thread, and the new activity starts
+another in the same process, which comes to its login screen. The host and its plugins stay. What belongs to one game begins anew with the
+next one's thread: `Seen` in `client_thread.cpp` (what events are derived from), the overlay's objects of an EGL context, and by
+`Sidebar.newScreen` the RL menu, the touch router and the safe area of the window. What a plugin set once in the client's fields is written
+again at the login screen (`AndroidClient.applyKept`). The devtools' `restart_screen` does such a restart.
+
 ## Login screen pages
 
 The host logs `osrsrl-host: LoginIndex <n>` once on entering LOGIN_SCREEN and on each change of the page while there

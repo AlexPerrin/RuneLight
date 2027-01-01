@@ -32,14 +32,28 @@ std::mutex g_log_mutex;
 std::deque<std::string> g_log;
 constexpr size_t kLogSize = 6;
 
-// Game-thread-only state for deriving events.
-int g_last_state = -1;
-int g_last_tick = -1;
-std::vector<int32_t> g_varp_shadow;
+// What was last seen of the game that runs, from which the events are derived; game thread only. Android may restart the
+// game's screen: the game ends with its thread and another starts in this process, on a thread of its own, its counters at 0
+// again. So each game begins with a new Seen (hook_do_cycle), and what is compared from cycle to cycle belongs in here.
+struct Seen {
+    int state = -1;
+    int tick = -1;
+    std::vector<int32_t> varps;
+    uint32_t changed_varps = 0;
+    bool have_changed_varps = false;
+    std::vector<int> open_groups;  // root + open sub-interface groups, sorted
+    int next_message = -1;
+    game::Skills skills;
+    bool skills_valid = false;
+    bool menu_open = false;
+    float sens_base = 0, sens_set = 0;  // the game's own sensitivity and the one last written
+    bool sens_seen = false;
+    int world_id = -1;  // the id and list the cache was read for
+    std::pair<uintptr_t, uint64_t> world_list{0, 0};
+    uint64_t world_read_at = 0;
+};
+Seen g_seen;
 
-std::vector<int> g_open_groups;  // root + open sub-interface groups, sorted
-
-int g_next_message = -1;
 std::mutex g_messages_mutex;
 std::deque<game::ChatLine> g_messages;  // newest last, guarded by g_messages_mutex
 constexpr size_t kMessageHistory = 256;
@@ -60,20 +74,15 @@ std::vector<game::WorldEntry> g_worlds;  // the whole list, guarded by g_world_m
 std::atomic<bool> g_shake_off{false};     // Client.setCameraShakeDisabled
 std::atomic<bool> g_invert[2]{};          // Client.setInvertPitch, setInvertYaw
 std::atomic<float> g_cam_speed{1.0f};     // Client.setCameraSpeed
-float g_sens_base = 0, g_sens_set = 0;    // game thread only: the game's own sensitivity and the one last written
-bool g_sens_seen = false;
 // The drag sensitivity as the game's own value times setCameraSpeed's multiplier; a value the game wrote
 // since (its settings) becomes the new base.
 void apply_camera_speed() {
     float cur;
     if (!game::camera_sensitivity(cur)) return;
-    if (!g_sens_seen || cur != g_sens_set) { g_sens_base = cur; g_sens_seen = true; }
-    g_sens_set = g_sens_base * g_cam_speed.load(std::memory_order_relaxed);
-    if (cur != g_sens_set) game::set_camera_sensitivity(g_sens_set);
+    if (!g_seen.sens_seen || cur != g_seen.sens_set) { g_seen.sens_base = cur; g_seen.sens_seen = true; }
+    g_seen.sens_set = g_seen.sens_base * g_cam_speed.load(std::memory_order_relaxed);
+    if (cur != g_seen.sens_set) game::set_camera_sensitivity(g_seen.sens_set);
 }
-int g_world_id = -1;       // game thread only: the id and list the cache was read for
-std::pair<uintptr_t, uint64_t> g_world_list{0, 0};
-uint64_t g_world_read_at = 0;
 
 const char* name(EventType t) {
     switch (t) {
@@ -127,10 +136,10 @@ void diff_varps() {
     std::vector<int32_t> now(n);
     for (int i = 0; i < n; i++) now[i] = game::varp(i);
     std::vector<int> posted;
-    if (g_varp_shadow.size() == now.size()) {
-        if (memcmp(now.data(), g_varp_shadow.data(), n * sizeof(int32_t)) != 0)
+    if (g_seen.varps.size() == now.size()) {
+        if (memcmp(now.data(), g_seen.varps.data(), n * sizeof(int32_t)) != 0)
             for (int i = 0; i < n; i++)
-                if (now[i] != g_varp_shadow[i]) {
+                if (now[i] != g_seen.varps[i]) {
                     post({EventType::VarbitChanged, i, now[i]});
                     posted.push_back(i);
                 }
@@ -139,12 +148,10 @@ void diff_varps() {
     // Attack Styles read their state on the login burst of VARP_SMALLs, whose values may be 0).
     // The client's ring of server-changed varp ids (32 entries) gives those; a burst of more than
     // 32 in one cycle loses the oldest.
-    static uint32_t last_count = 0;
-    static bool have_count = false;
     uint32_t count = game::changed_varp_count();
-    if (have_count && count != last_count) {
-        uint32_t from = count - last_count > 32 ? count - 32 : last_count;
-        if (count - last_count > 32) {
+    if (g_seen.have_changed_varps && count != g_seen.changed_varps) {
+        uint32_t from = count - g_seen.changed_varps > 32 ? count - 32 : g_seen.changed_varps;
+        if (count - g_seen.changed_varps > 32) {
             // The ring overflowed (the login burst sends hundreds): the lost ids are unknown, so
             // resync as if the server had sent every varp of the stock range (stock caches define
             // under 5000) plus every non-zero one, so plugins that read their state on login (Attack
@@ -156,9 +163,9 @@ void diff_varps() {
                 post({EventType::VarbitChanged, i, now[i]});
                 resync++;
             }
-            LOGI("varps: changed-varp ring overflowed (%u ids), resynced %d varps", count - last_count, resync);
-            last_count = count;
-            g_varp_shadow.swap(now);
+            LOGI("varps: changed-varp ring overflowed (%u ids), resynced %d varps", count - g_seen.changed_varps, resync);
+            g_seen.changed_varps = count;
+            g_seen.varps.swap(now);
             return;
         }
         for (uint32_t k = from; k != count; k++) {
@@ -169,9 +176,9 @@ void diff_varps() {
             posted.push_back(id);
         }
     }
-    last_count = count;
-    have_count = true;
-    g_varp_shadow.swap(now);
+    g_seen.changed_varps = count;
+    g_seen.have_changed_varps = true;
+    g_seen.varps.swap(now);
 }
 
 // Makes `now` the list the other threads read, and posts a despawn for each actor that left it and a spawn for each that
@@ -221,15 +228,15 @@ void post_inventory_changes(const std::vector<game::Inventory>& state);
 // inventories as of that message; diff_inventories then posts the rest.
 void poll_messages(bool world_up) {
     int next = game::next_message_id();
-    if (g_next_message < 0 || next < g_next_message) {  // first cycle: don't replay history
-        g_next_message = next;
+    if (g_seen.next_message < 0 || next < g_seen.next_message) {  // first cycle: don't replay history
+        g_seen.next_message = next;
         return;
     }
-    for (; g_next_message < next; g_next_message++) {
+    for (; g_seen.next_message < next; g_seen.next_message++) {
         std::vector<game::Inventory> at;
-        bool snap = game::take_message_inventories(g_next_message, at) && world_up;
+        bool snap = game::take_message_inventories(g_seen.next_message, at) && world_up;
         game::ChatLine line;
-        if (!game::read_message(g_next_message, line)) continue;
+        if (!game::read_message(g_seen.next_message, line)) continue;
         {
             std::lock_guard lock(g_messages_mutex);
             g_messages.push_back(line);
@@ -252,30 +259,27 @@ void diff_interfaces() {
         std::sort(now.begin(), now.end());
         now.erase(std::unique(now.begin(), now.end()), now.end());
     }
-    for (int g : g_open_groups)
+    for (int g : g_seen.open_groups)
         if (!std::binary_search(now.begin(), now.end(), g)) post({EventType::WidgetClosed, g});
     for (int g : now)
-        if (!std::binary_search(g_open_groups.begin(), g_open_groups.end(), g)) post({EventType::WidgetLoaded, g});
-    g_open_groups.swap(now);
+        if (!std::binary_search(g_seen.open_groups.begin(), g_seen.open_groups.end(), g)) post({EventType::WidgetLoaded, g});
+    g_seen.open_groups.swap(now);
 }
-
-game::Skills g_skills;
-bool g_skills_valid = false;
 
 void diff_skills() {
     if (game::game_state() != 30) {
-        g_skills_valid = false;
+        g_seen.skills_valid = false;
         return;
     }
     game::Skills now = game::skills();
-    if (g_skills_valid) {
+    if (g_seen.skills_valid) {
         for (int i = 0; i < game::kSkillCount; i++) {
-            if (now.current[i] != g_skills.current[i] || now.real[i] != g_skills.real[i] || now.xp[i] != g_skills.xp[i])
+            if (now.current[i] != g_seen.skills.current[i] || now.real[i] != g_seen.skills.real[i] || now.xp[i] != g_seen.skills.xp[i])
                 post({EventType::StatChanged, i});
         }
     }
-    g_skills = now;
-    g_skills_valid = true;
+    g_seen.skills = now;
+    g_seen.skills_valid = true;
 }
 
 // Posts ItemContainerChanged for every inventory in `state` that differs from the posted state
@@ -301,15 +305,13 @@ void diff_inventories() {
     post_inventory_changes(game::read_inventories());
 }
 
-bool g_menu_was_open = false;
-
 void diff_menu() {
     bool open = game::menu_open();
-    if (open && !g_menu_was_open) {
+    if (open && !g_seen.menu_open) {
         auto entries = game::read_menu();
         post({EventType::MenuOpened, static_cast<int>(entries.size())});
     }
-    g_menu_was_open = open;
+    g_seen.menu_open = open;
 }
 
 // Menu model vtable slot 1: select(menu, const std::vector<uint64_t>* path, x, y, flag).
@@ -396,17 +398,17 @@ void cache_world() {
     int id = game::world();
     auto list = game::world_list_key();
     uint64_t now = g_cycles.load(std::memory_order_relaxed);
-    if (id == g_world_id && list == g_world_list && now - g_world_read_at < 25) return;
-    if (list != g_world_list)
+    if (id == g_seen.world_id && list == g_seen.world_list && now - g_seen.world_read_at < 25) return;
+    if (list != g_seen.world_list)
         LOGI("world list: %llu entries at %p", static_cast<unsigned long long>(list.second),
              reinterpret_cast<void*>(list.first));
     game::WorldEntry w;
     bool ok = game::world_entry(id, w);
     std::vector<game::WorldEntry> all;
     game::world_list(all);
-    g_world_id = id;
-    g_world_list = list;
-    g_world_read_at = now;
+    g_seen.world_id = id;
+    g_seen.world_list = list;
+    g_seen.world_read_at = now;
     std::lock_guard lock(g_world_mutex);
     g_world = std::move(w);
     g_world_ok = ok;
@@ -417,9 +419,9 @@ void after_cycle() {
     g_cycles++;
 
     int state = game::game_state();
-    if (state != g_last_state) {
-        post({EventType::GameStateChanged, state, g_last_state});
-        g_last_state = state;
+    if (state != g_seen.state) {
+        post({EventType::GameStateChanged, state, g_seen.state});
+        g_seen.state = state;
     }
     diff_varps();
     // Actor/inventory/menu structures are read only while the world is up (LOADING, LOGGED_IN).
@@ -450,10 +452,10 @@ void after_cycle() {
     // tick's GameTick, then ClientTick. Special Attack Counter matches a hitsplat to the tick
     // count and timed out when GameTick came first.
     int tick = game::server_tick();
-    if (tick != g_last_tick) {
+    if (tick != g_seen.tick) {
         // The counter is reset on login; only an increase is a game tick.
-        if (g_last_tick >= 0 && tick > g_last_tick) post({EventType::GameTick, tick});
-        g_last_tick = tick;
+        if (g_seen.tick >= 0 && tick > g_seen.tick) post({EventType::GameTick, tick});
+        g_seen.tick = tick;
     }
     post({EventType::ClientTick});
 
@@ -466,6 +468,9 @@ void after_cycle() {
 }
 
 void hook_do_cycle(void* self) {
+    thread_local bool known = false;  // a game runs on one thread, from its start to its end
+    if (!known) g_seen = {};
+    known = true;
     g_tid.store(gettid(), std::memory_order_relaxed);
     g_orig(self);
     after_cycle();
