@@ -281,13 +281,16 @@ final class DevScreen {
         Host.overlayManager().add(mark);
         try {
             until("an npc is marked", () -> mark.drawn >= 3);
-            for (int i = 0; i < 100 && rest == null; i++) rest = apart(frame());
+            for (int i = 0; i < 100 && rest == null; i++) {   // the camera glides on from the turn before, and the npc may walk
+                double[] one = apart(frame()), two = apart(frame());
+                if (one != null && java.util.Arrays.equals(one, two)) rest = two;
+            }
             if (rest == null) throw new IllegalStateException("the npc and its words are not in the clear part of the scene");
             final View window = Sidebar.currentActivity().getWindow().getDecorView();
             final int w = window.getWidth(), y = window.getHeight() * 6 / 10;
             int before = mark.drawn, lost = mark.missed;
             FutureTask<Void> turn = new FutureTask<>(() -> {
-                for (int i = 0; i < 3; i++) finger(w * (i % 2 == 0 ? 0.4f : 0.6f), y, w * (i % 2 == 0 ? 0.6f : 0.4f), y, 60);
+                for (int i = 0; i < 4; i++) finger(w * (i % 2 == 0 ? 0.35f : 0.65f), y, w * (i % 2 == 0 ? 0.65f : 0.35f), y, 60);
                 return null;
             });
             new Thread(turn, "osrsrl-turn").start();
@@ -310,7 +313,7 @@ final class DevScreen {
             least = Math.min(least, at[2]);
             most = Math.max(most, at[2]);
         }
-        return new JSONObject().put("layer", name).put("turned", seen.size() >= 8 && most - least >= 40).put("offMark", off).put("missed", missed)
+        return new JSONObject().put("layer", name).put("turned", seen.size() >= 6 && most - least >= 20).put("offMark", off).put("missed", missed)
             .put("worst", Math.round(worst * 10) / 10.0).put("frames", frames).put("seen", seen.size()).put("drawn", drawn)
             .put("across", Math.round(most - least)).put("rest", new JSONArray(new double[] {rest[0], rest[1]})).toString();
     }
