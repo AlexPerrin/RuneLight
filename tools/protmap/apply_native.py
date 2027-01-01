@@ -35,6 +35,7 @@ def main(argv):
     rec = os.path.join(REPO, 'protmap', build)
     rows = [l.rstrip('\n').split('\t') for l in open(os.path.join(rec, 'native.tsv')) if not l.startswith('#')]
     files, errors, changed = {}, [], 0
+    at_line = {}  # file:line -> {its literal: the new one}, written in one pass: a table's new value is its neighbour's old one
 
     def text(f):
         if f not in files:
@@ -51,14 +52,7 @@ def main(argv):
         if old == new or (where == 'game.cpp' and not name.startswith('k')):
             continue  # unchanged, or a Build field (native.inc); game.cpp's kNames are its constexprs
         if ':' in where:
-            f, line = where.split(':')
-            lines, i = text(f), int(line) - 1
-            pat = re.compile(r'(?<![0-9A-Za-z_])%s(?![0-9A-Za-z_])' % re.escape(name), re.I)  # the literal as written
-            if not pat.search(lines[i]):
-                errors.append('%s: %s not on the line: %s' % (where, name, lines[i].strip()))
-                continue
-            lines[i] = pat.sub(new, lines[i])
-            changed += 1
+            at_line.setdefault(where, {})[name.lower()] = new
             continue
         lines = text(where)
         if kind == 'section':  # agent.py's data bounds: DATA_VADDR, DATA_END = <start>, <end expression>
@@ -82,6 +76,20 @@ def main(argv):
             continue
         lines[hits[0]] = pat.sub(lambda m: m.group(1) + new, lines[hits[0]])
         changed += 1
+    for where, new in at_line.items():
+        f, line = where.split(':')
+        lines, i = text(f), int(line) - 1
+        put = set()
+        def literal(m):
+            x = m.group().lower()
+            if x in new:
+                put.add(x)
+            return new.get(x, m.group())
+        line = re.sub(r'(?<![0-9A-Za-z_])(?:0[xX][0-9a-fA-F]+|\d+)(?![0-9A-Za-z_])', literal, lines[i])
+        for x in new.keys() - put:
+            errors.append('%s: %s not on the line: %s' % (where, x, lines[i].strip()))
+        lines[i] = line
+        changed += len(put)
     g = text('game.cpp')
     s = next((i for i, l in enumerate(g) if l.startswith('constexpr Build kBuilds[] = {')), None)
     e = next((i for i in range(s or 0, len(g)) if g[i] == '};'), None) if s is not None else None
