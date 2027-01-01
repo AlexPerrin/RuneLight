@@ -487,7 +487,7 @@ main thread, which changes only the rows that differ:
   panels and labels with mouse listeners get pressed/released/clicked, a field tells its DocumentListeners as it is typed in and its
   ActionListeners at the keyboard's done, a combo box and a popup menu open a `Choice`.
 
-The stone of the open tab closes the menu, as the game's do. A touch that begins on the menu never reaches the game or a plugin
+The stone of the open tab closes the menu, as the game's do. A touch that begins on the menu, and a key while one of its fields is typed in, never reaches the game or a plugin
 (`Sidebar.installTouchRouter`). The devtools' `rl_menu` taps, types and drags on it by the window's own events and reads what it shows.
 
 The headless Swing honours what panels need for this: constructor text/icon/layout, CardLayout.show, visibility, and
