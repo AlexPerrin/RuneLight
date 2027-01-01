@@ -1,13 +1,11 @@
 --- a/README.md
 +++ b/README.md
-@@ -266,6 +266,7 @@
- | `run_batch` | Execute an ordered list of tool calls in one request, per-step ok/error |
+@@ -267,4 +267,5 @@
  | `compare_screenshot` | Store a screenshot region as a labelled baseline, then diff later captures — `changedPixels`, `changedPct`, `diffBounds`, `thresholdPct` pass/fail |
  | `rl_menu` | Mobile: touch the RL menu as a finger does (tap, type, drag) and read what it shows |
 +| `hub_source` | Mobile: a Plugin Hub of the tools' own in place of RuneLite's in the RL menu, to install from, update and be refused by |
  | `restart_screen` | Mobile: Android ends the game's activity and makes it again; says for which settings it would do so by itself |
  | `screen_shape` | Mobile: the insets of a phone of another shape (rounded corners, cutout, gesture edges), and what of the client's own lies under them or over the game's buttons |
- | `get_spawn_history` | NPC spawn/despawn/transform events — boss phase changes, respawn verification |
 --- a/src/main/java/com/openrune/devtools/McpTools.java
 +++ b/src/main/java/com/openrune/devtools/McpTools.java
 @@ -254,6 +254,14 @@
