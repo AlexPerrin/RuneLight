@@ -283,6 +283,10 @@ At startup the host loads every `.jar` in that directory and starts each class a
 `host/plugins/example` (Tick Info: logs GameStateChanged, GameTick with position and a varbit,
 VarbitChanged).
 
+The app draws nothing of ours over the game but the sidebar with its buttons and what plugins draw. libosrsrl's debug window (frame
+rate, tick, tile, NPC count; top-left corner) is off in every build until asked for: `setprop debug.osrsrl.overlay 1` shows it, `2` in
+full (the NPC list and recent events), any other value hides it. It follows the property within about a second, without a restart.
+
 ## Login screen pages
 
 The host logs `osrsrl-host: LoginIndex <n>` once on entering LOGIN_SCREEN and on each change of the page while there
@@ -320,10 +324,9 @@ A `LOCAL_AUTH=1` build signs in with no Jagex account, against the server its ja
 The top level is `toplevel_osm` (601), with the orbs in 897 (898 while the minimap is minimised) and the hotkeys in
 `osm_hotkeys` (892).
 
-The logout panel is opened from the door icon in the top-left corner, 601:44 (libosrsrl's debug overlay covers it;
-`setprop debug.osrsrl.overlay 0` hides the overlay). Its "Tap here to logout" button, 182:8, arrives as IF_BUTTONX on interface
-182, as on desktop, and ends on the login screen's signed-in page, where Play Now logs in again. 182:3 opens the World
-Switcher (69).
+The logout panel is opened from the door icon in the top-left corner, 601:44. Its "Tap here to logout" button, 182:8, arrives
+as IF_BUTTONX on interface 182, as on desktop, and ends on the login screen's signed-in page, where Play Now logs in again.
+182:3 opens the World Switcher (69).
 
 The side panel's tabs are two columns of stones in 601: the inventory's is 601:97, the stats' 601:71, the spellbook's
 601:100 (`tools/api-probe.sh` clicks the first two as `INV_TAB` and `SKILLS_TAB`). The chat's keyboard button is 601:48.
