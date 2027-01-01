@@ -1168,6 +1168,28 @@ public final class Host {
     }
 
     /**
+     * ScriptPreFired of a root script. Its event, arguments and source, is read from the game when a plugin first asks for it: thousands
+     * of these are posted a second and hardly any is asked. Only while it is posted: the game's event is gone once the script runs.
+     */
+    private static final class RootScript extends ScriptPreFired {
+        private boolean asked, started;
+        RootScript(int id) { super(id); }
+        @Override public net.runelite.api.ScriptEvent getScriptEvent() {
+            if (!asked && !started) {
+                asked = true;
+                Object[] args = Native.scriptEventArgs();
+                if (args != null) {
+                    AndroidScriptEvent ev = new AndroidScriptEvent(client, args);
+                    int[] src = Native.scriptEventSource();
+                    if (src != null) ev.setSource(AndroidWidget.of(src[0], src[1]));
+                    setScriptEvent(ev);
+                }
+            }
+            return super.getScriptEvent();
+        }
+    }
+
+    /**
      * From the script VM hooks, on the game thread, while the script runs. phase 0 = a proc is
      * entered (GOSUB; its arguments are on the stacks), 1 = a script returned (results on the
      * stacks), 2 = a root script starts (its ScriptEvent's arguments are available), 3/4 = before/
@@ -1205,17 +1227,13 @@ public final class Host {
                 // listeners from an earlier tag-tab layout; the mobile build sets none, so they are dropped
                 // here, before plugins (Bank Tags' LayoutManager, Bank Tag Layouts) set them again.
                 if (id == BANKMAIN_FINISHBUILDING) WidgetListeners.forgetDragComplete(BANK_ITEM_LAYER);
-                ScriptPreFired e = new ScriptPreFired(id);
-                if (phase == 2) {
-                    Object[] args = Native.scriptEventArgs();
-                    if (args != null) {
-                        AndroidScriptEvent ev = new AndroidScriptEvent(client, args);
-                        int[] src = Native.scriptEventSource();
-                        if (src != null) ev.setSource(AndroidWidget.of(src[0], src[1]));
-                        e.setScriptEvent(ev);
-                    }
+                if (phase != 2) {
+                    bus.post(new ScriptPreFired(id));
+                } else {
+                    RootScript e = new RootScript(id);
+                    bus.post(ScriptPreFired.class, e);
+                    e.started = true;
                 }
-                bus.post(e);
             }
         } catch (Throwable t) {
             Log.e(TAG, "script event " + id + " failed", t);

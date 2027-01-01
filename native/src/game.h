@@ -22,6 +22,7 @@ int server_tick();  // number of SERVER_TICK_END packets received (one per 600 m
 
 int varp_count();
 int varp(int id);         // client-side varp value (what scripts see); 0 if out of range
+const int32_t* varp_values();  // all of them, varp_count() long; null before the build is known. Game thread only
 int server_varp(int id);  // last value the server sent
 // Calls the game's varbit lookup (definition from the cache + bit extraction). Game thread only:
 // the definition cache isn't thread-safe.
@@ -171,6 +172,13 @@ int root_interface();
 // Widget object for a component id (group << 16 | child), or 0 if its group isn't loaded.
 uintptr_t widget(int component);
 bool widget_hidden(uintptr_t widget);
+// What of a loaded group is on the screen: each component that is laid out, and neither hidden nor in something that is, with its
+// place on the canvas. One walk in place of a JNI call for each field of each component and of all it lies in. Game thread only.
+struct Shown { int child, type; bool sprite, filled, acts; int x, y, width, height; };
+std::vector<Shown> shown_components(int group);
+// A number of all that shown_components reads of the interfaces that are open: while it stays, so does what it gives. Reads each
+// component once and copies none: for every cycle. Game thread only.
+uint64_t interface_print();
 struct WidgetGeometry { int x = 0, y = 0, width = 0, height = 0, parent = -1, group = -1; };  // x/y relative to parent
 WidgetGeometry widget_geometry(uintptr_t widget);
 int widget_child_count(int group);  // components in a loaded group (0 if not loaded)
@@ -255,6 +263,8 @@ struct Inventory {
 };
 // Every inventory the client holds. Game thread only.
 std::vector<Inventory> read_inventories();
+// Whether one of them is not in `from` as it is: what is read each cycle, where nearly always none is.
+bool inventories_differ(const std::vector<Inventory>& from);
 // The inventories as they were when chat message `id` was created (Message constructor hook);
 // each id can be taken once. False if the hook didn't record it.
 bool take_message_inventories(int id, std::vector<Inventory>& out);

@@ -19,6 +19,7 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.EnumSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Properties;
 import java.util.Set;
 import java.util.function.Consumer;
@@ -204,6 +205,13 @@ public class ConfigManager {
     public <T extends Config> T getConfig(Class<T> type) {
         ConfigGroup group = type.getAnnotation(ConfigGroup.class);
         if (group == null) throw new IllegalArgumentException("Not a config group: " + type);
+        // Overlays ask their config every frame: each item's key, and its value as long as what is stored for it stays (desktop keeps it too).
+        Map<Method, String> keys = new java.util.HashMap<>();
+        for (Method m : type.getMethods()) {
+            ConfigItem item = m.getAnnotation(ConfigItem.class);
+            if (item != null) keys.put(m, item.keyName());
+        }
+        Map<Method, Value> values = new java.util.concurrent.ConcurrentHashMap<>();
         return (T) Proxy.newProxyInstance(type.getClassLoader(), new Class<?>[] {type}, (proxy, method, args) -> {
             if (method.getDeclaringClass() == Object.class) {
                 switch (method.getName()) {
@@ -212,22 +220,34 @@ public class ConfigManager {
                     case "equals": return proxy == args[0];
                 }
             }
-            ConfigItem item = method.getAnnotation(ConfigItem.class);
-            if (item == null) return invokeDefault(proxy, method, args);
+            String key = keys.get(method);
+            if (key == null) return invokeDefault(proxy, method, args);
             if (args != null && args.length == 1) {  // setter: void key(value)
-                setConfiguration(group.value(), item.keyName(), args[0]);
+                setConfiguration(group.value(), key, args[0]);
                 return null;
             }
-            String stored = getConfiguration(group.value(), item.keyName());
-            if (stored != null) {
-                try {
-                    return stringToObject(stored, method.getGenericReturnType());
-                } catch (RuntimeException e) {
-                    Log.w(TAG, "bad config value " + group.value() + "." + item.keyName() + "=" + stored);
-                }
-            }
-            return invokeDefault(proxy, method, args);
+            String stored = getConfiguration(group.value(), key);
+            Value v = values.get(method);
+            if (v == null || !java.util.Objects.equals(v.stored, stored)) values.put(method, v = new Value(stored, read(proxy, method, key, stored)));
+            return v.value;
         });
+    }
+
+    private static final class Value {
+        final String stored;
+        final Object value;
+        Value(String stored, Object value) { this.stored = stored; this.value = value; }
+    }
+
+    private static Object read(Object proxy, Method method, String key, String stored) throws Throwable {
+        if (stored != null) {
+            try {
+                return stringToObject(stored, method.getGenericReturnType());
+            } catch (RuntimeException e) {
+                Log.w(TAG, "bad config value " + key + "=" + stored);
+            }
+        }
+        return invokeDefault(proxy, method, null);
     }
 
     // Calls an interface default method on the proxy. Android has no privateLookupIn;

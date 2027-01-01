@@ -105,8 +105,11 @@ public class EventBus {
         publish(next);
     }
 
-    public void post(Object event) {
-        List<Subscriber> list = subscribers.get(event.getClass());
+    public void post(Object event) { post(event.getClass(), event); }
+
+    /** Posts to that class's subscribers: for the host's own subclass of an event. */
+    public void post(Class<?> eventClass, Object event) {
+        List<Subscriber> list = subscribers.get(eventClass);
         if (list == null) return;
         for (Subscriber s : list) {
             try {

@@ -19,17 +19,27 @@ final class GameHud {
 
     /** As shares of the canvas, which fills the window: x0, y0, x1, y1 each. */
     private static volatile float[][] shares = new float[0][];
-    private static int cycles;
+    /** The canvas they were read for, and Native.interfacePrint of what was read. */
+    private static Dimension readFor;
+    private static long readOf;
 
-    /** Game thread, each cycle: every 25th reads it again and has the menu placed anew if it changed. */
+    /** What Native.shownComponents gives of each component. */
+    private static final int CHILD = 0, TYPE = 1, IS = 2, X = 3, Y = 4, WIDTH = 5, HEIGHT = 6, INTS = 7;
+    private static final int SPRITE = 1, FILLED = 2, ACTS = 4;
+
+    /** Game thread, each cycle: reads it again when the game's interface changed, and has the menu placed anew if it then stands elsewhere. */
     static void onCycle() {
-        if (cycles++ % 25 != 0) return;
         Dimension c = OverlayRenderer.canvasSize();
         if (c.width <= 0) return;
+        long print = Native.interfacePrint();
+        if (print == readOf && c.equals(readFor)) return;
+        readFor = c;
+        readOf = print;
         List<Rect> now = new ArrayList<>();
-        if (Native.rootInterface() == ROOT && Native.gameState() == 30) {
-            now.addAll(components(c));
-            for (AndroidWidget b : buttons(c)) now.add(rect(b));   // one takes touches beyond the graphic it shows
+        if (Native.rootInterface() == ROOT && Native.gameState() == 30) for (int group : groups()) {
+            int[] s = Native.shownComponents(group);
+            for (int at = 0; at < s.length; at += INTS)   // a button takes touches beyond the graphic it shows
+                if (group == ROOT && panel(s[at + CHILD]) || graphic(s, at, c) || button(s, at, c)) now.add(rect(s, at));
         }
         float[][] to = new float[now.size()][];
         for (int i = 0; i < to.length; i++) {
@@ -40,6 +50,21 @@ final class GameHud {
         shares = to;
         Sidebar.refresh();
     }
+
+    private static boolean panel(int child) {
+        for (int p : PANELS) if (p == child) return true;
+        return false;
+    }
+
+    /** The stones, orbs and frames are sprite components. Large ones are left out: some interfaces lay translucent sprites over the whole screen. */
+    private static boolean graphic(int[] s, int at, Dimension canvas) { return s[at + TYPE] == 5 && (s[at + IS] & SPRITE) != 0 && small(s, at, canvas); }
+
+    /** What does something when tapped, but for the game's lines of text. */
+    private static boolean button(int[] s, int at, Dimension canvas) { return s[at + TYPE] != 4 && (s[at + IS] & ACTS) != 0 && small(s, at, canvas); }
+
+    private static boolean small(int[] s, int at, Dimension canvas) { return s[at + WIDTH] * s[at + HEIGHT] <= canvas.width * canvas.height / 12; }
+
+    private static Rect rect(int[] s, int at) { return new Rect(s[at + X], s[at + Y], s[at + X] + s[at + WIDTH], s[at + Y] + s[at + HEIGHT]); }
 
     /** The groups of the play screen: the root and those laid on it (IF_OPENSUB mode 1), not the windows opened over it. */
     static List<Integer> groups() {
@@ -52,26 +77,6 @@ final class GameHud {
         return out;
     }
 
-    /** Game thread: the panels above, and every small graphic (the stones, orbs and frames are sprite components). Large ones are left out:
-     *  some interfaces lay translucent sprites over the whole screen. */
-    static List<Rect> components(Dimension canvas) {
-        List<Rect> out = new ArrayList<>();
-        if (canvas == null) return out;
-        if (Native.rootInterface() == ROOT) for (int child : PANELS) {
-            AndroidWidget w = new AndroidWidget(ROOT << 16 | child);
-            if (w.rawGeo() != null && !w.isHidden() && w.getWidth() > 0) out.add(rect(w));
-        }
-        int most = canvas.width * canvas.height / 12;
-        for (int group : groups()) for (int child = 0; child < 1024; child++) {
-            int id = group << 16 | child;
-            if (!Native.widgetExists(id)) break;
-            AndroidWidget w = new AndroidWidget(id);
-            if (w.getType() != 5 || w.getSpriteId() < 0 || w.getWidth() <= 0 || w.getWidth() * w.getHeight() > most || w.isHidden()) continue;
-            out.add(rect(w));
-        }
-        return out;
-    }
-
     private static int readAt = Integer.MIN_VALUE;
     private static List<Rect> read = new ArrayList<>();
 
@@ -80,35 +85,31 @@ final class GameHud {
         int cycle = Native.gameCycle();
         if (readAt == Integer.MIN_VALUE || cycle < readAt || cycle - readAt >= 25) {
             readAt = cycle;
-            read = components(OverlayRenderer.canvasSize());
+            read = new ArrayList<>();
+            Dimension canvas = OverlayRenderer.canvasSize();
+            for (int group : groups()) {
+                int[] s = Native.shownComponents(group);
+                for (int at = 0; at < s.length; at += INTS) if (group == ROOT && panel(s[at + CHILD]) || graphic(s, at, canvas)) read.add(rect(s, at));
+            }
             int[] subs = Native.subInterfaces();
-            for (int i = 0; i + 2 < subs.length; i += 3) if (subs[i + 2] == 0) for (int child = 0; child < 1024; child++) {
-                int id = subs[i + 1] << 16 | child;
-                if (!Native.widgetExists(id)) break;
-                AndroidWidget w = new AndroidWidget(id);
-                int t = w.getType();
+            for (int i = 0; i + 2 < subs.length; i += 3) if (subs[i + 2] == 0) {
+                int[] s = Native.shownComponents(subs[i + 1]);
                 // its root has the window's extent (the quest scroll's background is a child made by script); then graphics and fills
-                if ((child == 0 || t == 5 || t == 3 && w.isFilled()) && w.getWidth() > 0 && !w.isHidden()) read.add(rect(w));
+                for (int at = 0; at < s.length; at += INTS) if (s[at + CHILD] == 0 || s[at + TYPE] == 5 || s[at + TYPE] == 3 && (s[at + IS] & FILLED) != 0) read.add(rect(s, at));
             }
         }
         for (Rect r : read) if (r.contains(x, y)) return true;
         return false;
     }
 
-    /** Game thread: the game's buttons, what of its play screen does something when tapped, but for its lines of text. */
+    /** Game thread: the game's buttons. */
     static List<AndroidWidget> buttons(Dimension canvas) {
         List<AndroidWidget> out = new ArrayList<>();
-        for (int group : groups()) for (int child = 0; child < 1024 && Native.widgetExists(group << 16 | child); child++) {
-            AndroidWidget b = new AndroidWidget(group << 16 | child);
-            if (b.getType() != 4 && !b.isHidden() && b.getWidth() > 0 && b.getWidth() * b.getHeight() <= canvas.width * canvas.height / 12 && acts(b)) out.add(b);
+        for (int group : groups()) {
+            int[] s = Native.shownComponents(group);
+            for (int at = 0; at < s.length; at += INTS) if (button(s, at, canvas)) out.add(new AndroidWidget(group << 16 | s[at + CHILD]));
         }
         return out;
-    }
-
-    private static boolean acts(AndroidWidget w) {
-        String[] ops = w.getActions();
-        if (ops != null) for (String op : ops) if (op != null && !op.isEmpty()) return true;
-        return false;
     }
 
     static Rect rect(AndroidWidget w) {

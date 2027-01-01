@@ -133,8 +133,12 @@ void diff_varps() {
     static int logged = -1;
     if (n != logged) { LOGI("varps: %d", n); logged = n; }
     if (n <= 0 || n > 1 << 22) return;
-    std::vector<int32_t> now(n);
-    for (int i = 0; i < n; i++) now[i] = game::varp(i);
+    const int32_t* values = game::varp_values();
+    if (!values) return;
+    uint32_t count = game::changed_varp_count();
+    if (g_seen.have_changed_varps && count == g_seen.changed_varps && g_seen.varps.size() == static_cast<size_t>(n)
+        && memcmp(values, g_seen.varps.data(), n * sizeof(int32_t)) == 0) return;  // nearly every cycle: nothing is copied
+    std::vector<int32_t> now(values, values + n);
     std::vector<int> posted;
     if (g_seen.varps.size() == now.size()) {
         if (memcmp(now.data(), g_seen.varps.data(), n * sizeof(int32_t)) != 0)
@@ -148,7 +152,6 @@ void diff_varps() {
     // Attack Styles read their state on the login burst of VARP_SMALLs, whose values may be 0).
     // The client's ring of server-changed varp ids (32 entries) gives those; a burst of more than
     // 32 in one cycle loses the oldest.
-    uint32_t count = game::changed_varp_count();
     if (g_seen.have_changed_varps && count != g_seen.changed_varps) {
         uint32_t from = count - g_seen.changed_varps > 32 ? count - 32 : g_seen.changed_varps;
         if (count - g_seen.changed_varps > 32) {
@@ -302,7 +305,7 @@ void post_inventory_changes(const std::vector<game::Inventory>& state) {
 }
 
 void diff_inventories() {
-    post_inventory_changes(game::read_inventories());
+    if (game::inventories_differ(g_inventories)) post_inventory_changes(game::read_inventories());
 }
 
 void diff_menu() {

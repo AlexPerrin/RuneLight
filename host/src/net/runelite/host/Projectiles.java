@@ -20,7 +20,7 @@ final class Projectiles implements net.runelite.api.Deque<net.runelite.api.Proje
 
     void poll(EventBus bus, net.runelite.api.Client client) {
         int[] r = Native.projectiles();
-        if (r == null) return;
+        if (r == null || r.length == 0 && live.isEmpty()) return;
         boolean log = "1".equals(Native.property("debug.osrsrl.projlog"));
         java.util.LinkedHashMap<Long, AndroidProjectile> next = new java.util.LinkedHashMap<>();
         for (int o = 0; o + INTS <= r.length; o += INTS) {
