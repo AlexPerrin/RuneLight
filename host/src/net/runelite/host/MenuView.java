@@ -359,7 +359,10 @@ final class MenuView extends FrameLayout {
         @Override protected void onLayout(boolean changed, int l, int t, int r, int b) {
             super.onLayout(changed, l, t, r, b);
             View f = findFocus();
-            if (changed && f instanceof EditText) post(() -> f.requestRectangleOnScreen(new Rect(0, 0, f.getWidth(), f.getHeight()), true));
+            if (!changed || !(f instanceof EditText)) return;
+            Rect at = new Rect(0, 0, f.getWidth(), f.getHeight());
+            offsetDescendantRectToMyCoords(f, at);
+            scrollTo(0, Math.max(at.bottom - getHeight(), Math.min(getScrollY(), at.top)));   // in this layout, so no frame shows it covered
         }
         /** Without a bar: an arrow on a shade at the end that has more beyond it. */
         private void more(Canvas c) {

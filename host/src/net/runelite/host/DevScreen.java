@@ -191,6 +191,8 @@ final class DevScreen {
         main(() -> null);   // the tap is a message after the touch
         settled();
         until("the keyboard is as the field asks", () -> main(() -> m.typing() == m.keyboard > 0));
+        main(() -> null);   // its place is a message after the keyboard's, and its layout comes with a frame
+        until("the menu is laid out", () -> main(() -> !m.isLayoutRequested()));
         settled();
         return main(() -> {
             JSONObject said = new JSONObject();
