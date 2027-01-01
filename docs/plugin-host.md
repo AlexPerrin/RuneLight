@@ -26,6 +26,7 @@ game thread ── Client vtable slot 5 (doCycle) ──> client_thread.cpp ─�
   else the plugin's `enabledByDefault`. The Plugins tab of the RL menu writes it, by `PluginManager.setPluginEnabled` and then
   `startPlugin` or `stopPlugin`; two plugins that conflict are not on together. Nothing writes a setting for a default.
 - Settings are in `settings.properties` in the app's `files` directory, which an update keeps. A save writes a new file and renames it.
+- What a plugin holds itself it writes on RuneLite's `ConfigSync` (Loot Tracker its loot): posted every 5 minutes and as the app leaves the front.
 - Not built in: World Hopper, whose hop takes the game to one of Jagex's worlds, and the core plugins that are not in the table.
 
 ## Core plugin status

@@ -322,11 +322,20 @@ sockets from `/proc/net/tcp*` in a loop with a 0.5 s pause. Lookups by other uid
 - Log: no line of Braze, OneTrust or FirebaseMessaging, no `ConsentSync` or `Singular`, no failed lookup, no uncaught
   exception or fatal signal in the app; every sign-in and login came to LOGGED_IN. **PASS.**
 
+### Network QA, the built-in plugins on (2027-01-01 02:39-02:46 EST)
+
+Build: 243.3, commit 3b65410, from `./check`, sampled as above from before the install on (679 samples): a new install without any jar, its 57
+plugins on, sign-in and play; four more starts, one after an install over itself; "!lvl attack" and "!kc zulrah" said, a Man fought, loot, a walk.
+- The app looked up `api.runelite.net` and `static.runelite.net` (5 each, once a start) and nothing else. Its sockets: the test server on
+  the mobile's loopback and the relay `10.0.2.2:443`.
+- Refused before any lookup: `services.runescape.com/m=hiscore_oldschool` (the "!lvl") and `api.runelite.net/.../chat/kc` (the "!kc"),
+  both with the player's name. **PASS.**
+
 ### What the plugins ask for
 
 `NetGuard` passes one kind of request of the host's OkHttp client: a GET or HEAD over https to `api.runelite.net` or
 `static.runelite.net` **without a query**. RuneLite's public data is read so, and a player's name would be sent in a query. Everything
-else fails as an `IOException` in the plugin and is logged as `netguard: refused`. `debug.osrsrl.netwrite 1` lets all through, on a
+else fails as an `IOException` in the plugin and is logged as `blocked (<why>)` under the tag `osrsrl-net`. `debug.osrsrl.netwrite 1` lets all through, on a
 build made for a test.
 
 | Who | Asks | Passed |

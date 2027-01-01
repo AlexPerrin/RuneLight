@@ -273,6 +273,7 @@ public final class Host {
         infoBoxes = injector.getInstance(net.runelite.client.ui.overlay.infobox.InfoBoxManager.class);
         PluginList.add(injector.getInstance(net.runelite.client.ui.ClientToolbar.class), plugins);
         plugins.startPlugins();
+        syncConfig(bus, injector.getInstance(java.util.concurrent.ScheduledExecutorService.class));
         loader = jar -> {
             loadJar(plugins, new File(pluginDir, jar), cacheDir);
             plugins.startPlugins();
@@ -285,6 +286,35 @@ public final class Host {
         updateScriptEvents();
         Log.i(TAG, "host ready; " + plugins.getActive().size() + " of " + plugins.getPlugins().size() + " plugin(s) running");
         startStackSampler();
+    }
+
+    /**
+     * RuneLite's ConfigSync, on which a plugin writes what it holds (Loot Tracker its loot): every 5 minutes as on
+     * desktop, and as the app leaves the front, since Android then ends it without a word.
+     */
+    private static void syncConfig(EventBus bus, java.util.concurrent.ScheduledExecutorService executor) {
+        Runnable sync = () -> {
+            try {
+                bus.post(new net.runelite.client.events.ConfigSync());
+            } catch (Throwable t) {
+                Log.e(TAG, "config sync failed", t);
+            }
+        };
+        executor.scheduleWithFixedDelay(sync, 30, 300, java.util.concurrent.TimeUnit.SECONDS);
+        try {
+            android.app.Application app = (android.app.Application) Class.forName("android.app.ActivityThread").getMethod("currentApplication").invoke(null);
+            app.registerActivityLifecycleCallbacks(new android.app.Application.ActivityLifecycleCallbacks() {
+                @Override public void onActivityCreated(android.app.Activity a, android.os.Bundle b) { }
+                @Override public void onActivityStarted(android.app.Activity a) { }
+                @Override public void onActivityResumed(android.app.Activity a) { }
+                @Override public void onActivityPaused(android.app.Activity a) { executor.execute(sync); }
+                @Override public void onActivityStopped(android.app.Activity a) { }
+                @Override public void onActivitySaveInstanceState(android.app.Activity a, android.os.Bundle b) { }
+                @Override public void onActivityDestroyed(android.app.Activity a) { }
+            });
+        } catch (Throwable t) {
+            Log.e(TAG, "no config sync as the app leaves the front", t);
+        }
     }
 
     /** Loads one more jar from the plugins dir after start (Probe's `load` hook; tools/api-probe.sh). */
@@ -736,6 +766,8 @@ public final class Host {
                 if (client.getGameState() == GameState.LOADING) break;
                 // Nor before the local player exists (Tree Despawn Timer reads it every tick).
                 if (localPlayer() == null) break;
+                // Nor before LOGGED_IN is posted: XP Tracker counts from its second tick, and starts over at LOGGED_IN.
+                if (pendingLoggedIn || pendingSceneCycles >= 0) break;
                 if (client.getGameState() == GameState.LOGGED_IN) {
                     try {
                         worldView().androidScene().objects.refresh();
