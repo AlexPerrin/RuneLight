@@ -217,7 +217,7 @@ final class DevScreen {
     /** A plugin's mark under the words of an npc near the player, which it keeps saying them: the game draws the words, the plugin the mark. */
     private static final class Mark extends Overlay {
         static final int UNDER = 8, SIDE = 5, WIDE = 20, TALL = 10;   // the words' size
-        private int index = -1;
+        volatile int index = -1;
         volatile int drawn, missed;
         private int last;
 
@@ -286,6 +286,13 @@ final class DevScreen {
      * game drew with no picture of the layer made for them. turned: the turn took the mark across the scene. Any thread but the game's and the main one.
      */
     static String mark(String name) throws Exception {
+        for (int tries = 4; ; tries--) {   // an npc may walk behind a wall or out of the view: then another
+            JSONObject read = turn(name);
+            if (tries == 1 || read.getBoolean("turned") || read.getInt("offMark") > 0 || read.getInt("missed") > 0) return read.toString();
+        }
+    }
+
+    private static JSONObject turn(String name) throws Exception {
         Mark mark = new Mark(OverlayLayer.valueOf(name));
         List<double[]> seen = new ArrayList<>();
         double[] rest = null;
@@ -296,6 +303,7 @@ final class DevScreen {
             for (int i = 0; i < 100 && rest == null; i++) {   // the camera glides on from the turn before, and the npc may walk
                 double[] one = apart(frame()), two = apart(frame());
                 if (one != null && java.util.Arrays.equals(one, two)) rest = two;
+                else if (i % 10 == 9) mark.index = -1;
             }
             if (rest == null) throw new IllegalStateException("the npc and its words are not in the clear part of the scene");
             final View window = Sidebar.currentActivity().getWindow().getDecorView();
@@ -327,7 +335,7 @@ final class DevScreen {
         }
         return new JSONObject().put("layer", name).put("turned", seen.size() >= 6 && most - least >= 20).put("offMark", off.length()).put("off", off).put("missed", missed)
             .put("worst", Math.round(worst * 10) / 10.0).put("frames", frames).put("seen", seen.size()).put("drawn", drawn)
-            .put("across", Math.round(most - least)).put("rest", new JSONArray(new double[] {rest[0], rest[1]})).toString();
+            .put("across", Math.round(most - least)).put("rest", new JSONArray(new double[] {rest[0], rest[1]}));
     }
 
     /** The next finished frame, at the canvas's size. */
