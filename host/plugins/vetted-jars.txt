@@ -1,0 +1,4 @@
+# Plugin jars that name a way to the network outside NetGuard and were looked at: <SHA-256 of the dexed jar> <name> <why it may load>.
+# NetScan passes that file alone, whatever its name; a jar built again is another file, to be looked at again. host/build.sh puts
+# this list in host.jar with a row for the devtools built before it.
+32bed4f55e2ae6856adca63b696f0bc77eb92c99c67fabe721d819f47d652aa2  hub-loot-lookup  jsoup's HttpConnection, which the plugin does not call: it fetches with the injected OkHttp client

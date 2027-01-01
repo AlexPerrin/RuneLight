@@ -93,19 +93,31 @@ java -cp "$ASM" "$ROOT/host/gen/CompatRewrite.java" "$OUT/client-subset.raw.jar"
 mkdir -p "$OUT/resources"
 (cd "$OUT/client-classes" && find . -type f ! -name '*.class' -exec cp --parents {} "$OUT/resources/" \;)
 cp "$ROOT/host/plugins/core.txt" "$OUT/resources/core-plugins.txt"   # the plugins the app comes with (Host.loadBuiltIn)
+# The jars NetScan passes by their checksum: those looked at, and the devtools just built from this tree (its local server).
+cp "$ROOT/host/plugins/vetted-jars.txt" "$OUT/resources/"
+DEVTOOLS=$OUT/plugins-extra/devtools.jar
+[[ ! -f $DEVTOOLS ]] || echo "$(sha256sum < "$DEVTOOLS" | cut -d' ' -f1)  devtools  its server on the phone's loopback, reached over adb alone" >> "$OUT/resources/vetted-jars.txt"
 # For tools/api-probe.sh: the commit this host was built from, and the host methods that reach native hooks.
 git -C "$ROOT" describe --always --dirty --abbrev=12 > "$OUT/resources/osrsrl-build.txt" 2>/dev/null || echo unknown > "$OUT/resources/osrsrl-build.txt"
 java -cp "$ASM" "$ROOT/host/gen/NativeCalls.java" "$OUT/classes" > "$OUT/resources/api-native.txt"
 (cd "$OUT/classes" && jar cf ../host-classes.jar .)
 
 # 4. Dex everything into one jar. Missing desktop-only classes (java.awt, Swing) only warn;
-#    code touching them fails when it runs, not when it loads.
+#    code touching them fails when it runs, not when it loads. OkHttp goes in without the class the host has its own of
+#    (host/src/okhttp3), through which every request asks NetGuard.
+cp "$RL/okhttp-3.14.9.jar" "$OUT/okhttp.jar"
+zip -qd "$OUT/okhttp.jar" okhttp3/internal/http/RealInterceptorChain.class
+rm -f "$OUT/host.jar"
 $D8 --release --min-api 26 --lib "$ANDROID_JAR" --output "$OUT/host.jar" \
-    "$OUT/host-classes.jar" "$OUT/client-subset.jar" "$API" "${DEPS[@]}" 2>&1 \
+    "$OUT/host-classes.jar" "$OUT/client-subset.jar" "$API" "${DEPS[@]/#*\/okhttp-3.14.9.jar/$OUT/okhttp.jar}" 2>&1 \
     | grep -v -E "^Warning|Missing class|referenced from" | head -20 || true
+[[ -f $OUT/host.jar ]] || { echo "host dex failed"; exit 1; }
 (cd "$OUT/resources" && zip -qr "$OUT/host.jar" .)
 
 # 5. java.awt members the API or the reused client classes call but the shim lacks
 #    (these would be NoSuchMethodErrors at runtime). Also run it on plugin jars.
 python3 "$ROOT/host/tools/check_awt.py" "$OUT/classes" "$OUT/client-subset.jar" "$API" | sed 's/^/awt shim missing: /' 
+
+# 6. The network gates do what docs/app-telemetry.md says.
+"$ROOT/host/plugins/hub/net-check.sh"
 ls -la "$OUT/host.jar"
