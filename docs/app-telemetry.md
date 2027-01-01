@@ -348,7 +348,7 @@ on a build made for a test.
 | Opponent Information, of another player; Chat Commands' `!lvl`; HiScore (off by itself) | the hiscores, a host of Jagex, with the player's name | no |
 | Chat Commands' `!kc`, `!pb`, `!gc` and the like, Slayer's `!task` | `api.runelite.net` `chat`, with the name of who wrote it, or an upload of one's own | no |
 | XP Tracker, at a logout | `api.runelite.net` `xp/update`, with the player's name | no |
-| Loot Tracker | uploads, and only of a signed-in RuneLite account, which the app has not | no |
+| Loot Tracker | `api.runelite.net` `loottracker`, an upload of the loot (a POST) with or without a RuneLite account. It is never asked: the plugin skips it when `Client.getEnvironment()` is not 0, and the host's (`AndroidClient`) returns 1. `NetGuard` would refuse the POST besides. Grand Exchange uploads nothing | no |
 | Wiki: search suggestions, the DPS calculator | `oldschool.runescape.wiki`, `tools.runescape.wiki` | no |
 
 The other built-in plugins ask for nothing. A Hub plugin that fetches from another host is refused too.
