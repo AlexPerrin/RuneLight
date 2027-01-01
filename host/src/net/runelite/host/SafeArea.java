@@ -73,7 +73,8 @@ final class SafeArea {
         float[] now = {(float) (Math.ceil(e[0]) / w), (float) (Math.ceil(e[1]) / h), (float) (Math.ceil(e[2]) / w), (float) (Math.ceil(e[3]) / h)};
         if (!java.util.Arrays.equals(now, off)) Log.i(Host.TAG, "safe area: " + java.util.Arrays.toString(e) + " px off a window of " + w + "x" + h);
         off = now;
-        Native.overlaySafe(now[0], now[1], now[2], now[3]);
+        MenuView menu = Sidebar.view();
+        if (menu != null) menu.place();
     }
 
     private static void take(double[] e, double left, double top, double right, double bottom) {

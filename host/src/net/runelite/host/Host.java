@@ -242,7 +242,7 @@ public final class Host {
         } catch (Throwable t) {
             Log.e(TAG, "could not set RuneLite.injector", t);
         }
-        Sidebar.start(injector.getInstance(net.runelite.client.ui.ClientToolbar.class), new File(pluginDir).getParentFile());
+        Sidebar.start(injector.getInstance(net.runelite.client.ui.ClientToolbar.class));
         try {
             TouchMouse.manager = injector.getInstance(net.runelite.client.input.MouseManager.class);
             KeyRouter.manager = injector.getInstance(net.runelite.client.input.KeyManager.class);
@@ -272,7 +272,6 @@ public final class Host {
         loadBuiltIn(plugins);
         scheduler = injector.getInstance(net.runelite.client.task.Scheduler.class);
         infoBoxes = injector.getInstance(net.runelite.client.ui.overlay.infobox.InfoBoxManager.class);
-        PluginList.add(injector.getInstance(net.runelite.client.ui.ClientToolbar.class), plugins);
         plugins.startPlugins();
         syncConfig(bus, injector.getInstance(java.util.concurrent.ScheduledExecutorService.class));
         loader = jar -> {

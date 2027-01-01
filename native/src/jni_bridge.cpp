@@ -739,49 +739,7 @@ jobjectArray n_loc_def(JNIEnv* env, jclass, jint id) {
     env->SetObjectArrayElement(res, 2, tr);
     return res;
 }
-void n_sidebar_set_model(JNIEnv* env, jclass, jstring model) {
-    const char* c = model ? env->GetStringUTFChars(model, nullptr) : nullptr;
-    sidebar_set_model(c ? c : "");
-    if (c) env->ReleaseStringUTFChars(model, c);
-}
-jintArray n_sidebar_poll_events(JNIEnv* env, jclass) {
-    std::vector<int> ev = sidebar_poll_events();
-    if (ev.empty()) return nullptr;
-    jintArray arr = env->NewIntArray(static_cast<jsize>(ev.size()));
-    env->SetIntArrayRegion(arr, 0, static_cast<jsize>(ev.size()), ev.data());
-    return arr;
-}
-jboolean n_sidebar_open(JNIEnv*, jclass) { return sidebar_open(); }
-void n_sidebar_set_open(JNIEnv*, jclass, jboolean open) { sidebar_set_open(open); }
-void n_sidebar_icon(JNIEnv* env, jclass, jint id, jint w, jint h, jintArray argb) {
-    if (!argb || w <= 0 || h <= 0 || env->GetArrayLength(argb) < w * h) return;
-    std::vector<uint32_t> px(static_cast<size_t>(w) * h);
-    env->GetIntArrayRegion(argb, 0, w * h, reinterpret_cast<jint*>(px.data()));
-    sidebar_set_icon(id, w, h, px);
-}
-jboolean n_shift_held(JNIEnv*, jclass) { return virtual_shift(); }
-void n_plugin_menu(JNIEnv* env, jclass, jobjectArray labels, jint x, jint y, jint w, jint canvas_h) {
-    std::vector<std::string> out;
-    jsize n = labels ? env->GetArrayLength(labels) : 0;
-    for (jsize i = 0; i < n; i++) {
-        auto s = static_cast<jstring>(env->GetObjectArrayElement(labels, i));
-        const char* c = s ? env->GetStringUTFChars(s, nullptr) : nullptr;
-        out.emplace_back(c ? c : "");
-        if (c) env->ReleaseStringUTFChars(s, c);
-        if (s) env->DeleteLocalRef(s);
-    }
-    plugin_menu_set(out, x, y, w, canvas_h);
-}
 jboolean n_menu_close(JNIEnv*, jclass) { return game::menu_close(); }
-void n_overlay_safe(JNIEnv*, jclass, jfloat left, jfloat top, jfloat right, jfloat bottom) { overlay_set_safe(left, top, right, bottom); }
-jfloatArray n_overlay_rects(JNIEnv* env, jclass) {
-    float v[13];
-    overlay_rects(v);
-    jfloatArray arr = env->NewFloatArray(13);
-    env->SetFloatArrayRegion(arr, 0, 13, v);
-    return arr;
-}
-jboolean n_overlay_touch(JNIEnv*, jclass, jint action, jfloat x, jfloat y) { return overlay_touch(action, x, y); }
 // {planes, sizeX, sizeY, heights..., settings...} (layouts in game.h), or null.
 jintArray n_scene_heights(JNIEnv* env, jclass) {
     if (!client_thread::on_client_thread()) return nullptr;
@@ -1097,6 +1055,12 @@ jint n_text_width(JNIEnv* env, jclass, jint font, jstring text) {
 }
 jint n_font_ascent(JNIEnv*, jclass, jint font) {
     return client_thread::on_client_thread() ? game::font_ascent(font) : -1;
+}
+static jintArray int_array(JNIEnv* env, const std::vector<int32_t>& v);
+// For each of the font's 256 characters {advance, width, height, left, top}, then each one's width * height pixels, 0 or 1; null if not loaded.
+jintArray n_font_glyphs(JNIEnv* env, jclass, jint font) {
+    std::vector<int32_t> v;
+    return client_thread::on_client_thread() && game::font_glyphs(font, v) ? int_array(env, v) : nullptr;
 }
 // {int[] opcodes, int[] int operands} of script `id` (script_hooks::script_code); null if not loaded.
 jobjectArray n_script_code(JNIEnv* env, jclass, jint id) {
@@ -2378,17 +2342,7 @@ const JNINativeMethod kNatives[] = {
     {"itemDef", "(I)[Ljava/lang/Object;", reinterpret_cast<void*>(n_item_def)},
     {"npcDef", "(I)[Ljava/lang/Object;", reinterpret_cast<void*>(n_npc_def)},
     {"locDef", "(I)[Ljava/lang/Object;", reinterpret_cast<void*>(n_loc_def)},
-    {"sidebarSetModel", "(Ljava/lang/String;)V", reinterpret_cast<void*>(n_sidebar_set_model)},
-    {"sidebarPollEvents", "()[I", reinterpret_cast<void*>(n_sidebar_poll_events)},
-    {"sidebarOpen", "()Z", reinterpret_cast<void*>(n_sidebar_open)},
-    {"sidebarSetOpen", "(Z)V", reinterpret_cast<void*>(n_sidebar_set_open)},
-    {"sidebarIcon", "(III[I)V", reinterpret_cast<void*>(n_sidebar_icon)},
-    {"shiftHeld", "()Z", reinterpret_cast<void*>(n_shift_held)},
-    {"pluginMenu", "([Ljava/lang/String;IIII)V", reinterpret_cast<void*>(n_plugin_menu)},
     {"menuClose", "()Z", reinterpret_cast<void*>(n_menu_close)},
-    {"overlaySafe", "(FFFF)V", reinterpret_cast<void*>(n_overlay_safe)},
-    {"overlayRects", "()[F", reinterpret_cast<void*>(n_overlay_rects)},
-    {"overlayTouch", "(IFF)Z", reinterpret_cast<void*>(n_overlay_touch)},
     {"sceneHeights", "()[I", reinterpret_cast<void*>(n_scene_heights)},
     {"enumDef", "(I)[Ljava/lang/Object;", reinterpret_cast<void*>(n_enum_def)},
     {"runScript", "([Ljava/lang/Object;)[Ljava/lang/Object;", reinterpret_cast<void*>(n_run_script)},
@@ -2418,6 +2372,7 @@ const JNINativeMethod kNatives[] = {
     {"scriptActiveWidget", "(Z)[I", reinterpret_cast<void*>(n_script_active_widget)},
     {"textWidth", "(ILjava/lang/String;)I", reinterpret_cast<void*>(n_text_width)},
     {"fontAscent", "(I)I", reinterpret_cast<void*>(n_font_ascent)},
+    {"fontGlyphs", "(I)[I", reinterpret_cast<void*>(n_font_glyphs)},
     {"scriptCode", "(I)[Ljava/lang/Object;", reinterpret_cast<void*>(n_script_code)},
     {"widgetListener", "(III)[Ljava/lang/Object;", reinterpret_cast<void*>(n_widget_listener)},
     {"widgetClearListener", "(III)Z", reinterpret_cast<void*>(n_widget_clear_listener)},

@@ -334,6 +334,8 @@ bool script_event_source(uintptr_t ev, int* component, int* index);
 bool script_active_widget(bool dot, int* component, int* index);
 int text_width(int font_id, const std::string& text);
 int font_ascent(int font_id);
+// For each of its 256 characters {advance, width, height, left, top}, then each one's width * height pixels, 0 or 1.
+bool font_glyphs(int font_id, std::vector<int32_t>& out);
 bool widget_ref(uintptr_t w, int* component, int* index);
 
 // One tuple of a DB row's column, through the script VM's db_getfield (7502): values in column-type

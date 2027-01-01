@@ -293,6 +293,8 @@ final class Native {
     static native int textWidth(int font, String text);
     /** Game thread: a game font's ascent (FontTypeFace.getBaseline), -1 if the font isn't available. */
     static native int fontAscent(int font);
+    /** Game thread: for each of a font's 256 characters {advance, width, height, left, top}, then each one's pixels, 0 or 1; null if not loaded. */
+    static native int[] fontGlyphs(int font);
     /** Game thread: {int[] opcodes, int[] int operands} of a client script through the game's script cache, or null. */
     static native Object[] scriptCode(int id);
     /** Game thread: {id, front sprite, back sprite, width, padding} per health bar type on a live actor's head bar. */
@@ -321,17 +323,7 @@ final class Native {
     /** NPC definition (game thread only): {int[] {id, size, combatLevel, minimapVisible, interactable}, String[] {name, actions x5}}, or null. */
     static native Object[] npcDef(int id);
     static native Object[] locDef(int id);
-    /** Sidebar (overlay.cpp): replaces the model shown (format in Sidebar). */
-    static native void sidebarSetModel(String model);
-    /** Taps since the last call as (kind, index) pairs, or null. */
-    static native int[] sidebarPollEvents();
-    static native boolean sidebarOpen();
-    static native void sidebarSetOpen(boolean open);
 
-    /** Sidebar icon pixels (ARGB, row-major) for model nodes of kind I with this id. */
-    static native void sidebarIcon(int id, int width, int height, int[] argb);
-    /** The virtual Shift toggle under the RL button. */
-    static native boolean shiftHeld();
     /** Replaces a chat message's text in the game (game thread). */
     static native boolean messageSetText(int id, String text);
     /** Removes a message (type, id) from the game's chat channel; client thread only. */
@@ -371,20 +363,12 @@ final class Native {
     static native int afkTimeout();
     /** Sets it (1..35000 minutes); client thread only. */
     static native boolean setAfkTimeout(int minutes);
-    /** Plugin menu entries shown under the game's menu at (x, y), width w (UI canvas); null/empty hides. */
-    static native void pluginMenu(String[] labels, int x, int y, int w, int canvasHeight);
     /** Closes the open long-press menu (game thread). */
     static native boolean menuClose();
     /** Game thread: {planes, sizeX, sizeY, heights[planes][sx+1][sy+1]..., settings[planes][sx][sy]...}, or null. */
     static native int[] sceneHeights();
     /** Game thread: {int[] {keyType, valueType, defaultInt}, String defaultString, int[] keys, int[] intValues, String[] stringValues}, or null. */
     static native Object[] enumDef(int id);
-    /** UI thread: offers a touch to the overlay; true if the overlay takes it (the game won't see it). */
-    static native boolean overlayTouch(int action, float x, float y);
-    /** Shares of the surface's width and height at its left, top, right and bottom where the overlay places nothing (SafeArea). */
-    static native void overlaySafe(float left, float top, float right, float bottom);
-    /** Surface pixels {x0, y0, x1, y1} of the RL and Shift buttons, the open sidebar and the plugin menu, 0s for one not shown; then the frames drawn. */
-    static native float[] overlayRects();
     /**
      * NPCs as of the last client cycle: {int[] packed, String[] names}, where packed holds
      * {index, id, localX, localY, worldX, worldY} per NPC: local is the drawn position, world the server's tile.

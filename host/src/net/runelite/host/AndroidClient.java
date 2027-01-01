@@ -541,7 +541,7 @@ public class AndroidClient extends ClientStub {
      * (Ground/Object Markers add their entries to the long-press menu while it is on).
      */
     @Override public boolean isKeyPressed(int keycode) {
-        return keycode == net.runelite.api.KeyCode.KC_SHIFT && Native.shiftHeld();
+        return keycode == net.runelite.api.KeyCode.KC_SHIFT && Sidebar.shiftHeld();
     }
     @Override public net.runelite.api.StructComposition getStructComposition(int id) { return new AndroidStruct(id); }
 
