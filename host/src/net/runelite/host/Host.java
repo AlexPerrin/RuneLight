@@ -439,8 +439,11 @@ public final class Host {
     public static void onEvent(int type, int a, int b) {
         EventBus bus = eventBus;
         if (bus == null) return;
-        boolean first = gameThread == null;
-        if (first) gameThread = Thread.currentThread();
+        boolean first = gameThread != Thread.currentThread();  // of a game: Android may restart the screen, and with it the game on a new thread
+        if (first) {
+            gameThread = Thread.currentThread();
+            Sidebar.newScreen();
+        }
         try {
             // Native posts a state only on a change, and changes before 'host ready' were dropped
             // (bus null): post the game's current state once, as desktop plugins see it from the start.
@@ -556,7 +559,7 @@ public final class Host {
         GameStateChanged e = new GameStateChanged();
         // Desktop's ConfigManager switches the RuneScape profile while logging in; plugins
         // (Quest Helper) wait for that event before their first LOGGED_IN setup.
-        if (s == GameState.LOGIN_SCREEN) { profilePosted = false; pendingNpcs.clear(); ChatChannels.reset(); }
+        if (s == GameState.LOGIN_SCREEN) { profilePosted = false; pendingNpcs.clear(); ChatChannels.reset(); ((AndroidClient) client).applyKept(); }
         if (s == GameState.LOGGED_IN) ((AndroidClient) client).applyIdleTimeout();
         if (s == GameState.LOGGED_IN && !profilePosted) {
             profilePosted = true;
