@@ -4,9 +4,11 @@
   tools/promo-video.py <directory of the recordings> <out.mp4>     also writes <out>-<n>.png, a still of each shot
 
 What is cut is tools/promo-video.json: a list of shots, each with the seconds it lasts, its caption (title, text) and
-  clip, from   a recording and the second it starts at; the whole frame is shown, at its own speed
+  clip, from   a recording and the second it starts at, shown at its own speed
+  crop         [x, y, width] of the part of the frame that is shown, in the recording's pixels, as wide for its height as the
+               whole (default: the whole frame), so that a plugin's text is read at the README's width
   still        the second of the shot its picture is taken at (default: its middle)
-  card         the title and the text stand over the darkened footage, under the logo, and not in the band below it
+  card         the title and the text stand over the darkened footage, which fills the picture, under the logo, with no band
 {address} in a text is the repository's, as the README links it.
 Nothing else is drawn on the footage: a caption stands in a band of its own under it. No sound is kept.
 """
@@ -54,13 +56,16 @@ def main(clips: str, out: str) -> None:
     inputs, graph, at, stills = [], [], 0.0, []
     for n, s in enumerate(shots):
         inputs += ["-ss", str(s["from"]), "-t", str(s["seconds"]), "-i", f"/clips/{s['clip']}"]
-        chain = f"[{n}:v]fps={FPS},scale={W}:{H}:flags=lanczos,setsar=1,pad={W}:{H + BAND}:0:0:{BACK}"
+        chain = f"[{n}:v]fps={FPS},"
         if s.get("card"):
-            graph.append(f"{chain},lutrgb=r=val*0.38:g=val*0.38:b=val*0.38[c{n}]")
+            graph.append(f"{chain}scale={W}:{H + BAND}:force_original_aspect_ratio=increase:flags=lanczos,crop={W}:{H + BAND},setsar=1,lutrgb=r=val*0.38:g=val*0.38:b=val*0.38[c{n}]")
             graph.append(f"[c{n}][{len(shots)}:v]overlay=(W-w)/2:110[l{n}]")
             graph.append(f"[l{n}]{text(work, f'{n}t', s['title'], 76, GOLD, '500')},{text(work, f'{n}x', s['text'], 44, WHITE, '630', False)}:line_spacing=18:text_align=C")
         else:
-            graph.append(f"{chain},{text(work, f'{n}t', s['title'], 46, GOLD, str(H + 20))},{text(work, f'{n}x', s['text'], 30, WHITE, str(H + 84), False)}")
+            if "crop" in s:
+                x, y, width = s["crop"]
+                chain += f"crop={width}:{width * H // W}:{x}:{y}:exact=1,"
+            graph.append(f"{chain}scale={W}:{H}:flags=lanczos,setsar=1,pad={W}:{H + BAND}:0:0:{BACK},{text(work, f'{n}t', s['title'], 46, GOLD, str(H + 20))},{text(work, f'{n}x', s['text'], 30, WHITE, str(H + 84), False)}")
         graph[-1] += f",trim=duration={s['seconds']},setpts=PTS-STARTPTS,fade=in:d={FADE},fade=out:st={s['seconds'] - FADE}:d={FADE}[v{n}]"
         stills.append(at + s.get("still", s["seconds"] / 2))
         at += s["seconds"]
