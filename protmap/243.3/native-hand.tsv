@@ -96,3 +96,9 @@ game.cpp	kDrawOverheadsCode	code	{0xd101c3ff, 0xa9027bfd, 0xa90367fa, 0xa9045ff8
 game.cpp	kDrawFrame	text	0x42a67c	the Client vtable's slot 6 (0xa85f10 + 0x30); Ghidra 0x52a67c: it keeps the part of a cycle passed at Client +0x2028 and walks the interfaces, the viewport 0x45a748 among them; called through 0x7577a0 by the frame function 0x871fb0 after its 0 to 100 cycles, before the swap
 game.cpp	kDrawMenu	text	0x55b6d8	Ghidra 0x65b6d8: the draw 0x42a67c calls it once in the world (0x42afe0 bl), after the interface pass and before the buffer goes to the GPU, on Client +0x413300; draws the tap's cross and the menus
 game.cpp	kDrawMenuCode	code	{0xd10583ff, 0xa9107bfd, 0xa9116ffc, 0xa91267fa}	its first four instructions (objdump)
+game.cpp	kActorX	off	0x268	objdump: the cycle's movement writes x there (0x43dec4, 0x43eb84) and what is over the head is projected from it (0x46bb80); +0x1fc is written as the scene takes the actor in (0x6f6b54), so it is the last frame's
+game.cpp	kActorY	off	0x26c	with kActorX
+game.cpp	kHeightSlot	off	0xb0	Ghidra 0x56bb80, objdump: the slot of the Npc and Player vtables (0xa863f0, 0xa85f98) whose height words over the head are projected at: +0x49c or NpcType +0x15c, plus slot 0x50's
+game.cpp	kLiftSlot	off	0x50	objdump: both vtables' slot 0x50 is 0x47dd20, the height of the actor's sequence (SeqType +0xc0), which slot 0xb0 adds
+npc_probe.cpp:56	0x1fc	off	0x1fc	objdump: 0x6f6b54 str w27, [x8, #0x1fc] as the scene takes the actor in: the x it was last drawn at
+npc_probe.cpp:56	0x200	off	0x200	objdump: 0x6f6b5c str w24, [x8, #0x200], the y

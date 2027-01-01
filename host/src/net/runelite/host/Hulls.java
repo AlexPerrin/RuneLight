@@ -43,13 +43,13 @@ final class Hulls {
 
     /**
      * Convex hull of a posed model (Native.actorModel: {height, x0, y0, z0, ...}), rotated by the
-     * orientation (0..2047, Jagex direction) and placed at the local point on the ground, as
+     * orientation (0..2047, Jagex direction) and placed at the local point, lifted off the ground, as
      * RuneLite's Model.getConvexHull. Null when nothing projects.
      */
-    static Shape model(int[] m, int localX, int localY, int orientation, int plane) {
+    static Shape model(int[] m, int localX, int localY, int orientation, int plane, int lift) {
         Client client = Host.client();
         if (client == null || m == null || m.length < 4) return null;
-        int ground = Perspective.getTileHeight(client, new LocalPoint(localX, localY, WorldView.TOPLEVEL), plane);
+        int ground = Perspective.getTileHeight(client, new LocalPoint(localX, localY, WorldView.TOPLEVEL), plane) - lift;
         int sin = Perspective.SINE[orientation & 2047], cos = Perspective.COSINE[orientation & 2047];
         int n = (m.length - 1) / 3;
         int[] xs = new int[n], ys = new int[n];

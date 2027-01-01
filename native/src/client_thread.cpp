@@ -547,7 +547,13 @@ void subscribe(Listener listener) {
     g_listeners.push_back(std::move(listener));
 }
 
-void draw_layer(int layer) { post({EventType::DrawLayer, layer}); }
+void draw_layer(int layer) {
+    if (layer == 0 && game::game_state() == 30) {   // the scene is drawn: each actor has the height of the model it was drawn as
+        { std::lock_guard lock(g_npcs_mutex); for (auto& n : g_npcs) game::read_height(n.address, n.actor); }
+        { std::lock_guard lock(g_players_mutex); for (auto& p : g_players) game::read_height(p.address, p.actor); }
+    }
+    post({EventType::DrawLayer, layer});
+}
 
 void invoke(std::function<void()> task) {
     if (on_client_thread()) {

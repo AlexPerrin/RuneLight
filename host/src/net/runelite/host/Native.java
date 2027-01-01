@@ -148,8 +148,6 @@ final class Native {
     static native int[] modelData(int id);
     /** Model id lit, its vertices set to xyz {x[n], y[n], z[n]}, posed by sequence a/b (b -1: none); packed as actorMesh; null if not possible. */
     static native int[] poseModel(int id, int[] xyz, int seqA, int frameA, int seqB, int frameB);
-    /** Posed model height (desktop Model.height), -1 if unknown or off the game thread. */
-    static native int actorHeight(boolean player, int index);
     /** Font <img=N> table: meta 7 ints per icon {gameIndex (-1 = custom), w, h, ox, oy, fullW, fullH}. */
     static native void setModIcons(int[] meta, byte[][] pixels, int[][] palettes);
     /** {fullW, fullH} per game mod icon, or null (not loaded / off the game thread). */
@@ -374,12 +372,12 @@ final class Native {
      * {index, id, localX, localY, worldX, worldY} per NPC: local is the drawn position, world the server's tile.
      */
     /**
-     * {int[] packed, String[] names, String[] overhead texts}; 37 ints per NPC: index, id, fine x, fine y,
+     * {int[] packed, String[] names, String[] overhead texts}; 39 ints per NPC: index, id, fine x, fine y,
      * world x, world y, animation, animation frame, orientation, current orientation, interacting
      * (NPC index or player index + 32768, -1 none), overhead cycle, 8 pose animations (idle, idle
      * rotate left/right, walk, walk 180/left/right, run), pose animation, pose frame, health ratio, health
      * scale (-1 without a head bar), 4 hitmark slots {type, amount, end cycle} (-1 empty),
-     * and the serial: one per stay in the list, the `b` of the actor's spawn and despawn events. players() is the same with
+     * the height of the model it was last drawn as, how far its animation lifts it, and the serial: one per stay in the list, the `b` of the actor's spawn and despawn events. players() is the same with
      * `local` (1/0) in place of id.
      */
     static native Object[] npcs();

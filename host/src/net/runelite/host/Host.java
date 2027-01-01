@@ -756,7 +756,11 @@ public final class Host {
                 bus.post(beforeRender);
                 break;
             case DRAW_LAYER:
-                if (a == 0) ((AndroidClient) client).readCamera();   // the scene is drawn: the camera is this frame's
+                if (a == 0) {   // the scene is drawn: the camera and the actors are this frame's
+                    ((AndroidClient) client).readCamera();
+                    npcCache.stale();
+                    playerCache.stale();
+                }
                 try {
                     overlayRenderer.draw(a);
                 } catch (Throwable t) {

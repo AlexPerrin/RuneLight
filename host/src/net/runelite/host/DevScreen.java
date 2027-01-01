@@ -240,7 +240,7 @@ final class DevScreen {
             index = npc.getIndex();
             npc.setOverheadText("O O");
             npc.setOverheadCycle(100);
-            net.runelite.api.Point p = net.runelite.api.Perspective.localToCanvas(c, npc.getLocalLocation(), c.getTopLevelWorldView().getPlane(), npc.getLogicalHeight());
+            net.runelite.api.Point p = net.runelite.api.Perspective.localToCanvas(c, npc.getLocalLocation(), c.getTopLevelWorldView().getPlane(), npc.getLogicalHeight() + npc.getAnimationHeightOffset());
             int frame = Native.frameCount();
             if (drawn++ > 0) missed += Math.max(0, frame - last - 1);
             last = frame;
@@ -262,7 +262,7 @@ final class DevScreen {
         int x0 = w, x1 = -1, y0 = h, y1 = -1;
         for (int y = Math.max(0, (int) my - 40); y < Math.min(h, my + 40); y++) for (int x = Math.max(0, (int) mx - 80); x < Math.min(w, mx + 80); x++) {
             int p = f.getRGB(x, y);
-            if ((p >> 16 & 255) < 170 || (p >> 8 & 255) < 170 || (p & 255) > 90) continue;
+            if ((p >> 16 & 255) < 230 || (p >> 8 & 255) < 230 || (p & 255) > 40) continue;   // the words' yellow: no torch or shirt has it
             x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y);
         }
         return x1 < 0 ? null : new double[] {(x0 + x1) / 2.0 - mx, (y0 + y1) / 2.0 - my, mx};

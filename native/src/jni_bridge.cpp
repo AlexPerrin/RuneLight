@@ -410,11 +410,6 @@ jintArray n_mod_icon_sizes(JNIEnv* env, jclass) {
     env->SetIntArrayRegion(arr, 0, static_cast<jsize>(v.size()), v.data());
     return arr;
 }
-jint n_actor_height(JNIEnv*, jclass, jboolean player, jint index) {
-    if (!client_thread::on_client_thread()) return -1;
-    uintptr_t a = player ? game::live_player(index) : game::live_npc(index);
-    return a ? game::actor_height(a) : -1;
-}
 // {x, y, height, orientation, raise, vx, vy, vz, ...} of a scene object's model, or null.
 jintArray n_object_model(JNIEnv* env, jclass, jint plane, jint sx, jint sy, jint layer, jlong tag) {
     if (!client_thread::on_client_thread()) return nullptr;
@@ -1105,12 +1100,13 @@ jintArray n_player_position(JNIEnv* env, jclass) {
 }
 
 // NPC/player snapshots: 6 ints of identity/position, the actor state, then the serial (see Native.java).
-constexpr int kActorStride = 37;
+constexpr int kActorStride = 39;
 void pack_actor(std::vector<jint>& v, const game::ActorState& a) {
     v.insert(v.end(), {a.animation, a.animation_frame, a.orientation, a.current_orientation, a.interacting, a.overhead_cycle});
     v.insert(v.end(), a.pose, a.pose + 8);
     v.insert(v.end(), {a.pose_animation, a.pose_frame, a.health_ratio, a.health_scale});
     v.insert(v.end(), a.hitsplats, a.hitsplats + 12);
+    v.insert(v.end(), {a.height, a.lift});
 }
 jstring latin1_string(JNIEnv* env, const std::string& s);
 void set_overhead(JNIEnv* env, jobjectArray arr, jsize i, const game::ActorState& a) {
@@ -2306,7 +2302,6 @@ const JNINativeMethod kNatives[] = {
     {"actorMesh", "(ZI)[I", reinterpret_cast<void*>(n_actor_mesh)},
     {"modelData", "(I)[I", reinterpret_cast<void*>(n_model_data)},
     {"poseModel", "(I[IIIII)[I", reinterpret_cast<void*>(n_pose_model)},
-    {"actorHeight", "(ZI)I", reinterpret_cast<void*>(n_actor_height)},
     {"setModIcons", "([I[[B[[I)V", reinterpret_cast<void*>(n_set_mod_icons)},
     {"modIconSizes", "()[I", reinterpret_cast<void*>(n_mod_icon_sizes)},
     {"actorSetOverhead", "(ZILjava/lang/String;I)Z", reinterpret_cast<void*>(n_actor_set_overhead)},
