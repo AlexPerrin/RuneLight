@@ -1791,14 +1791,14 @@ jstring n_widget_text(JNIEnv* env, jclass, jint id) {
     return w ? env->NewStringUTF(game::widget_text(w).c_str()) : nullptr;
 }
 jint n_root_interface(JNIEnv*, jclass) { return game::root_interface(); }
-// {x, y, width, height, parentId}, or null if the widget isn't loaded.
+// {x, y, width, height, parentId, scrollX, scrollY}, or null if the widget isn't loaded.
 jintArray n_widget_geometry(JNIEnv* env, jclass, jint id) {
     uintptr_t w = game::widget(id);
     if (!w) return nullptr;
     game::WidgetGeometry g = game::widget_geometry(w);
-    jint v[5] = {g.x, g.y, g.width, g.height, g.parent};
-    jintArray arr = env->NewIntArray(5);
-    env->SetIntArrayRegion(arr, 0, 5, v);
+    jint v[7] = {g.x, g.y, g.width, g.height, g.parent, g.scroll_x, g.scroll_y};
+    jintArray arr = env->NewIntArray(7);
+    env->SetIntArrayRegion(arr, 0, 7, v);
     return arr;
 }
 jint n_widget_child_count(JNIEnv*, jclass, jint group) { return game::widget_child_count(group); }

@@ -99,11 +99,14 @@ final class OverlayRenderer {
             if (w == null || w.isHidden()) continue;
             net.runelite.api.widgets.Widget[] children = w.getDynamicChildren();
             if (children == null) continue;
+            java.awt.Rectangle seen = ((AndroidWidget) w).seen();
             for (net.runelite.api.widgets.Widget c : children) {
                 if (c == null || c.isSelfHidden()) continue;
                 int item = c.getItemId();
                 if (item < 0 || item == 6512) continue;
                 java.awt.Rectangle b = c.getBounds();
+                // as desktop's draw: only one whose corner is in view, the far edges included
+                if (b.x < seen.x || b.x > seen.x + seen.width || b.y < seen.y || b.y > seen.y + seen.height) continue;
                 out.add(new net.runelite.api.widgets.WidgetItem(item, c.getItemQuantity(), b, c, null));
             }
         }

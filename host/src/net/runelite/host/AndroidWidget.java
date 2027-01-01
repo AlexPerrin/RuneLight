@@ -41,7 +41,7 @@ public class AndroidWidget extends WidgetBag {
         return w;
     }
 
-    /** Raw geometry {x, y, width, height, parentId} or null. */
+    /** Raw geometry {x, y, width, height, parentId}, a component's scroll x and y after it, or null. */
     int[] rawGeo() { return geometry(id); }
 
     /**
@@ -390,7 +390,10 @@ public class AndroidWidget extends WidgetBag {
         return p == -1 ? null : of(p);
     }
 
-    /** Position on the game's UI canvas, which is also the overlay canvas. */
+    /**
+     * Where it is drawn on the game's UI canvas, which is also the overlay canvas: as desktop, the scroll of each layer
+     * it lies in is taken off, and one scrolled out of view has the place it would have beyond the layer's edge.
+     */
     @Override
     public Point getCanvasLocation() {
         int[] own = rawGeo();
@@ -399,11 +402,23 @@ public class AndroidWidget extends WidgetBag {
         for (int depth = 0; cur != -1 && depth < 64; depth++) {
             int[] g = geometry(cur);
             if (g == null) break;
-            x += g[0];
-            y += g[1];
+            x += g[0] - g[5];
+            y += g[1] - g[6];
             cur = g[4];
         }
         return new Point(x, y);
+    }
+
+    /** What of it is in view: its bounds cut by each layer it lies in, as the game's draw cuts them; empty when it is scrolled out. */
+    Rectangle seen() {
+        Rectangle r = getBoundsRaw();
+        int cur = getParentIdRaw();
+        for (int depth = 0; cur != -1 && depth < 64; depth++) {
+            AndroidWidget layer = of(cur);
+            r = r.intersection(layer.getBoundsRaw());
+            cur = layer.getParentIdRaw();
+        }
+        return r;
     }
 
     @Override
