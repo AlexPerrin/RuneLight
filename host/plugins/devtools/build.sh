@@ -34,8 +34,6 @@ jar cfm "$OUT/devtools-unpatched.jar" "$OUT/MANIFEST.MF" -C "$OUT/jar" .
 # Our build is from source and never checks for updates: the update checker (asks GitHub for the
 # latest release; it already skips "-local" builds) is stubbed out, so no build of ours reaches a host.
 ASM=$ROOT/re/tools/asm-9.7.jar
-mkdir -p "$ROOT/re/tools"
-[[ -f $ASM ]] || curl -sfL -o "$ASM" https://repo1.maven.org/maven2/org/ow2/asm/asm/9.7/asm-9.7.jar
 U=com/openrune/devtools/UpdateChecker
 java -cp "$ASM" "$ROOT/host/gen/StubMethods.java" "$OUT/devtools-unpatched.jar" "$OUT/devtools.jar" \
     $U.checkAsync

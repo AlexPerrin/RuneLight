@@ -37,7 +37,6 @@ trap 'rm -rf "$WORK"' EXIT
 
 # Java 9+ calls Android 9 lacks (InputStream.readAllBytes, ...) -> net.runelite.host.compat.JdkCompat.
 ASM=$ROOT/re/tools/asm-9.7.jar
-[[ -f $ASM ]] || curl -sfL -o "$ASM" https://repo1.maven.org/maven2/org/ow2/asm/asm/9.7/asm-9.7.jar
 java -cp "$ASM" "$ROOT/host/gen/CompatRewrite.java" "$IN" "$WORK/rewritten.jar"
 IN_CLASSES=$IN
 IN=$WORK/rewritten.jar
