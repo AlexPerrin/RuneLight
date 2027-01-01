@@ -51,10 +51,14 @@ lint() {
   [ ! -s "$out/personal" ] || failed=1
   # every script this file runs as a program is one git holds as executable: what is left of the code without its strings,
   # its comments, and what is sourced or handed to an interpreter
-  local mode f
+  local mode f l
   while read -r mode _ _ f; do
     [ "$mode" = 100755 ] || fail "lint/mode check runs $f as a program and git holds it as $mode -> git update-index --chmod=+x $f"
   done < <(sed -E 's/"[^"]*"//g; s/(^|\s)#.*//; s/(^|[ (])(python3|bash|\.)( -\S+)* \S+//g' check | grep -oE '[[:alnum:]_][[:alnum:]_./-]*/[[:alnum:]_.-]+\.(sh|py)' | sort -u | xargs -r git ls-tree HEAD --)
+  # a jar is downloaded by tools/setup.sh alone, which holds it to the SHA-256 tools/deps.txt pins
+  while IFS= read -r l; do
+    fail "lint/fetch ${l#HEAD:} -> a row of tools/deps.txt, which tools/setup.sh fetches and verifies"
+  done < <(git grep -nE '\b(curl|wget)\b.*\.jar\b' HEAD -- '*.sh' '*.py' ':!tools/setup.sh' | cut -c1-200)
   # the protocol document a release's notes link is of the build it repacks: its heading names that build, its packet rows are that build's
   local doc=docs/android-protocol.md build odd
   build=$(sed -n 's|.* \([0-9.]*\)/base\.apk$|\1|p' store.sha256)

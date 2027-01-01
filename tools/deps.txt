@@ -16,3 +16,8 @@ f80ce42d2ffac47ad4c47e1d6f980d604d247ceb1a886705cf4581ab0c9fe2b8  https://repo1.
 cf678ab3fbc992f4b4654a86c03557c21904d635202b67688fcb2eca442c2d40  https://repo1.maven.org/maven2/com/google/protobuf/protobuf-javalite/3.21.12/protobuf-javalite-3.21.12.jar
 9f0c8d50fa4b79b6ff1502dbec8502179d6b9497cacbe17a13074001aed537ec  https://repo1.maven.org/maven2/net/sf/jopt-simple/jopt-simple/5.0.1/jopt-simple-5.0.1.jar
 adf46d5e34940bdf148ecdd26a9ee8eea94496a72034ff7141066b3eea5c4e9d  https://repo1.maven.org/maven2/org/ow2/asm/asm/9.7/asm-9.7.jar  tools
+14151b47582d570b4de16a147ece3bdbd19ace4aee5bde3a5578c87db9ecb998  https://repo1.maven.org/maven2/org/projectlombok/lombok/1.18.30/lombok-1.18.30.jar  devtools-build
+bfb14cef748b364761115fa6756409c19fa668aa8c3647fa5590ed206ecf698f  https://repo1.maven.org/maven2/com/formdev/flatlaf/3.2.5/flatlaf-3.2.5.jar  hub-deps
+e2b99c0d2fa39f69f27efb1c0016390713feb2f2e02d8ea7f1c36b780271598a  https://repo1.maven.org/maven2/org/jsoup/jsoup/1.13.1/jsoup-1.13.1.jar  hub-deps
+383b7c66966c42ee4913ec977a7b6573631866bddc5318ec4a6215b688dd0d6c  https://repo1.maven.org/maven2/org/tomlj/tomlj/1.1.1/tomlj-1.1.1.jar  hub-deps
+e06c6553c1ccc14d36052ec4b0fc6f13b808cf957b5b1dc3f61bf401996ada59  https://repo1.maven.org/maven2/org/antlr/antlr4-runtime/4.11.1/antlr4-runtime-4.11.1.jar  hub-deps

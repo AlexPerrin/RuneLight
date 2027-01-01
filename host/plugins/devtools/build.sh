@@ -5,7 +5,7 @@
 #   re/host/plugins-extra/devtools.jar (dexed). Never part of the default plugin set.
 # The clone lives in re/devtools (git-ignored); REV pins it. What is compiled is an export of REV with
 # the *.patch files beside this script applied: a patch that no longer applies stops the build.
-# Compiled against our RuneLite 1.13.1 jars with Lombok; versioned "-local", and its update checker is stubbed out (below).
+# Compiled against our RuneLite 1.13.1 jars with Lombok (tools/setup.sh fetches them); versioned "-local", and its update checker is stubbed out (below).
 # Enable on the device: push the jar, `adb shell setprop debug.osrsrl.devtools 1`, restart the game,
 # then talk to it with tools/devtools-mcp.sh (docs/plugin-host.md "Developer tools (MCP)").
 set -euo pipefail
@@ -22,7 +22,7 @@ rm -rf "$SRC" && mkdir -p "$SRC"
 git -C "$CLONE" archive "$REV" | tar -x -C "$SRC"
 for p in "$ROOT"/host/plugins/devtools/*.patch; do patch -s -p1 -F0 -d "$SRC" < "$p"; done
 LOMBOK=$OUT/lombok-1.18.30.jar
-[[ -f $LOMBOK ]] || curl -sfL -o "$LOMBOK" https://repo1.maven.org/maven2/org/projectlombok/lombok/1.18.30/lombok-1.18.30.jar
+[[ -f $LOMBOK ]] || { echo "devtools: no $LOMBOK -> run tools/setup.sh"; exit 1; }
 CP=$(ls "$ROOT"/re/runelite/*.jar | grep -v slf4j-simple | tr '\n' ':')$LOMBOK
 rm -rf "$OUT/classes" "$OUT/jar" && mkdir -p "$OUT/classes" "$OUT/jar"
 javac --release 11 -nowarn -proc:full -cp "$CP" -processorpath "$LOMBOK" -d "$OUT/classes" $(find "$SRC/src/main/java" -name '*.java')
