@@ -8,8 +8,7 @@
 # tools/dex-plugin.sh into re/host/plugins-extra/hub-<name>.jar. Never part of the default plugin set.
 # A Maven dependency a plugin declares in build.gradle is used only from its row of tools/deps.txt, which tools/setup.sh
 # fetches: for one without a row the build stops and prints the row to add once the dependency is reviewed.
-# Every built jar goes through host/plugins/hub/netcheck.sh; NET-RAW (java.net/javax.net I/O, which
-# NetGuard doesn't see) stops the build unless ALLOW_NET=1.
+# Every jar goes through the host's own network gate (net-check.sh); one it refuses is not kept unless ALLOW_NET=1.
 set -euo pipefail
 ROOT=$(cd "$(dirname "$0")/../../.." && pwd)
 PINS=$ROOT/host/plugins/hub/plugins.txt
@@ -93,13 +92,11 @@ for name in "$@"; do
     printf 'Manifest-Version: 1.0\nImplementation-Title: %s\nImplementation-Version: %s\n' "$name" "${commit:0:10}" > "$w/MANIFEST.MF"
     rm -f "$OUT/$name.jar"
     jar cfm "$OUT/$name.jar" "$w/MANIFEST.MF" -C "$w/jar" .
-    # Network check (netcheck.sh): NET-RAW plugins bypass NetGuard; they are not dexed unless
-    # ALLOW_NET=1 (orchestrator's OK). NET-OKHTTP ones go through NetGuard but still need Network QA.
-    if ! "$ROOT/host/plugins/hub/netcheck.sh" "$OUT/$name.jar"; then
-        if [[ -z ${ALLOW_NET:-} ]]; then
-            echo "$name: NET-RAW (network outside NetGuard); not dexed. Review; ALLOW_NET=1 to build anyway"
-            rm -f "$ROOT/re/host/plugins-extra/hub-$name.jar"; exit 1
-        fi
+    dexed=$ROOT/re/host/plugins-extra/hub-$name.jar
+    "$ROOT/tools/dex-plugin.sh" "$OUT/$name.jar" "$dexed"
+    # the gate the app itself puts the jar through (NetScan)
+    if ! "$ROOT/host/plugins/hub/net-check.sh" "$dexed" && [[ -z ${ALLOW_NET:-} ]]; then
+        echo "$name: refused by the host's network gate; not kept. ALLOW_NET=1 keeps it: look at it, then add its row to host/plugins/vetted-jars.txt"
+        rm -f "$dexed"; exit 1
     fi
-    "$ROOT/tools/dex-plugin.sh" "$OUT/$name.jar" "$ROOT/re/host/plugins-extra/hub-$name.jar"
 done

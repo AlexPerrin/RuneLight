@@ -44,7 +44,7 @@ Versions are the exact inputs of `host/build.sh` (`re/runelite/*.jar`) and `nati
 | Google Guice (no_aop) | 4.1.0 | host.jar | Apache-2.0 | Copyright 2006-2016 Google, Inc. |
 | Guava | 23.2-jre | host.jar | Apache-2.0 | The Guava Authors |
 | Gson | 2.8.5 | host.jar | Apache-2.0 | Google Inc. |
-| OkHttp | 3.14.9 | host.jar | Apache-2.0 | Square, Inc. |
+| OkHttp | 3.14.9, `RealInterceptorChain` changed (`host/src/okhttp3`) | host.jar | Apache-2.0 | Square, Inc. |
 | Okio | 1.17.2 | host.jar | Apache-2.0 | Square, Inc. |
 | Apache Commons Lang | 3.7 | host.jar | Apache-2.0 | Copyright 2001-2017 The Apache Software Foundation |
 | Apache Commons Text | 1.2 | host.jar | Apache-2.0 | Copyright 2001-2017 The Apache Software Foundation |

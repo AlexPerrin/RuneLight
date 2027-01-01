@@ -1,64 +1,124 @@
 package net.runelite.host;
 
+import java.nio.ByteBuffer;
+import java.nio.ByteOrder;
+import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Set;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipFile;
 
 /**
- * Load-time network gate for plugin jars (docs/app-telemetry.md, "Plugins and java.net", R1).
- * NetGuard only sees the shared OkHttp client; a plugin that uses java.net / javax.net directly
- * would bypass it. Before a jar is loaded, its dex string tables are searched for the type
- * descriptors of java.net I/O classes (the same list as host/plugins/hub/netcheck.sh); such a jar
- * is not loaded unless its file name (without .jar) is vetted below or listed in
- * `debug.osrsrl.netallow` (comma-separated). Nothing process-wide changes: the app's own Java
+ * Load-time network gate for plugin jars (docs/app-telemetry.md, "What a plugin may reach"). NetGuard holds what goes by the
+ * host's OkHttp; a jar whose dex names another way to the network is not loaded: java.net / javax.net, a client, a DNS or the
+ * internals of OkHttp, Android's own classes. Such a jar loads only if it is, byte for byte, one that was looked at
+ * (vetted-jars.txt in host.jar: host/plugins/vetted-jars.txt and the devtools of the same build), or for a test if
+ * `debug.osrsrl.netallow` lists its file name without .jar (comma-separated). Nothing process-wide changes: the app's own Java
  * SDKs and the game's native sockets are untouched.
  */
 final class NetScan {
     private NetScan() {}
 
-    /** Jars reviewed by hand: raw java.net only in bundled code the plugin doesn't call. */
-    private static final java.util.Set<String> VETTED = new java.util.HashSet<>(java.util.Arrays.asList(
-            "hub-loot-lookup",  // jsoup's HttpConnection; the plugin fetches via the injected OkHttp client
-            "devtools"));  // the devtools bridge's local HTTP server (InetSocketAddress), reached over adb only
-
-    private static final String[] RAW = {
-        "Ljava/net/URLConnection;", "Ljava/net/HttpURLConnection;", "Ljava/net/JarURLConnection;",
+    /** Types, or the start of their names, that no plugin may name. */
+    private static final String[] TYPES = {
+        "Ljava/net/URLConnection;", "Ljava/net/HttpURLConnection;", "Ljava/net/JarURLConnection;", "Ljava/net/URLClassLoader;",
         "Ljava/net/Socket;", "Ljava/net/ServerSocket;", "Ljava/net/DatagramSocket;", "Ljava/net/MulticastSocket;",
         "Ljava/net/InetAddress;", "Ljava/net/Inet4Address;", "Ljava/net/Inet6Address;", "Ljava/net/InetSocketAddress;",
         "Ljava/net/Proxy;", "Ljava/net/ProxySelector;", "Ljava/net/CookieHandler;", "Ljava/net/Authenticator;",
         "Ljava/net/URLStreamHandler;", "Ljava/net/SocketImpl;", "Ljava/net/http/", "Ljavax/net/",
+        "Lokhttp3/Dns;", "Lokhttp3/internal/",
+        "Lcom/google/common/io/Resources;",   // Guava's, which opens any java.net.URL
+        "Landroid/", "Ldalvik/system/",
     };
+
+    /** Methods no plugin may call. The types themselves are fine: the injected client, and a java.net.URL as a value. */
+    private static final List<String> METHODS = java.util.Arrays.asList(
+        "Lokhttp3/OkHttpClient;.<init>", "Lokhttp3/OkHttpClient$Builder;.<init>",
+        "Ljava/net/URL;.openConnection", "Ljava/net/URL;.openStream", "Ljava/net/URL;.getContent");
 
     /** null if the jar may load, else the reason it may not. */
     static String refusal(java.io.File jar) {
         return refusal(jar, Native.property("debug.osrsrl.netallow"));
     }
 
-    /** Same, with the allow-list given (comma-separated jar names without .jar); used by host/tools/netscan-check.sh. */
+    /** Same, with the allow-list given (comma-separated jar names without .jar); used by host/plugins/hub/net-check.sh. */
     static String refusal(java.io.File jar, String allow) {
+        try (java.io.InputStream in = NetScan.class.getClassLoader().getResourceAsStream("vetted-jars.txt")) {
+            return refusal(jar, allow, in == null ? Collections.<String>emptySet() : vetted(new String(readAll(in), StandardCharsets.UTF_8)));
+        } catch (java.io.IOException e) {
+            return "unreadable list of vetted jars (" + e.getMessage() + ")";
+        }
+    }
+
+    static String refusal(java.io.File jar, String allow, Set<String> vetted) {
         String name = jar.getName().replaceFirst("\\.jar$", "");
-        if (VETTED.contains(name)) return null;
         for (String a : (allow == null ? "" : allow).split(","))
             if (!a.trim().isEmpty() && a.trim().equals(name)) return null;
-        java.util.List<String> hits = new java.util.ArrayList<>();
+        Set<String> hits = new java.util.LinkedHashSet<>();
         try (ZipFile zip = new ZipFile(jar)) {
             java.util.Enumeration<? extends ZipEntry> en = zip.entries();
             while (en.hasMoreElements()) {
                 ZipEntry e = en.nextElement();
                 if (!e.getName().matches("classes\\d*\\.dex")) continue;
                 byte[] dex = readAll(zip.getInputStream(e));
-                for (String d : RAW) if (indexOf(dex, d) >= 0 && !hits.contains(d)) hits.add(d);
-                // java.net.URL is often only a value type; it does I/O through openConnection/openStream.
-                if (indexOf(dex, "Ljava/net/URL;") >= 0 && (indexOf(dex, "openConnection") >= 0 || indexOf(dex, "openStream") >= 0))
-                    hits.add("Ljava/net/URL; openConnection/openStream");
+                for (String d : TYPES) if (indexOf(dex, d) >= 0) hits.add(readable(d));
+                for (String m : methods(dex)) if (METHODS.contains(m)) hits.add(m.endsWith("<init>") ? "new " + readable(m.substring(0, m.indexOf('.'))) : readable(m));
             }
-        } catch (java.io.IOException ex) {
-            return "unreadable (" + ex.getMessage() + ")";
+            if (hits.isEmpty() || vetted.contains(sha256(java.nio.file.Files.readAllBytes(jar.toPath())))) return null;
+        } catch (java.io.IOException | RuntimeException ex) {
+            return "unreadable (" + ex + ")";
         }
-        return hits.isEmpty() ? null : "java.net outside NetGuard: " + hits;
+        return "reaches the network outside NetGuard: " + hits;
+    }
+
+    /** The checksums of a list of `<sha256> <name> <why>` rows. */
+    static Set<String> vetted(String list) {
+        Set<String> sums = new HashSet<>();
+        for (String row : list.split("\n")) {
+            String sum = row.trim().split("\\s+", 2)[0];
+            if (sum.matches("[0-9a-f]{64}")) sums.add(sum);
+        }
+        return sums;
+    }
+
+    static String sha256(byte[] file) {
+        try {
+            return String.format("%064x", new java.math.BigInteger(1, java.security.MessageDigest.getInstance("SHA-256").digest(file)));
+        } catch (java.security.NoSuchAlgorithmException e) {
+            throw new IllegalStateException(e);
+        }
+    }
+
+    /** `Lokhttp3/Dns;` as okhttp3.Dns. */
+    private static String readable(String descriptor) {
+        return descriptor.substring(1).replace(";", "").replace('/', '.');
+    }
+
+    /** Each method the dex calls or defines, as `<class descriptor>.<name>` (its method_ids table). */
+    private static List<String> methods(byte[] dex) {
+        ByteBuffer b = ByteBuffer.wrap(dex).order(ByteOrder.LITTLE_ENDIAN);
+        int strings = b.getInt(0x3c), types = b.getInt(0x44), n = b.getInt(0x58), at = b.getInt(0x5c);
+        List<String> out = new ArrayList<>();
+        for (int i = 0; i < n; i++, at += 8) {
+            int cls = b.getInt(types + 4 * (b.getShort(at) & 0xffff));
+            out.add(string(dex, b, strings, cls) + "." + string(dex, b, strings, b.getInt(at + 4)));
+        }
+        return out;
+    }
+
+    private static String string(byte[] dex, ByteBuffer b, int strings, int index) {
+        int from = b.getInt(strings + 4 * index);
+        while (dex[from++] < 0) { }   // its length, a uleb128
+        int to = from;
+        while (dex[to] != 0) to++;
+        return new String(dex, from, to - from, StandardCharsets.UTF_8);
     }
 
     private static int indexOf(byte[] hay, String needle) {
-        byte[] n = needle.getBytes(java.nio.charset.StandardCharsets.US_ASCII);
+        byte[] n = needle.getBytes(StandardCharsets.US_ASCII);
         outer:
         for (int i = 0; i + n.length <= hay.length; i++) {
             if (hay[i] != n[0]) continue;

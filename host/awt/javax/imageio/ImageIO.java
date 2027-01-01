@@ -25,6 +25,7 @@ public final class ImageIO {
 
     public static BufferedImage read(URL url) throws IOException {
         if (url == null) throw new IllegalArgumentException("input == null!");
+        net.runelite.host.NetGuard.check(url);
         try (InputStream in = url.openStream()) {
             return read(in);
         }

@@ -333,10 +333,11 @@ plugins on, sign-in and play; four more starts, one after an install over itself
 
 ### What the plugins ask for
 
-`NetGuard` passes one kind of request of the host's OkHttp client: a GET or HEAD over https to `api.runelite.net` or
-`static.runelite.net` **without a query**. RuneLite's public data is read so, and a player's name would be sent in a query. Everything
-else fails as an `IOException` in the plugin and is logged as `blocked (<why>)` under the tag `osrsrl-net`. `debug.osrsrl.netwrite 1` lets all through, on a
-build made for a test.
+`NetGuard` passes one kind of request: a GET or HEAD over https to `api.runelite.net` or `static.runelite.net` **without a
+query**, which opens no web socket and names no other host in its `Host` header. RuneLite's public data is read so, and a player's
+name would be sent in a query. Everything else fails as an `IOException` in the plugin and is logged as `blocked (<why>): <method>
+<host>` under the tag `osrsrl-net`: no path, query or header, as each may hold a name. `debug.osrsrl.netwrite 1` lets all through,
+on a build made for a test.
 
 | Who | Asks | Passed |
 |---|---|---|
@@ -352,61 +353,41 @@ build made for a test.
 
 The other built-in plugins ask for nothing. A Hub plugin that fetches from another host is refused too.
 
-### Plugins and java.net
+### What a plugin may reach
 
-NetGuard only guards the host's shared OkHttp client. Plugin code that uses `java.net` directly (`URL.openConnection`/`openStream`,
-`HttpURLConnection`, `Socket`, `InetAddress`, `java.net.http.HttpClient`, `javax.net.*`) would bypass it. The case that showed this:
-`multi-lines` fetches its area data from raw.githubusercontent.com with `java.net.http.HttpClient`. That class doesn't exist on
-Android, so the plugin threw before sending anything; its pin was removed.
+Two gates hold a plugin to the hosts above.
 
-**Static check (in place): `host/plugins/hub/netcheck.sh <jar>...`**, which `host/plugins/hub/build.sh` runs on every hub build.
-It reads each class's constant pool and gives a verdict per jar:
-- `NET-RAW`: java.net/javax.net I/O classes. A bare `java/net/URL` counts only when the class also references `openConnection`/`openStream`.
-  The build stops and doesn't dex the jar unless `ALLOW_NET=1`, which needs the orchestrator's OK.
-- `NET-OKHTTP`: okhttp3 only. Requests go through the injected client, so NetGuard applies, but the plugin still counts as a network plugin (Network QA).
-- `LINKS`: only `LinkBrowser` (a browser opens on a tap). `clean`: none of these.
+**`NetGuard`, inside OkHttp.** host.jar carries OkHttp 3.14.9 with one class of our own in the library's place, `RealInterceptorChain`
+(`host/src/okhttp3`), which asks `NetGuard.check` before each step of every request. So the check holds
+- each redirect, before its host is looked up;
+- a web socket, which skips OkHttp's network interceptors;
+- a client a plugin derives with `newBuilder()`, whatever it takes out of it, and what a plugin's own interceptor makes of a request.
 
-Scan of all 99 built hub jars: 85 clean, 7 LINKS, 5 NET-OKHTTP (c-engineer-completed, collection-log, dropsounds,
-equipment-inspector, resource-packs), and 2 NET-RAW:
-- multi-lines: dropped.
-- loot-lookup: the raw references are only in its bundled jsoup (`org/jsoup/Connection`, `HttpConnection`). The plugin fetches through the
-  injected OkHttp client and parses with jsoup, so it doesn't call `Jsoup.connect`. Rebuilt with `ALLOW_NET=1`; **approved by the orchestrator** and on R1's vetted list for that reason.
+The host's own client has `NetGuard` as its interceptor too: the same check, and the log that `debug.osrsrl.netlog 1` asks for. A picture
+read from a `java.net.URL` (`ImageIO.read`, our shim) goes by `NetGuard` as well: only a file of the phone is opened.
 
-**Runtime guard for java.net: proposal (not implemented).** Options, rated by risk to the game process:
+**`NetScan`, before a jar is loaded.** `Host.loadJar` copies a plugin's jar to the cache directory and has that copy scanned, so the
+bytes checked are the bytes loaded. A jar is refused when a `classes*.dex` of it names a way to the network outside that OkHttp:
+- `java.net`'s connections, sockets, addresses and proxies, `java.net.http`, `javax.net`, or a call of `URL.openConnection`,
+  `openStream` or `getContent` (a `java.net.URL` as a value is fine);
+- a client of its own: `new OkHttpClient()`, its `Builder`, a subclass. `newBuilder()` of the injected client is fine;
+- `okhttp3.Dns` and `okhttp3.internal`; Guava's `Resources`, which opens any URL; Android's classes, `dalvik.system` among them.
 
-| Option | Scope | Risk |
-|---|---|---|
-| R1. Host plugin loader refuses NET-RAW jars: before `new DexClassLoader`, scan the jar's `classes.dex` string table for the same descriptors (`Ljava/net/HttpURLConnection;`, `Ljava/net/Socket;`, `Ljava/net/http/`, `Ljavax/net/`, plus `Ljava/net/URL;` with `openConnection`/`openStream`), and skip the plugin with a log line unless it's on an allow-list (`debug.osrsrl.netallow`, comma-separated plugin names) | plugin jars only | **none for the game**: nothing process-wide changes. Cost: a byte scan per jar at start. Bundled libraries (jsoup) trip it, hence the allow-list |
-| R2. Rewrite at dex time (`tools/dex-plugin.sh`): redirect plugin calls to `URL.openConnection/openStream` and `new Socket` to a host shim that applies NetGuard's rule (GET/HEAD, no xp/update) and logs, or throws | plugin bytecode only | low for the game; medium effort (a bytecode rewrite step, e.g. ASM before d8). Needed only if a wanted plugin really uses java.net |
-| R3. `URL.setURLStreamHandlerFactory` wrapping the default http/https handlers, with a stack check (`plugin classloader on the stack` -> apply the rule) | **whole process** | **high**: the app's own Java SDKs use `HttpURLConnection` in the same process: AppAuth token exchange with the sidecar (sign-in), the payments SDK. The factory can be set only once per process (an SDK that sets one first makes ours throw). Wrapping needs hidden-API reflection into `com.android.okhttp` on Pie. A bug here breaks sign-in |
-| R4. `ProxySelector.setDefault` returning an unreachable proxy for plugin callers | whole process (HttpURLConnection) | medium-high: the same shared path as R3. It sees only the URI, not the method, so it can't express GET-only. Raw sockets mostly skip it |
-| R5. `Socket.setSocketImplFactory` / a default `SocketFactory` | whole process (Java sockets) | high: catches every Java socket the app's SDKs open. The game's native sockets (game server, sidecar) are not Java, so they are untouched either way |
+The host logs `W osrsrl-host: netscan: refused <jar>: reaches the network outside NetGuard: [...]`. Two things let such a jar load:
+- **It was looked at**: its SHA-256 is a row of `host/plugins/vetted-jars.txt`, which host.jar carries. Another file of the same name is refused,
+  and so is the same plugin built again until it was looked at again. `hub-loot-lookup` is there: what it names is in its bundled jsoup, and the
+  plugin fetches with the injected client. `host/build.sh` adds the devtools jar it finds built (its server is on the phone's loopback,
+  reached over adb): build devtools before the host, as `./check` does, and push the two of one build.
+- **A test**: `setprop debug.osrsrl.netallow <name>[,<name>...]` (jar names without `.jar`), which takes adb. Clear it afterwards.
 
-The game's own networking is native (libc sockets in the game library). None of R1-R5 touches it, but R3-R5 do reach the app's
-Java SDKs, including the AppAuth sign-in. **Recommended: R1** (deny by default, allow-list per plugin), plus the build-time netcheck.
-R2 only if a plugin that needs java.net is wanted. R3-R5 are not recommended.
+The built-in plugins (`host/plugins/core.txt`) are not jars and are not scanned; none of them opens a connection of its own, and
+what they ask by OkHttp goes by `NetGuard`. A scan sees the names in a jar, not one that is put together at run time (reflection):
+a plugin is read before it is offered to anyone. The app's own Java SDKs (sign-in, payments) and the game's sockets go by neither gate.
 
-### R1 load-time gate: implemented
-
-Approved by the orchestrator. `Host.loadJar` copies each plugin jar to the cache dir as before, then calls
-`NetScan.refusal(copy)` on that copy (so the checked bytes are the loaded bytes) before `new DexClassLoader`. It searches every
-`classes*.dex` for the descriptors listed under R1 (the same list as netcheck.sh). A refused jar is not loaded; its cache copy is
-deleted, and the host logs `W osrsrl-host: netscan: refused <jar>: java.net outside NetGuard: [...] (vet it, or list it in debug.osrsrl.netallow)`.
-
-- **Vetted** (hard-coded in `NetScan.VETTED`, by jar name without `.jar`):
-  - `hub-loot-lookup`: its raw references are only in bundled jsoup (`HttpConnection`); the plugin fetches through the injected OkHttp client (approved, gen 40).
-  - `devtools`: the devtools bridge's local server (`InetAddress`/`InetSocketAddress`), reached over adb only.
-- **Allow-list for testing**: `setprop debug.osrsrl.netallow <name>[,<name>...]` (jar names without `.jar`). Clear it after the slot.
-- A jar that holds only `plugin-classes.txt` never trips it. The built-in plugins (`host/plugins/core.txt`) are not jars; none of them opens a
-  connection of its own.
-- **Off-device check**: `host/plugins/hub/netscan-check.sh <jar>...` compiles NetScan with a stub `Native`, runs a self-test on
-  synthetic jars (clean, Socket, java.net.http, URL as a value vs. URL+openStream, a reference only in classes2.dex, allow-list
-  matching, vetted name), then prints `load` / `REFUSE <reason>` per jar. On gen 40's 189 dexed jars (`re/host/plugins`, `re/host/plugins-extra`)
-  all load (loot-lookup and devtools through the vetted list; copies of either under another name are refused).
-- **Device check**: with `hub-netscan-test.jar` (an inert dex holding one uncalled `new java.net.Socket()`, empty plugin
-  list) pushed, the host logged `W osrsrl-host: netscan: refused hub-netscan-test.jar: java.net outside NetGuard: [Ljava/net/Socket;] (vet it, or list it in debug.osrsrl.netallow)`
-  and started the default 3 plugins. With `debug.osrsrl.netallow hub-netscan-test`, the next start had no netscan line. That run also loaded `devtools`
-  (vetted) and `hub-max-hit-calculator`: 5 plugins running.
+**`host/plugins/hub/net-check.sh [<dexed jar>...]`** runs both gates' own code off the device, against servers on loopback and jars made
+for it, then says `load` or `REFUSE <reason>` of each jar given. `host/build.sh` runs it, so `./check` refuses a tree whose gates
+let something by; `host/plugins/hub/build.sh` runs it on every Hub plugin it builds and keeps none that is refused, unless `ALLOW_NET=1`.
+Of the 222 dexed plugins of the store, all load but devtools, which loads in the build it belongs to.
 
 ### Network QA, gen 40 (2026-10-18 17:20:38-17:31:43)
 
