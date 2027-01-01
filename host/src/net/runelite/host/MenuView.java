@@ -340,6 +340,7 @@ final class MenuView extends FrameLayout {
             setVerticalScrollBarEnabled(false);
             setOverScrollMode(OVER_SCROLL_NEVER);
             setFillViewport(true);
+            setSmoothScrollingEnabled(false);   // else, as it shrinks, it glides to where the field was before its rows were laid out anew
         }
         private int range() { return getChildCount() == 0 ? 0 : Math.max(0, getChildAt(0).getHeight() - getHeight()); }
         @Override public boolean onInterceptTouchEvent(MotionEvent e) {
