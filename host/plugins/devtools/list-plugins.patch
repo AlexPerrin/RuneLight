@@ -1,0 +1,112 @@
+diff --git a/README.md b/README.md
+index ecbdd05..e989144 100644
+--- a/README.md
++++ b/README.md
+@@ -284,6 +284,7 @@ listed — use `item_action`/`invoke_menu_action` for those deliberately.
+ | `get_attack_style` / `set_attack_style` | Read/click combat-tab attack styles by name or index |
+ | `list_spells` / `cast_spell` | Spellbook contents; cast a spell by fuzzy name |
+ | `bank_action` | Withdraw/deposit ops directly on bank widgets while the bank is open |
++| `list_plugins` / `set_plugin` | RuneLite's plugins with enabled and active; turn one on or off by name |
+ | `toggle_run` | Click the run orb; returns energy and run state (`VarPlayerID.OPTION_RUN`) |
+ 
+ ### World extras
+diff --git a/src/main/java/com/openrune/devtools/McpTools.java b/src/main/java/com/openrune/devtools/McpTools.java
+index 8aa9def..f5c67a9 100644
+--- a/src/main/java/com/openrune/devtools/McpTools.java
++++ b/src/main/java/com/openrune/devtools/McpTools.java
+@@ -106,7 +106,10 @@ import net.runelite.api.coords.LocalPoint;
+ import net.runelite.api.coords.WorldPoint;
+ import net.runelite.api.widgets.Widget;
+ import net.runelite.api.widgets.WidgetUtil;
++import net.runelite.client.RuneLite;
+ import net.runelite.client.callback.ClientThread;
++import net.runelite.client.plugins.Plugin;
++import net.runelite.client.plugins.PluginManager;
+ import net.runelite.client.ui.DrawManager;
+ import net.runelite.client.util.Text;
+ 
+@@ -1091,6 +1094,19 @@ class McpTools
+ 				"type", "id", "value"),
+ 			args -> setVar(args));
+ 
++		register("list_plugins",
++			"Every RuneLite plugin of the client by its name: enabled (its setting, else its default) and active (it runs).",
++			schema(props()),
++			args -> textResult(listPlugins()));
++
++		register("set_plugin",
++			"Turn a RuneLite plugin on or off by its exact name, as the switch in the plugin list does. Kept over a restart.",
++			schema(props(
++				"name", "string", "Plugin name, e.g. Ground Items (list_plugins has them)",
++				"on", "boolean", "true to start it, false to stop it"),
++				"name", "on"),
++			args -> textResult(setPlugin(args)));
++
+ 		register("toggle_run",
+ 			"Toggle run mode by clicking the run orb. Returns energy and run state after the click.",
+ 			schema(props()),
+@@ -5835,6 +5851,64 @@ class McpTools
+ 		});
+ 	}
+ 
++	private static PluginManager pluginManager()
++	{
++		return RuneLite.getInjector().getInstance(PluginManager.class);
++	}
++
++	private static JsonObject pluginRow(Plugin plugin)
++	{
++		JsonObject row = new JsonObject();
++		row.addProperty("name", plugin.getName());
++		row.addProperty("enabled", pluginManager().isPluginEnabled(plugin));
++		row.addProperty("active", pluginManager().isPluginActive(plugin));
++		return row;
++	}
++
++	private static JsonObject listPlugins()
++	{
++		JsonArray rows = new JsonArray();
++		pluginManager().getPlugins().stream()
++			.sorted((a, b) -> a.getName().compareToIgnoreCase(b.getName()))
++			.forEach(p -> rows.add(pluginRow(p)));
++		JsonObject result = new JsonObject();
++		result.add("plugins", rows);
++		return result;
++	}
++
++	private static JsonObject setPlugin(JsonObject args) throws Exception
++	{
++		String name = args.get("name").getAsString();
++		boolean on = args.get("on").getAsBoolean();
++		Plugin plugin = pluginManager().getPlugins().stream().filter(p -> p.getName().equals(name)).findFirst()
++			.orElseThrow(() -> new IllegalArgumentException("No plugin named " + name));
++		Exception[] failed = {null};
++		SwingUtilities.invokeAndWait(() ->
++		{
++			try
++			{
++				pluginManager().setPluginEnabled(plugin, on);
++				if (on)
++				{
++					pluginManager().startPlugin(plugin);
++				}
++				else
++				{
++					pluginManager().stopPlugin(plugin);
++				}
++			}
++			catch (Exception e)
++			{
++				failed[0] = e;
++			}
++		});
++		if (failed[0] != null)
++		{
++			throw failed[0];
++		}
++		return pluginRow(plugin);
++	}
++
+ 	private JsonObject toggleRun() throws Exception
+ 	{
+ 		Point p = onClientThread(() ->

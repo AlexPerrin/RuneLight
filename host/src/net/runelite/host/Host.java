@@ -24,9 +24,9 @@ import net.runelite.api.events.NpcDespawned;
 import net.runelite.api.events.NpcSpawned;
 import net.runelite.api.events.VarbitChanged;
 import net.runelite.client.eventbus.EventBus;
-import net.runelite.client.plugins.HostPluginManager;
 import net.runelite.client.plugins.Plugin;
 import net.runelite.client.plugins.PluginDescriptor;
+import net.runelite.client.plugins.PluginManager;
 
 /** Plugin host entry points, called from native code (native/src/jni_bridge.cpp). */
 public final class Host {
@@ -164,9 +164,9 @@ public final class Host {
         removeDownloadedPluginJars();
         client = new AndroidClient(worldView);
         EventBus bus = new EventBus();
-        final HostPluginManager[] pluginManager = new HostPluginManager[1];
         final net.runelite.client.config.ConfigManager configManager = new net.runelite.client.config.ConfigManager(
                 new File(new File(pluginDir).getParentFile(), "settings.properties"), bus::post);
+        final PluginManager plugins = new PluginManager(configManager, bus);
         Injector injector = Guice.createInjector(new AbstractModule() {
             @Override
             protected void configure() {
@@ -197,7 +197,7 @@ public final class Host {
                                 java.util.concurrent.Executors.newSingleThreadScheduledExecutor()));
                 // HTTP for plugin services (NPCManager, HiscoreManager, ...): okhttp 3.14 (pure Java,
                 // API-compatible with the calls RuneLite's client makes).
-                // NetGuard refuses uploads (non-GET, xp/update) by default: the host plays on a test server.
+                // NetGuard refuses every request but the reads of RuneLite's public data: the host plays on a test server.
                 // As desktop's base client (RuneLite.buildHttpClient): every request carries
                 // "User-Agent: RuneLite/<version>-<commit>[+]" and nothing else that identifies the player.
                 final String userAgent = "RuneLite/" + net.runelite.client.RuneLiteProperties.getVersion() + "-"
@@ -217,7 +217,7 @@ public final class Host {
                 bind(okhttp3.HttpUrl.class).annotatedWith(com.google.inject.name.Names.named("runelite.api.base"))
                         .toInstance(okhttp3.HttpUrl.get("https://api.runelite.net/runelite-1.13.1"));
                 // ItemStatChangesService/XpTrackerService come from their plugins' getPublicModule()
-                // (HostPluginManager installs them for dependents, as RuneLite does).
+                // (PluginManager installs them for dependents, as RuneLite does).
                 // As RuneLiteModule: RuneLite's Gson (Color/Instant adapters); Tile Packs reads
                 // "#AARRGGBB" colours through it. Without the binding Guice made a plain Gson.
                 bind(com.google.gson.Gson.class).toInstance(net.runelite.http.api.RuneLiteAPI.GSON);
@@ -232,8 +232,7 @@ public final class Host {
                 bind(net.runelite.client.chat.ChatMessageManager.class).toInstance(new net.runelite.client.chat.ChatMessageManager());
                 bind(net.runelite.client.game.chatbox.ChatboxPanelManager.class)
                         .toInstance(new net.runelite.client.game.chatbox.ChatboxPanelManager());
-                bind(net.runelite.client.plugins.PluginManager.class).toProvider(
-                        () -> new net.runelite.client.plugins.PluginManager(pluginManager[0]));
+                bind(PluginManager.class).toInstance(plugins);
             }
         });
         // Some plugins call RuneLite.getInjector(); desktop main() sets this static.
@@ -266,27 +265,71 @@ public final class Host {
         } catch (Throwable t) {
             Log.e(TAG, "world map overlay failed", t);
         }
-        pluginManager[0] = new HostPluginManager(injector, bus);
-        HostPluginManager plugins = pluginManager[0];
+        // The folder's jars first: a built-in plugin of a class that one of them brought is not loaded.
         File[] jars = new File(pluginDir).listFiles((d, n) -> n.endsWith(".jar"));
-        if (jars != null) {
-            for (File jar : jars) loadJar(plugins, jar, cacheDir);
-        }
-        loader = jar -> loadJar(plugins, new File(pluginDir, jar), cacheDir);
+        if (jars != null) for (File jar : jars) loadJar(plugins, jar, cacheDir);
+        loadBuiltIn(plugins);
+        scheduler = injector.getInstance(net.runelite.client.task.Scheduler.class);
+        infoBoxes = injector.getInstance(net.runelite.client.ui.overlay.infobox.InfoBoxManager.class);
+        PluginList.add(injector.getInstance(net.runelite.client.ui.ClientToolbar.class), plugins);
+        plugins.startPlugins();
+        loader = jar -> {
+            loadJar(plugins, new File(pluginDir, jar), cacheDir);
+            plugins.startPlugins();
+        };
         worldView().androidScene().objects.bus = bus;
-        Probe.init(plugins.getPlugins());
+        Probe.init(plugins.getActive());
         eventBus = bus;
         hooks.attach(bus, clientThread);
         bus.subscribersChanged = Host::updateScriptEvents;
         updateScriptEvents();
-        Log.i(TAG, "host ready; " + plugins.getPlugins().size() + " plugin(s) running");
+        Log.i(TAG, "host ready; " + plugins.getActive().size() + " of " + plugins.getPlugins().size() + " plugin(s) running");
         startStackSampler();
     }
 
     /** Loads one more jar from the plugins dir after start (Probe's `load` hook; tools/api-probe.sh). */
     static java.util.function.Consumer<String> loader;
 
-    private static void loadJar(HostPluginManager plugins, File jar, String cacheDir) {
+    /** What RuneLite does in its main loop every game tick's time, logged in or not (Host.onEvent). */
+    private static net.runelite.client.task.Scheduler scheduler;
+    private static net.runelite.client.ui.overlay.infobox.InfoBoxManager infoBoxes;
+
+    /** RuneLite's own plugins, which host.jar holds: the rows of host/plugins/core.txt, `<class> [off <why>]`. */
+    private static void loadBuiltIn(PluginManager plugins) {
+        try (java.io.InputStream in = Host.class.getClassLoader().getResourceAsStream("core-plugins.txt")) {
+            for (String row : new String(readAll(in), "UTF-8").split("\n")) {
+                String[] f = row.trim().split("\\s+", 3);
+                if (f[0].isEmpty() || f[0].startsWith("#")) continue;
+                try {
+                    plugins.addBuiltIn(Class.forName("net.runelite.client.plugins." + f[0]).asSubclass(Plugin.class), f.length > 1 && f[1].equals("off"));
+                } catch (Throwable t) {
+                    Log.e(TAG, "built-in plugin " + f[0] + " not loaded", t);
+                }
+            }
+        } catch (java.io.IOException e) {
+            Log.e(TAG, "no built-in plugins", e);
+        }
+    }
+
+    /** A jar's own classes before the host's of the same name, so that it can bring a plugin the app also has built in. */
+    private static final class JarLoader extends DexClassLoader {
+        JarLoader(File jar, String cacheDir) { super(jar.getPath(), cacheDir, null, Host.class.getClassLoader()); }
+
+        @Override
+        protected Class<?> loadClass(String name, boolean resolve) throws ClassNotFoundException {
+            Class<?> c = findLoadedClass(name);
+            if (c == null && name.startsWith("net.runelite.client.plugins.")) {
+                try {
+                    c = findClass(name);
+                } catch (ClassNotFoundException e) {
+                    // the host's
+                }
+            }
+            return c != null ? c : super.loadClass(name, resolve);
+        }
+    }
+
+    private static void loadJar(PluginManager plugins, File jar, String cacheDir) {
         try {
             // Android 14+ refuses writable dex files; harmless before that.
             File copy = new File(cacheDir, jar.getName());
@@ -300,7 +343,7 @@ public final class Host {
                 copy.delete();
                 return;
             }
-            ClassLoader loader = new DexClassLoader(copy.getPath(), cacheDir, null, Host.class.getClassLoader());
+            ClassLoader loader = new JarLoader(copy, cacheDir);
             // Plugin classes are found by scanning the jar's class list (kept beside the dex
             // by tools/dex-plugin.sh) for @PluginDescriptor.
             try (ZipFile zip = new ZipFile(copy)) {
@@ -315,7 +358,7 @@ public final class Host {
                     if (name.isEmpty()) continue;
                     Class<?> c = loader.loadClass(name);
                     if (Plugin.class.isAssignableFrom(c) && c.isAnnotationPresent(PluginDescriptor.class)) {
-                        plugins.start(c.asSubclass(Plugin.class));
+                        plugins.addFromJar(c.asSubclass(Plugin.class));
                     }
                 }
             }
@@ -454,7 +497,7 @@ public final class Host {
         }
     }
 
-    /** HostPluginManager: startUp as on desktop's EDT (Edt.runAsEdtAtStartup). */
+    /** PluginManager: startUp as on desktop's EDT (Edt.runAsEdtAtStartup). */
     public static void runAsEdtAtStartup(java.util.concurrent.Callable<Void> r) throws Exception {
         Edt.runAsEdtAtStartup(r);
     }
@@ -651,6 +694,10 @@ public final class Host {
                 ((AndroidClient) client).drawMinimapTiles();
                 applyDrawListeners();
                 if (cycleStamp % 10 == 0) ((AndroidClient) client).applyMapDots();
+                if (cycleStamp % 30 == 0 && scheduler != null) {  // 600 ms, as desktop's Hooks.tick
+                    scheduler.tick();
+                    infoBoxes.cull();
+                }
                 Sidebar.onCycle();
                 try {
                     DevMenu.onCycle();

@@ -7,7 +7,6 @@ import java.io.FileInputStream;
 import java.io.FileOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
-import java.io.OutputStream;
 import java.lang.invoke.MethodHandles;
 import java.lang.reflect.Constructor;
 import java.lang.reflect.Method;
@@ -61,9 +60,12 @@ public class ConfigManager {
         try {
             File parent = file.getParentFile();
             if (parent != null) parent.mkdirs();
-            try (OutputStream out = new FileOutputStream(file)) {
+            File next = new File(file.getPath() + ".new");  // whole, then in place: an app that is killed here keeps its settings
+            try (FileOutputStream out = new FileOutputStream(next)) {
                 properties.store(out, "RuneLite plugin settings (group.key=value)");
+                out.getFD().sync();
             }
+            if (!next.renameTo(file)) throw new IOException("could not replace " + file);
         } catch (IOException e) {
             Log.e(TAG, "config save failed", e);
         }

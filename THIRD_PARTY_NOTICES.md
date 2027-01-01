@@ -34,7 +34,7 @@ Versions are the exact inputs of `host/build.sh` (`re/runelite/*.jar`) and `nati
 | stb_rect_pack, stb_textedit, stb_truetype (modified, bundled with Dear ImGui) | 1.01, 1.14, 1.26 | libosrsrl.so | MIT or public domain (Unlicense) | Copyright (c) 2017 Sean Barrett |
 | ProggyClean.ttf (Dear ImGui's embedded default font) | - | libosrsrl.so | MIT | Copyright (c) 2004, 2005 Tristan Grimmer |
 | LLVM libc++ / libc++abi (Android NDK r27d, linked statically) | NDK r27d | libosrsrl.so | Apache-2.0 WITH LLVM-exception | The LLVM project contributors |
-| RuneLite client (`net.runelite:client`, subset) | 1.13.1 | host.jar | BSD-2-Clause | Copyright (c) 2018, Adam <Adam@sigterm.info>, and the RuneLite contributors |
+| RuneLite client (`net.runelite:client`, subset) | 1.13.1 | host.jar | BSD-2-Clause | Copyright (c) 2018, Adam <Adam@sigterm.info>, and the RuneLite contributors (the plugins': "The core plugins built in") |
 | RuneLite API (`net.runelite:runelite-api`) | 1.13.1 | host.jar | BSD-2-Clause | as above |
 | RuneLite HTTP API (`net.runelite.arn:http-api`) | 1.2.25 | host.jar | BSD-2-Clause | as above |
 | RuneLite GPU bicubic shader (`bicubic.glsl`) | client 1.13.1 | host.jar | BSD-2-Clause | Copyright (c) 2019 logarrhythmic |
@@ -61,8 +61,8 @@ otherwise the same project's licence as distributed with another copy of it on t
 Android SDK build-tools NOTICE; SLF4J: the `META-INF/LICENSE.txt` of a later SLF4J release; JOpt Simple: the JDK's
 `legal/` notice for it). Most of the jars bundled here carry no licence file of their own.
 
-Not in the APK, so not listed: Plugin Hub and core plugin jars (pushed separately to the app's `files/plugins/`
-folder; each hub jar keeps its own LICENSE), `slf4j-simple`, ASM (used only at build time to rewrite bytecode),
+Not in the APK, so not listed: Plugin Hub jars (pushed separately to the app's `files/plugins/`
+folder; each keeps its own LICENSE), `slf4j-simple`, ASM (used only at build time to rewrite bytecode),
 FlatLaf and the other `re/hub-deps` jars (compile-only), OkHttp's public suffix data file (d8 drops jar resources;
 only the classes are dexed), and Dear ImGui's demo window (not compiled).
 
@@ -214,6 +214,451 @@ SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 `net/runelite/client/plugins/gpu/scale/bicubic.glsl` carries the same BSD-2-Clause text with the line
 "Copyright (c) 2019 logarrhythmic <https://github.com/logarrhythmic>".
+
+#### The core plugins built in
+
+The app starts with these of RuneLite's own plugins (`host/plugins/core.txt`). Their files carry the BSD-2-Clause text above, 43
+of them with "COPYRIGHT HOLDER" where it says "COPYRIGHT OWNER", each with its authors' notices. By package under
+`net.runelite.client.plugins`, as the headers of the client's published sources (`client-1.13.1-sources.jar`) have them:
+
+```text
+achievementdiary: Diary Requirements
+  Copyright (c) 2019 Abex
+  Copyright (c) 2018, Marshall <https://github.com/marshdevs>
+  Copyright (c) 2018, Adam <Adam@sigterm.info>
+  Copyright (c) 2019 William <https://github.com/monsterxsync>
+agility: Agility
+  Copyright (c) 2018, Alex Kolpa <https://github.com/AlexKolpa>
+  Copyright (c) 2018, Cas <https://github.com/casvandongen>
+  Copyright (c) 2018, Adam <Adam@sigterm.info>
+  Copyright (c) 2018, Seth <http://github.com/sethtroll>
+  Copyright (c) 2019, MrGroggle
+  Copyright (c) 2018, SomeoneWithAnInternetConnection
+ammo: Ammo
+  Copyright (c) 2019 Hydrox6 <ikada@protonmail.ch>
+antidrag: Anti Drag
+  Copyright (c) 2018, DennisDeV <https://github.com/DevDennis>
+attackstyles: Attack Styles
+  Copyright (c) 2017, honeyhoney <https://github.com/honeyhoney>
+bank: Bank
+  Copyright (c) 2018, TheLonelyDev <https://github.com/TheLonelyDev>
+  Copyright (c) 2018, Jeremy Plsek <https://github.com/jplsek>
+  Copyright (c) 2019, Hydrox6 <ikada@protonmail.ch>
+  Copyright (c) 2024, PhraZier <https://github.com/phrazier>
+  Copyright (c) 2018, Ron Young <https://github.com/raiyni>
+  Copyright (c) 2019, TheStonedTurtle <https://github.com/TheStonedTurtle>
+banktags: Bank Tags
+  Copyright (c) 2021, Adam <Adam@sigterm.info>
+  Copyright (c) 2018, Ron Young <https://github.com/raiyni>
+  Copyright (c) 2018, Adam <Adam@sigterm.info>
+  Copyright (c) 2018, Tomas Slusny <slusnucky@gmail.com>
+  Copyright (c) 2024, Adam <Adam@sigterm.info>
+  Copyright (c) 2024, sam <dasistkeinnamen@gmail.com>
+  Copyright (c) 2023, Adam <Adam@sigterm.info>
+barrows: Barrows Brothers
+  Copyright (c) 2018, Seth <http://github.com/sethtroll>
+  Copyright (c) 2018, Seth <Sethtroll3@gmail.com>
+boosts: Boosts Information
+  Copyright (c) 2018 Kamiel
+  Copyright (c) 2017, Seth <Sethtroll3@gmail.com>
+  Copyright (c) 2016-2017, Adam <Adam@sigterm.info>
+  Copyright (c) 2022, Adam <Adam@sigterm.info>
+  Copyright (c) 2018, Seth <http://github.com/sethtroll>
+bosstimer: Boss Timers
+  Copyright (c) 2016-2017, Cameron Moberg <Moberg@tuta.io>
+  Copyright (c) 2017, Adam <Adam@sigterm.info>
+cannon: Cannon
+  Copyright (c) 2016-2018, Seth <Sethtroll3@gmail.com>
+  Copyright (c) 2018, Adam <Adam@sigterm.info>
+  Copyright (c) 2018, Seth <https://github.com/sethtroll>
+chatchannel: Chat Channels
+  Copyright (c) 2018, trimbe <github.com/trimbe>
+  Copyright (c) 2017, Ron <https://github.com/raiyni>
+  Copyright (c) 2017, Devin French <https://github.com/devinfrench>
+  Copyright (c) 2019, Adam <Adam@sigterm.info>
+chatcommands: Chat Commands
+  Copyright (c) 2017, Adam <Adam@sigterm.info>
+  Copyright (c) 2017. l2-
+  Copyright (c) 2018, Adam <Adam@sigterm.info>
+  Copyright (c) 2021, Illya Myshakov <https://github.com/IllyaMyshakov>
+chatfilter: Chat Filter
+  Copyright (c) 2018, Magic fTail
+  Copyright (c) 2019, osrs-music-map <osrs-music-map@users.noreply.github.com>
+chathistory: Chat History
+  Copyright (c) 2018, TheStonedTurtle <https://github.com/TheStonedTurtle>
+  Copyright (c) 2018, Tomas Slusny <slusnucky@gmail.com>
+  Copyright (c) 2020, Anthony <https://github.com/while-loop>
+chatnotifications: Chat Notifications
+  Copyright (c) 2018, Hydrox6 <ikada@protonmail.ch>
+  Copyright (c) 2018, Adam <Adam@sigterm.info>
+cluescrolls: Clue Scroll
+  Copyright (c) 2018, Seth <http://github.com/sethtroll>
+  Copyright (c) 2018, Lotto <https://github.com/devLotto>
+  Copyright (c) 2019, Hydrox6 <ikada@protonmail.ch>
+  Copyright (c) 2016-2017, Seth <Sethtroll3@gmail.com>
+  Copyright (c) 2019, David <https://github.com/drahenshaw>
+  Copyright (c) 2018, Ron Young <https://github.com/raiyni>
+  Copyright (c) 2018, Morgan Lewis <https://github.com/MESLewis>
+  Copyright (c) 2020, Trevor <https://github.com/TrevorMartz>
+  Copyright (c) 2019, Twiglet1022 <https://github.com/Twiglet1022>
+  Copyright (c) 2018, Eadgars Ruse <https://github.com/Eadgars-Ruse>
+  Copyright (c) 2019, Jordan Atwood <nightfirecat@protonmail.com>
+  Copyright (c) 2018, Tomas Slusny <slusnucky@gmail.com>
+  Copyright (c) 2020, Jordan Atwood <jordan.atwood423@gmail.com>
+  Copyright (c) 2019 Hydrox6 <ikada@protonmail.ch>
+  Copyright (c) 2018 Abex
+  Copyright (c) 2018, Adam <Adam@sigterm.info>
+combatlevel: Combat Level
+  Copyright (c) 2018, Brett Middle <https://github.com/bmiddle>
+  Copyright (c) 2017, Devin French <https://github.com/devinfrench>
+  Copyright (c) 2019, Jordan Atwood <nightfirecat@protonmail.com>
+cooking: Cooking
+  Copyright (c) 2018, Joris K <kjorisje@gmail.com>
+  Copyright (c) 2018, Lasse <cronick@zytex.dk>
+  Copyright (c) 2019, Adam <Adam@sigterm.info>
+dailytaskindicators: Daily Task Indicator
+  Copyright (c) 2018, Infinitay <https://github.com/Infinitay>
+  Copyright (c) 2018, Shaun Dreclin <https://github.com/ShaunDreclin>
+  Copyright (c) 2018-2019, Shaun Dreclin <https://github.com/ShaunDreclin>
+dpscounter: DPS Counter
+  Copyright (c) 2020 Adam <Adam@sigterm.info>
+  Copyright (c) 2021, Jonathan Rousseau <https://github.com/JoRouss>
+emojis: Emojis
+  Copyright (c) 2019, Lotto <https://github.com/devLotto>
+  Copyright (c) 2025, Adam <Adam@sigterm.info>
+entityhider: Entity Hider
+  Copyright (c) 2018, Lotto <https://github.com/devLotto>
+examine: Examine
+  Copyright (c) 2017, Adam <Adam@sigterm.info>
+fairyring: Fairy Rings
+  Copyright (c) 2018, Yoav Ram <https://github.com/yoyo421>
+  Copyright (c) 2018, Infinitay <https://github.com/Infinitay>
+  Copyright (c) 2018 Abex
+  Copyright (c) 2017, Tyler <https://github.com/tylerthardy>
+fishing: Fishing
+  Copyright (c) 2017, Seth <Sethtroll3@gmail.com>
+  Copyright (c) 2018, Levi <me@levischuck.com>
+  Copyright (c) 2017, Adam <Adam@sigterm.info>
+  Copyright (c) 2018, Adam <Adam@sigterm.info>
+friendlist: Friend List
+  Copyright (c) 2021, Maciej <https://github.com/mlewicki12>
+  Copyright (c) 2018, Connor <contact@connor-parks.email>
+  Copyright (c) 2018, Adam <Adam@sigterm.info>
+friendnotes: Friend Notes
+  Copyright (c) 2018, Rheon <https://github.com/Rheon-D>
+  Copyright (c) 2018, Adam <Adam@sigterm.info>
+  Copyright (c) 2020, ThatGamerBlue <https://github.com/ThatGamerBlue>
+grandexchange: Grand Exchange
+  Copyright (c) 2023, LlemonDuck <napkinorton@gmail.com>
+  Copyright (c) 2019, Adam <Adam@sigterm.info>
+  Copyright (c) 2018, Seth <https://github.com/sethtroll>
+  Copyright (c) 2018, Jeremy Plsek <https://github.com/jplsek>
+  Copyright (c) 2018, Psikoi <https://github.com/psikoi>
+  Copyright (c) 2018, SomeoneWithAnInternetConnection
+  Copyright (c) 2017, Robbie <https://github.com/rbbi>
+  Copyright (c) 2020, Dennis <me@dennis.dev>
+  Copyright (c) 2023, Adam <Adam@sigterm.info>
+grounditems: Ground Items
+  Copyright (c) 2018, Tomas Slusny <slusnucky@gmail.com>
+  Copyright (c) 2018, Seth <https://github.com/sethtroll>
+  Copyright (c) 2017, Aria <aria@ar1as.space>
+  Copyright (c) 2018, Adam <Adam@sigterm.info>
+  Copyright (c) 2026, Adam <Adam@sigterm.info>
+  Copyright (c) 2020, dekvall <https://github.com/dekvall>
+  Copyright (c) 2021, Trevor <https://github.com/Trevor159>
+  Copyright (c) 2020, Hydrox6 <ikada@protonmail.ch>
+  Copyright (c) 2024, Moshe Ben-Zacharia <https://github.com/MosheBenZacharia>
+  Copyright (c) 2019, Abel Briggs <https://github.com/abelbriggs1>
+groundmarkers: Ground Markers
+  Copyright (c) 2019, Jordan Atwood <nightfirecat@protonmail.com>
+  Copyright (c) 2018, TheLonelyDev <https://github.com/TheLonelyDev>
+  Copyright (c) 2018, Adam <Adam@sigterm.info>
+  Copyright (c) 2019, Benjamin <https://github.com/genetic-soybean>
+  Copyright (c) 2021, Adam <Adam@sigterm.info>
+herbiboars: Herbiboar
+  Copyright (c) 2017, Tyler <https://github.com/tylerthardy>
+  Copyright (c) 2018, Kamiel
+  Copyright (c) 2020, dekvall <https://github.com/dekvall>
+  Copyright (c) 2020, Jordan <nightfirecat@protonmail.com>
+hiscore: HiScore
+  Copyright (c) 2018, Adam <Adam@sigterm.info>
+  Copyright (c) 2017, Adam <Adam@sigterm.info>
+  Copyright (c) 2018, Psikoi <https://github.com/psikoi>
+  Copyright (c) 2019, Bram91 <https://github.com/bram91>
+  Copyright (c) 2018, John Pettenger
+hunter: Hunter
+  Copyright (c) 2017, Robin Weymans <Robin.weymans@gmail.com>
+idlenotifier: Idle Notifier
+  Copyright (c) 2017, Devin French <https://github.com/devinfrench>
+  Copyright (c) 2016-2017, Abel Briggs
+  Copyright (c) 2017, Kronos <https://github.com/KronosDesign>
+implings: Implings
+  Copyright (c) 2018, Adam <Adam@sigterm.info>
+  Copyright (c) 2018, Mantautas Jurksa <https://github.com/Juzzed>
+  Copyright (c) 2017, Robin <robin.weymans@gmail.com>
+instancemap: Instance Map
+  Copyright (c) 2018, Kamiel
+  Copyright (c) 2017, Adam <Adam@sigterm.info>
+interacthighlight: Interact Highlight
+  Copyright (c) 2021, Adam <Adam@sigterm.info>
+inventorygrid: Inventory Grid
+  Copyright (c) 2018, Jeremy Plsek <https://github.com/jplsek>
+  Copyright (c) 2019, Adam <Adam@sigterm.info>
+inventorytags: Inventory Tags
+  Copyright (c) 2018 kulers
+  Copyright (c) 2022, Adam <Adam@sigterm.info>
+inventoryviewer: Inventory Viewer
+  Copyright (c) 2020, Matthew C <Chapman.L.Matthew@gmail.com>
+  Copyright (c) 2018 AWPH-I
+itemcharges: Item Charges
+  Copyright (c) 2017, Devin French <https://github.com/devinfrench>
+  Copyright (c) 2019, Aleios <https://github.com/aleios>
+  Copyright (c) 2020, Unmoon <https://github.com/unmoon>
+  Copyright (c) 2018, Hydrox6 <ikada@protonmail.ch>
+  Copyright (c) 2017, Seth <Sethtroll3@gmail.com>
+  Copyright (c) 2017, Mitchell <https://github.com/Mitchell-Kovacs>
+  Copyright (c) 2021, Adam <Adam@sigterm.info>
+itemidentification: Item Identification
+  Copyright (c) 2019, Hydrox6 <ikada@protonmail.ch>
+itemprices: Item Prices
+  Copyright (c) 2018 Charlie Waters
+itemstats: Item Stats
+  Copyright (c) 2016-2018, Adam <Adam@sigterm.info>
+  Copyright (c) 2022 Hydrox6 <ikada@protonmail.ch>
+  Copyright (c) 2018, Jordan Atwood <jordan.atwood423@gmail.com>
+  Copyright (c) 2018, Jos <Malevolentdev@gmail.com>
+  Copyright (c) 2018 Abex
+  Copyright (c) 2016-2019, Jordan Atwood <nightfirecat@protonmail.com>
+  Copyright (c) 2024 Macweese
+  Copyright (c) 2022, Jordan Atwood <nightfirecat@nightfirec.at>
+  Copyright (c) 2020 Adam <Adam@sigterm.info>
+  Copyright (c) 2020 MMagicala
+  Copyright (c) 2021, Tanlines <tanlines@outlook.com.au>
+  Copyright (c) 2019, Giovds <https://github.com/Giovds>
+  Copyright (c) 2016-2022, emerald000
+  Copyright (c) 2021, Jordan Atwood <nightfirecat@nightfirec.at>
+  Copyright (c) 2022, emerald000
+  Copyright (c) 2018, Adam <Adam@sigterm.info>
+  Copyright (c) 2024, Macweese
+keyremapping: Key Remapping
+  Copyright (c) 2018, Adam <Adam@sigterm.info>
+  Copyright (c) 2018, Abexlry <abexlry@gmail.com>
+logouttimer: Logout Timer
+  Copyright (c) 2022, Adam <Adam@sigterm.info>
+loottracker: Loot Tracker
+  Copyright (c) 2022, Adam <Adam@sigterm.info>
+  Copyright (c) 2019, Adam <Adam@sigterm.info>
+  Copyright (c) 2018, Psikoi <https://github.com/psikoi>
+  Copyright (c) 2018, Tomas Slusny <slusnucky@gmail.com>
+  Copyright (c) 2018, Adam <Adam@sigterm.info>
+  Copyright (c) 2020, Anthony <https://github.com/while-loop>
+  Copyright (c) 2019 Hydrox6 <ikada@protonmail.ch>
+  Copyright (c) 2023, Adam <Adam@sigterm.info>
+  Copyright (c) 2024, Adam <Adam@sigterm.info>
+menuentryswapper: Menu Entry Swapper
+  Copyright (c) 2020, Sam <dasistkeinnamen@gmail.com>
+  Copyright (c) 2018, Ethan <http://github.com/shmeeps>
+  Copyright (c) 2019, Rami <https://github.com/Rami-J>
+  Copyright (c) 2019, Adam <Adam@sigterm.info>
+  Copyright (c) 2018, Snakk <http://github.com/SnakkSnokk>
+  Copyright (c) 2018, Adam <Adam@sigterm.info>
+  Copyright (c) 2018, Kamiel
+  Copyright (c) 2020, Zach <https://github.com/zacharydwaller>
+  Copyright (c) 2020, Adam <Adam@sigterm.info>
+metronome: Metronome
+  Copyright (c) 2018, SomeoneWithAnInternetConnection
+  Copyright (c) 2018, oplosthee <https://github.com/oplosthee>
+minimap: Minimap
+  Copyright (c) 2018, Dreyri <https://github.com/Dreyri>
+mining: Mining
+  Copyright (c) 2020, Jordan Zomerlei <https://github.com/JZomerlei>
+  Copyright (c) 2019, Adam <Adam@sigterm.info>
+mousehighlight: Mouse Tooltips
+  Copyright (c) 2018, Morgan Lewis <https://github.com/MESLewis>
+  Copyright (c) 2017, Aria <aria@ar1as.space>
+music: Music
+  Copyright (c) 2019, Adam <Adam@sigterm.info>
+  Copyright (c) 2019, Anthony Chen <https://github.com/achencoms>
+  Copyright (c) 2020, Sean Dewar <https://github.com/seandewar>
+notes: Notes
+  Copyright (c) 2018 Charlie Waters
+  Copyright (c) 2018, Psikoi <https://github.com/psikoi>
+npchighlight: NPC Indicators
+  Copyright (c) 2018, Woox <https://github.com/wooxsolo>
+  Copyright (c) 2018, Tomas Slusny <slusnucky@gmail.com>
+  Copyright (c) 2018, James Swindle <wilingua@gmail.com>
+  Copyright (c) 2018, Adam <Adam@sigterm.info>
+npcunaggroarea: NPC Aggression Timer
+  Copyright (c) 2018, Woox <https://github.com/wooxsolo>
+  Copyright (c) 2024, Adam <Adam@sigterm.info>
+objectindicators: Object Markers
+  Copyright (c) 2020, dekvall <https://github.com/dekvall>
+  Copyright (c) 2018, Tomas Slusny <slusnucky@gmail.com>
+  Copyright (c) 2018, Adam <Adam@sigterm.info>
+opponentinfo: Opponent Information
+  Copyright (c) 2019, Sean Dewar <https://github.com/seandewar>
+  Copyright (c) 2018, Jordan Atwood <jordan.atwood423@gmail.com>
+  Copyright (c) 2016-2018, Adam <Adam@sigterm.info>
+  Copyright (c) 2018, Adam <Adam@sigterm.info>
+playerindicators: Player Indicators
+  Copyright (c) 2018, Tomas Slusny <slusnucky@gmail.com>
+  Copyright (c) 2019, Jordan Atwood <nightfirecat@protonmail.com>
+  Copyright (c) 2018, Kamiel <https://github.com/Kamielvf>
+poison: Poison
+  Copyright (c) 2018 Hydrox6 <ikada@protonmail.ch>
+prayer: Prayer
+  Copyright (c) 2018, Tomas Slusny <slusnucky@gmail.com>
+  Copyright (c) 2018, Chdata
+  Copyright (c) 2018, Raqes <j.raqes@gmail.com>
+  Copyright (c) 2018, Ethan <https://github.com/shmeeps>
+  Copyright (c) 2018, Forsco <https://github.com/forsco>
+  Copyright (c) 2017, Adam <Adam@sigterm.info>
+  Copyright (c) 2018, 2023, Adam <Adam@sigterm.info>
+puzzlesolver: Puzzle Solver
+  Copyright (c) 2018, Lotto <https://github.com/devLotto>
+  Copyright (c) 2018, Henke <https://github.com/henke96>
+  Copyright (c) 2018, Viktor <Viktor.horsmanheimo@teknik.io>
+  Copyright (c) 2018, Tomas Slusny <slusnucky@gmail.com>
+  Copyright (c) 2018, Adam <Adam@sigterm.info>
+  Copyright (c) 2018, Steffen Hauge <steffen.oerum.hauge@hotmail.com>
+questlist: Quest List
+  Copyright (c) 2019 Spudjb <https://github.com/spudjb>
+  Copyright (c) 2022 Adam <Adam@sigterm.info>
+randomevents: Random Events
+  Copyright (c) 2018, trimbe <github.com/trimbe>
+regenmeter: Regeneration Meter
+  Copyright (c) 2018 Abex
+  Copyright (c) 2019, Sean Dewar <https://github.com/seandewar>
+  Copyright (c) 2018, Abex
+  Copyright (c) 2018, Zimaya <https://github.com/Zimaya>
+  Copyright (c) 2017, Adam <Adam@sigterm.info>
+reportbutton: Report Button
+  Copyright (c) 2018, Cameron <https://github.com/noremac201>
+  Copyright (c) 2020, melky <https://github.com/melkypie>
+runecraft: Runecraft
+  Copyright (c) 2019 Hydrox6 <ikada@protonmail.ch>
+  Copyright (c) 2016-2018, Seth <Sethtroll3@gmail.com>
+  Copyright (c) 2025 Abex
+  Copyright (c) 2017, Seth <Sethtroll3@gmail.com>
+  Copyright (c) 2017, Adam <Adam@sigterm.info>
+runenergy: Run Energy
+  Copyright (c) 2018, Sean Dewar <https://github.com/seandewar>
+runepouch: Rune Pouch
+  Copyright (c) 2017, Tyler <https://github.com/tylerthardy>
+  Copyright (c) 2022, Adam <Adam@sigterm.info>
+  Copyright (c) 2017, Tyler <http://github.com/tylerthardy>
+screenmarkers: Screen Markers
+  Copyright (c) 2018, Kamiel, <https://github.com/Kamielvf>
+  Copyright (c) 2018, Adam <Adam@sigterm.info>
+  Copyright (c) 2018, Psikoi <https://github.com/psikoi>
+  Copyright (c) 2018, Jasper <Jasper0781@gmail.com>
+  Copyright (c) 2020, melky <https://github.com/melkypie>
+skillcalculator: Skill Calculator
+  Copyright (c) 2018, Kruithne <kruithne@gmail.com>
+  Copyright (c) 2018, Psikoi <https://github.com/psikoi>
+  Copyright (c) 2021, Jordan Atwood <nightfirecat@protonmail.com>
+  Copyright (c) 2024, DapperMickie <rustenhovenmick@gmail.com>
+slayer: Slayer
+  Copyright (c) 2017, Seth <Sethtroll3@gmail.com>
+  Copyright (c) 2018, Shaun Dreclin <shaundreclin@gmail.com>
+  Copyright (c) 2017, Tyler <https://github.com/tylerthardy>
+  Copyright (c) 2022, Adam <Adam@sigterm.info>
+  Copyright (c) 2018, Sam "Berry" Beresford <seb1g13@soton.ac.uk>
+smelting: Smelting
+  Copyright (c) 2019, Stephen <stepzhu@umich.edu>
+specialcounter: Special Attack Counter
+  Copyright (c) 2024, 1Defence
+  Copyright (c) 2024, Adam <Adam@sigterm.info>
+  Copyright (c) 2022, Hexagon <hexagon@fking.work>
+  Copyright (c) 2018, Raqes <j.raqes@gmail.com>
+  Copyright (c) 2020, Dylan <dylanhe@umich.edu>
+  Copyright (c) 2020, Jacob <jgozon@umich.edu>
+  Copyright (c) 2019, Trevor <https://github.com/15987632>
+spellbook: Spellbook
+  Copyright (c) 2024, Adam <Adam@sigterm.info>
+statusbars: Status Bars
+  Copyright (c) 2019, Jos <Malevolentdev@gmail.com>
+  Copyright (c) 2019, Rheon <https://github.com/Rheon-D>
+  Copyright (c) 2018, Jos <Malevolentdev@gmail.com>
+team: Team
+  Copyright (c) 2018 Sebastiaan <https://github.com/SebastiaanVanspauwen>
+  Copyright (c) 2017, Devin French <https://github.com/devinfrench>
+  Copyright (c) 2018, Mathieu Bernier <https://github.com/Matsyir>
+  Copyright (c) 2021, Adam <Adam@sigterm.info>
+tileindicators: Tile Indicators
+  Copyright (c) 2018, Tomas Slusny <slusnucky@gmail.com>
+timersandbuffs: Timers & Buffs
+  Copyright (c) 2024, YvesW <https://github.com/YvesW>
+  Copyright (c) 2019, winterdaze
+  Copyright (c) 2017, Seth <Sethtroll3@gmail.com>
+  Copyright (c) 2017, Adam <Adam@sigterm.info>
+  Copyright (c) 2018, Jordan Atwood <jordan.atwood423@gmail.com>
+timestamp: Chat Timestamps
+  Copyright (c) 2019, Tomas Slusny <slusnucky@gmail.com>
+  Copyright (c) 2018, Magic fTail
+  Copyright (c) 2018, Adam <Adam@sigterm.info>
+timetracking: Time Tracking
+  Copyright (c) 2018, Daniel Teo <https://github.com/takuyakanbr>
+  Copyright (c) 2020, Jake Wilson <https://github.com/jakewilson>
+  Copyright (c) 2018 Abex
+  Copyright (c) 2020, Hydrox6 <ikada@protonmail.ch>
+  Copyright (c) 2018, Psikoi <https://github.com/psikoi>
+  Copyright (c) 2022 LlemonDuck
+  Copyright (c) 2019, Koekkruimels <https://github.com/koekkruimels>
+  Copyright (c) 2020, melky <https://github.com/melkypie>
+  Copyright (c) 2020 Morgan Lewis
+  Copyright (c) 2018, NotFoxtrot <https://github.com/NotFoxtrot>
+  Copyright (c) 2019 Abex
+  Copyright (c) 2022, Adam <Adam@sigterm.info>
+  Copyright (c) 2021 Hannah Ryan <https://github.com/loldudester>
+virtuallevels: Virtual Levels
+  Copyright (c) 2019, Beau Mitchell <beaumitch@gmail.com>
+  Copyright (c) 2018, Joshua Filby <joshua@filby.me>
+  Copyright (c) 2018, Jordan Atwood <jordan.atwood423@gmail.com>
+wiki: Wiki
+  Copyright (c) 2020, Henry Darnell <hjdarnel@gmail.com>
+  Copyright (c) 2024 LlemonDuck
+  Copyright (c) 2024, Jayden Bailey <jayden@weirdgloop.org>
+  Copyright (c) 2024, Adam <Adam@sigterm.info>
+  Copyright (c) 2018 Abex
+woodcutting: Woodcutting
+  Copyright (c) 2019, Adam <Adam@sigterm.info>
+  Copyright (c) 2019, David <Dava96@github.com>
+  Copyright (c) 2017, Seth <Sethtroll3@gmail.com>
+  Copyright (c) 2018, Tomas Slusny <slusnucky@gmail.com>
+  Copyright (c) 2018, Adam <Adam@sigterm.info>
+  Copyright (c) 2021, Tal <https://github.com/talsk>
+worldmap: World Map
+  Copyright (c) 2020, melky <https://github.com/melkypie>
+  Copyright (c) 2020, Arman S <https://github.com/Rman887>
+  Copyright (c) 2018, Morgan Lewis <https://github.com/MESLewis>
+  Copyright (c) 2018, Torkel Velure <https://github.com/TorkelV>
+  Copyright (c) 2021, Adam <Adam@sigterm.info>
+  Copyright (c) 2018, Magic fTail
+  Copyright (c) 2020, dekvall <https://github.com/dekvall>
+  Copyright (c) 2025, coopermor <https://github.com/coopermor>
+  Copyright (c) 2018, Spedwards <https://github.com/Spedwards>
+  Copyright (c) 2019, Dava96 <https://github.com/Dava96>
+  Copyright (c) 2026, Sam Szotkowski <https://github.com/samszotkowski>
+  Copyright (c) 2019, Kyle Sergio <https://github.com/ksergio39>
+  Copyright (c) 2019, Bryce Altomare <https://github.com/Twinkiel0ver>
+  Copyright (c) 2019, Kyle Stead <http://github.com/kyle1elyk>
+xpdrop: XP Drop
+  Copyright (c) 2018, Cameron <https://github.com/noremac201>
+  Copyright (c) 2018, Cameron <https://github.com/noremac201>, SoyChai <https://github.com/SoyChai>
+  Copyright (c) 2023, Adam <Adam@sigterm.info>
+xpglobes: XP Globes
+  Copyright (c) 2017, Steve <steve.rs.dev@gmail.com>
+xptracker: XP Tracker
+  Copyright (c) 2018, Adam <Adam@sigterm.info>
+  Copyright (c) 2020, Dasgust <dasgust@gmail.com>
+  Copyright (c) 2018, Psikoi <https://github.com/psikoi>
+  Copyright (c) 2020, Anthony <https://github.com/while-loop>
+  Copyright (c) 2018, Jasper Ketelaar <Jasper0781@gmail.com>
+  Copyright (c) 2017, Cameron <moberg@tuta.io>
+  Copyright (c) 2018, Levi <me@levischuck.com>
+  Copyright (c) 2025, Adam <Adam@sigterm.info>
+```
 
 ### Hyllian's xBR-lv2 shader
 
