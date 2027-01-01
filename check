@@ -36,9 +36,9 @@ store() {  # re/: the store's inputs linked, what a build writes this checkout's
   mkdir -p re/host re/devtools-build
   for e in "$s"/*; do n=${e##*/}; case $n in host|build|out|apk|devtools|devtools-build) ;; *) ln -sfn "$e" "re/$n" ;; esac; done
   [ -d re/devtools/.git ] || git clone -q --shared "$s/devtools" re/devtools || cannot "the devtools clone of $s"
-  [ -e re/devtools-build/lombok-1.18.30.jar ] || ln -sfn "$s/devtools-build/lombok-1.18.30.jar" re/devtools-build/lombok-1.18.30.jar
   [ -d re/host/plugins-extra ] || cp -a "$s/host/plugins-extra" re/host/ || cannot "the plugins of $s"
 }
+jars() { tools/setup.sh jars > "$out/jars.log" 2>&1 || cannot "$(last jars)"; }   # the store lacks a row's jar when the row is new
 step() {  # step <name> <command>...: its log; 75 when a download or the host failed, not the tree
   local log=$out/$1.log; shift
   "$@" > "$log" 2>&1 && return 0
@@ -64,6 +64,12 @@ lint() {
   while IFS= read -r l; do
     fail "lint/fetch ${l#HEAD:} -> a row of tools/deps.txt, which tools/setup.sh fetches and verifies"
   done < <(git grep -nE '\b(curl|wget)\b.*\.jar\b' HEAD -- '*.sh' '*.py' ':!tools/setup.sh' | cut -c1-200)
+  # RuneLite's versions are written in tools/deps.txt alone: the next one is its rows and what the compiler then refuses.
+  # Only a digit, or a dot and a digit, beside one makes it another number: for 1.2.3, v1.2.3 and client_1.2.3.jar are it, 1.2.3.4 is not
+  local versions; versions=$(awk -F/ '$3 == "repo.runelite.net" {gsub(/\./, "\\.", $(NF-1)); print $(NF-1)}' tools/deps.txt | sort -u | paste -sd'|')
+  while IFS= read -r l; do
+    fail "lint/version ${l#HEAD:} -> tools/jars.sh names the jar, RuneLiteProperties the version"
+  done < <(git grep -nE "(^|[^0-9.]|(^|[^0-9])\.)($versions)($|[^0-9.]|\.($|[^0-9]))" HEAD -- ':!tools/deps.txt' | cut -c1-200)
   # the protocol document a release's notes link is of the build it repacks: its heading names that build, its packet rows are that build's
   local doc=docs/android-protocol.md build odd
   build=$(sed -n 's|.* \([0-9.]*\)/base\.apk$|\1|p' store.sha256)
@@ -86,6 +92,7 @@ native() {  # every address and offset native/ uses is a row of protmap/, and ea
 
 build() {
   store
+  jars
   pair
   [ ${#modulus} = 256 ] || cannot "no login modulus: set KEY_PAIR (a directory holding client.key) or MODULUS"
   . tools/env.sh
@@ -120,7 +127,7 @@ apk() {  # the one installable file a release attaches
   local abis; abis=$(unzip -Z1 "$apk" 'lib/*' | cut -d/ -f2 | sort -u | paste -sd' ')
   [ "$abis" = arm64-v8a ] || fail "apk/abi the APK holds libraries for '$abis' -> arm64-v8a alone"
   unzip -p "$apk" assets/THIRD_PARTY_NOTICES.md | cmp -s - THIRD_PARTY_NOTICES.md || fail "apk/notices the embedded notices are not THIRD_PARTY_NOTICES.md -> tools/repack.sh"
-  local rc=0 l; python3 -B tools/core_plugins.py "$apk" re/runelite/client-1.13.1.jar host/plugins/core.txt THIRD_PARTY_NOTICES.md > "$out/plugins.log" 2>&1 || rc=$?
+  local rc=0 l; python3 -B tools/core_plugins.py "$apk" "$(. tools/jars.sh; jar_of client)" host/plugins/core.txt THIRD_PARTY_NOTICES.md > "$out/plugins.log" 2>&1 || rc=$?
   case $rc in
     0) ;;
     1) while IFS= read -r l; do fail "apk/plugins $l"; done < "$out/plugins.log" ;;

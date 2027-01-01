@@ -7,7 +7,7 @@ import net.runelite.api.WorldType;
 /** Client.createWorld: a plain World record (World Hopper / Default World fill it in from the world list). */
 final class AndroidWorld implements World {
     private EnumSet<WorldType> types = EnumSet.noneOf(WorldType.class);
-    private int playerCount, location, index, id;
+    private int playerCount, location, id;
     private String activity = "", address = "";
 
     @Override public EnumSet<WorldType> getTypes() { return types; }
@@ -16,8 +16,6 @@ final class AndroidWorld implements World {
     @Override public void setPlayerCount(int n) { playerCount = n; }
     @Override public int getLocation() { return location; }
     @Override public void setLocation(int l) { location = l; }
-    @Override public int getIndex() { return index; }
-    @Override public void setIndex(int i) { index = i; }
     @Override public int getId() { return id; }
     @Override public void setId(int i) { id = i; }
     @Override public String getActivity() { return activity; }

@@ -85,7 +85,7 @@ public class ItemManager {
     /** True once RuneLite's price list has loaded (prices are live, not store values). */
     public static boolean hasLivePrices() { return itemPrices != null; }
 
-    // Desktop ItemManager.WORN_ITEMS (1.13.1 <clinit>): worn variant -> the tradeable item it prices as.
+    // Desktop ItemManager.WORN_ITEMS (its <clinit>): worn variant -> the tradeable item it prices as.
     private static final java.util.Map<Integer, Integer> WORN_ITEMS = new java.util.HashMap<>();
     static {
         int[] kv = {
@@ -179,9 +179,9 @@ public class ItemManager {
         return live != null ? live : p;
     }
 
-    /** Desktop prefers the wiki price when there is one. */
+    /** As desktop: a hardcore main world has a market of its own. */
     public long getWikiPrice(net.runelite.http.api.item.ItemPrice p) {
-        return p.getWikiPrice() > 0 ? p.getWikiPrice() : p.getPrice();
+        return client.getWorldType().contains(net.runelite.api.WorldType.HARDCORE_MAIN) ? p.getWikiPriceHcm() : p.getWikiPrice();
     }
 
     // Shared by every ItemManager instance (plugins get their own; desktop has one singleton).

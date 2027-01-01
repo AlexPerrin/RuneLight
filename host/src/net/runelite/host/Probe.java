@@ -96,9 +96,9 @@ final class Probe {
                 okhttp3.OkHttpClient http = net.runelite.client.RuneLite.getInjector().getInstance(okhttp3.OkHttpClient.class);
                 okhttp3.Request.Builder rb = new okhttp3.Request.Builder();
                 if (a[1].equals("get")) rb.url("https://static.runelite.net/npcs/npcs.min.json").head();
-                else if (a[1].equals("post")) rb.url("http://10.0.2.2:8080/netguard-test/runelite-1.13.1/loottracker")
+                else if (a[1].equals("post")) rb.url("http://10.0.2.2:8080/netguard-test/runelite/loottracker")
                         .post(okhttp3.RequestBody.create(okhttp3.MediaType.parse("application/json"), "[]"));
-                else rb.url("http://10.0.2.2:8080/netguard-test/runelite-1.13.1/xp/update?username=netguard-test");
+                else rb.url("http://10.0.2.2:8080/netguard-test/runelite/xp/update?username=netguard-test");
                 http.newCall(rb.build()).enqueue(new okhttp3.Callback() {
                     @Override public void onFailure(okhttp3.Call call, java.io.IOException e) { Log.i(TAG, "net " + kind + " failed: " + e.getMessage()); }
                     @Override public void onResponse(okhttp3.Call call, okhttp3.Response r) { Log.i(TAG, "net " + kind + " -> HTTP " + r.code()); r.close(); }

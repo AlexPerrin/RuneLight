@@ -20,13 +20,14 @@ import net.runelite.client.eventbus.EventBus;
 import net.runelite.client.events.WorldsFetch;
 import net.runelite.client.util.RunnableExceptionLogger;
 import net.runelite.http.api.worlds.World;
+import net.runelite.http.api.worlds.WorldRegion;
 import net.runelite.http.api.worlds.WorldResult;
 import net.runelite.http.api.worlds.WorldType;
 import okhttp3.HttpUrl;
 import okhttp3.OkHttpClient;
 
 /**
- * RuneLite 1.13.1's WorldService (same fetch: api.runelite.net worlds.js through WorldClient, first run at
+ * RuneLite's WorldService (same fetch: api.runelite.net worlds.js through WorldClient, first run at
  * start, then every 10 minutes while logged in), plus the world the client is on.
  *
  * The api world list holds Jagex's worlds only, so a private world (the test server's 255) isn't in
@@ -187,7 +188,7 @@ public class WorldService
 			.types(types)
 			.address(own != null && own.getAddress() != null ? own.getAddress() : "")
 			.activity(activity)
-			.location(own != null ? own.getLocation() : 0)
+			.region(WorldRegion.fromLocationId(own != null ? own.getLocation() : 0))
 			.players(own != null ? own.getPlayerCount() : 0)
 			.build();
 	}

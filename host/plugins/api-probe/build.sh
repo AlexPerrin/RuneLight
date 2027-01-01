@@ -4,12 +4,12 @@
 # net.runelite.api interface in the shipped runelite-api jar). Never part of the default plugin set.
 set -euo pipefail
 ROOT=$(cd "$(dirname "$0")/../../.." && pwd)
-RL=$ROOT/re/runelite
-API=$RL/runelite-api-1.13.1.jar
+. "$ROOT/tools/jars.sh"
+API=$(jar_of runelite-api)
 SRC=$ROOT/host/plugins/api-probe
 OUT=$SRC/build
 rm -rf "$OUT" && mkdir -p "$OUT/classes"
-CP=$(ls "$RL"/*.jar | grep -v slf4j-simple | tr '\n' ':')
+CP=$(IFS=:; echo "${HOST_JARS[*]}")
 javac --release 11 -nowarn -cp "$CP" -d "$OUT/classes" $(find "$SRC/src" -name '*.java')
 {
     echo "# $(basename "$API") sha256 $(sha256sum "$API" | cut -c1-16)"

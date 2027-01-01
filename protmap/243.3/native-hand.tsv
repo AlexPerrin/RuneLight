@@ -73,5 +73,16 @@ game.cpp	kTouchesDown	off	0x40e9e4	objdump: the touch struct Client+0x40e9d0 +0x
 game.cpp	kPointerX	off	0x40ea10	objdump: the touch struct Client+0x40e9d0 +0x40, set to -1 by the reset 0x3f9838 once no finger is down (0x3f9904 stp q0, q0, [x0, #64])
 game.cpp	kPointerY	off	0x40ea20	objdump: the touch struct Client+0x40e9d0 +0x50, by the same store as kPointerX (0x3f9904)
 game.cpp	kPointerOverScene	off	0x40ea33	objdump: the touch struct Client+0x40e9d0 +0x63, set by the interface pass where the pointer is over the viewport (0x4550c4 strb w8, [x24, #115]), cleared by the reset 0x3f9838 (0x3f98d0), which the idle state leaves early (0x3f98c8)
+game.cpp	kServerAmbient	off	0x2f20	objdump: the ctx AMBIENTSOUND_START's and _STOP's cases pass (0x44d218 bl 0x4ba124, 0x44db80 bl 0x4ba2ec: x0 = Client +0x2f20)
+game.cpp	kServerAmbientDef	off	0x2f38	objdump: ctx +0x18, the definition of the shared_ptr at ctx +0x10 that stop 0x4ba2ec zeroes (0x4ba71c stp xzr, xzr, [x19, #16])
+game.cpp	kAmbientDefLoops	off	0x10	Ghidra: the definition getDef 0x674100 builds: u64 count +0x10, int32* ids +0x18 (accessors 0x674ec8, 0x674ed0)
+game.cpp	kAmbientDefRandoms	off	0x20	Ghidra: the definition getDef 0x674100 builds: the vector at +0x20 (accessors 0x674edc, 0x674eec)
+game.cpp	kRandomSoundSize	off	0x20	Ghidra: an element of that vector: u64 count +8, int32* ids +0x10, delays +0x18, +0x1c (update 0x4baca4 reads them)
+game.cpp	kAmbientStartArg	off	0x22c8	objdump: AMBIENTSOUND_START's case passes the byte at *(Client +0x22c8) +0x14dc as start's w3 (before 0x44d218)
+game.cpp	kAmbientStartFlag	off	0x14dc	objdump: as kAmbientStartArg
+game.cpp	kAmbientDefGet	text	0x674100	objdump: called at 0x44d1ec with the packet's id, the shared_ptr through x8
+game.cpp	kAmbientDefRelease	text	0x4751f0	Ghidra: AMBIENTSOUND_START's case hands it the shared_ptr last
+game.cpp	kServerAmbientStart	text	0x4ba124	objdump: called at 0x44d218 (ctx, shared_ptr*, fade, byte)
+game.cpp	kServerAmbientStop	text	0x4ba2ec	objdump: called at 0x44db80 (ctx, fade)
 game.cpp	kFontGlyphArrays	off	0x440	Ghidra: the font's constructor 0x7841c8 fills four int arrays at +0x440, +0x458, +0x470, +0x488 (widths, heights, lefts, tops), which its text drawing 0x78a7c4 reads by character
 game.cpp	kDrawFonts	off	0x415050	tools/agent.py on a phone: four font pointers 0x10 apart; the advances of +0x0, +0x10, +0x20 are those of the fonts 494, 495, 496 that 0x445508 gives, and their glyph arrays are filled

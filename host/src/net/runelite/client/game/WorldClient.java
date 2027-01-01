@@ -18,9 +18,8 @@ import okhttp3.Request;
 import okhttp3.Response;
 
 /**
- * RuneLite 1.13.1's WorldClient (same GET of worlds.js), reading what the api sends today: types and region are names, and
- * a name http-api 1.2.25 lacks is left out of its world. RuneLite's own parsing puts a null for it into the world's EnumSet,
- * which throws and loses the whole list, and reads the region from a number the answer no longer has.
+ * RuneLite's WorldClient (same GET of worlds.js), but a world type or region that the api names and our http-api lacks is left
+ * out of its world: RuneLite's own parsing puts a null for the type into the world's EnumSet, which throws and loses the whole list.
  */
 public class WorldClient
 {
@@ -90,21 +89,19 @@ public class WorldClient
 					}
 				}
 			}
-			return World.builder().id(id).types(known).address(address).activity(activity).location(location(region)).players(players).build();
+			return World.builder().id(id).types(known).address(address).activity(activity).region(named(region)).players(players).build();
 		}
 	}
 
-	/** The number World.getRegion() turns back into the named region; -1, no region, for a name WorldRegion lacks. */
-	private static int location(String region)
+	private static WorldRegion named(String region)
 	{
-		for (int i = 0; i < 32; i++)
+		for (WorldRegion r : WorldRegion.values())
 		{
-			WorldRegion r = WorldRegion.valueOf(i);
-			if (r != null && r.name().equals(region))
+			if (r.name().equals(region))
 			{
-				return i;
+				return r;
 			}
 		}
-		return -1;
+		return null;
 	}
 }
