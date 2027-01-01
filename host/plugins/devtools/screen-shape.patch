@@ -1,0 +1,61 @@
+--- a/README.md
++++ b/README.md
+@@ -264,6 +264,7 @@ listed — use `item_action`/`invoke_menu_action` for those deliberately.
+ | `diff_state` | Diff live state against a stored snapshot — returns only changed fields |
+ | `run_batch` | Execute an ordered list of tool calls in one request, per-step ok/error |
+ | `compare_screenshot` | Store a screenshot region as a labelled baseline, then diff later captures — `changedPixels`, `changedPct`, `diffBounds`, `thresholdPct` pass/fail |
++| `screen_shape` | Mobile: the insets of a phone of another shape (rounded corners, cutout, gesture edges), and what of the client's own lies under them |
+ | `get_spawn_history` | NPC spawn/despawn/transform events — boss phase changes, respawn verification |
+ | `get_loot_history` | Ground-item spawned/despawned events — deterministic drop-table evidence |
+ | `get_overhead_history` | NPC/player overhead text events — phase-change announcements |
+--- a/src/main/java/com/openrune/devtools/McpTools.java
++++ b/src/main/java/com/openrune/devtools/McpTools.java
+@@ -209,6 +209,16 @@ class McpTools
+ 	{
+ 		// ---- inspection ----
+ 
++		register("screen_shape",
++			"Give the mobile's window the insets of a phone of another shape and read what of the client's own (buttons, menu, plugin overlays) then lies under a rounded corner, a cutout or a gesture edge. Pixels; no args = the phone's own shape. Mobile only.",
++			schema(props(
++				"corner", "integer", "Radius of the four rounded corners",
++				"cutoutLeft", "integer", "Width of a camera cutout at the left edge",
++				"cutoutRight", "integer", "Width of a camera cutout at the right edge",
++				"gesture", "integer", "Depth of the system's gesture edge on all four sides",
++				"menu", "boolean", "Open the plugin menu (default: closed)")),
++			args -> textResult(screenShape(args)));
++
+ 		register("screenshot",
+ 			"Capture a PNG of the game canvas. No args = full canvas. Crop with componentId (single widget), interfaceId (whole interface, tight), or x/y/width/height (region).",
+ 			schema(props(
+@@ -1298,6 +1308,31 @@ class McpTools
+ 
+ 	// --- tools ---
+ 
++	/** The Android host's own: its DevScreen does it, no class of RuneLite's. */
++	private JsonObject screenShape(JsonObject args) throws Exception
++	{
++		Class<?> host;
++		try
++		{
++			host = Class.forName("net.runelite.host.DevScreen", true, client.getClass().getClassLoader());
++		}
++		catch (ClassNotFoundException e)
++		{
++			throw new IllegalArgumentException("screen_shape is the mobile's: this client has no such screen");
++		}
++		java.lang.reflect.Method shape = host.getDeclaredMethod("shape", int.class, int.class, int.class, int.class, boolean.class);
++		shape.setAccessible(true);
++		try
++		{
++			return new com.google.gson.JsonParser().parse((String) shape.invoke(null, optInt(args, "corner", 0), optInt(args, "cutoutLeft", 0),
++				optInt(args, "cutoutRight", 0), optInt(args, "gesture", 0), args.has("menu") && args.get("menu").getAsBoolean())).getAsJsonObject();
++		}
++		catch (java.lang.reflect.InvocationTargetException e)
++		{
++			throw new IllegalStateException(String.valueOf(e.getCause()), e.getCause());
++		}
++	}
++
+ 	private JsonObject screenshot(JsonObject args) throws Exception
+ 	{
+ 		Rectangle crop = resolveCrop(args);

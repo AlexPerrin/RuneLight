@@ -285,9 +285,6 @@ final class OverlayRenderer {
                     case TOOLTIP:
                         at = new Point(0, 0);
                         break;
-                    case DETACHED:
-                        at = new Point(BORDER, BORDER);
-                        break;
                     default:
                         at = snap(cursor, pos, bounds, size);
                         break;
@@ -318,6 +315,7 @@ final class OverlayRenderer {
     // last frame's size, as RuneLite does.
     private static Point snap(Map<OverlayPosition, Point> cursor, OverlayPosition pos, Rectangle last, Dimension size) {
         Point c = cursor.get(pos);
+        Rectangle safe = SafeArea.of(size);
         if (c == null) {
             switch (pos) {
                 case TOP_RIGHT: {
@@ -353,29 +351,33 @@ final class OverlayRenderer {
                 case TOP_LEFT: {
                     // The mobile chatbox and the left button column fill the desktop top-left
                     // corner: stack these down from the chatbox's bottom-left corner instead.
-                    // Start right of the host's RL/Shift toggle (native overlay.cpp: x 0, buttons 56/720
-                    // of the screen height wide plus window padding), which the stack reaches lower down
+                    // Start right of the host's RL/Shift toggle (native overlay.cpp: buttons 56/720
+                    // of the screen height wide plus window padding, from the safe area's left), which the stack reaches lower down
                     // (Barrows' brothers panel was under it, gen 22).
                     Rectangle chat = chatBounds();
-                    int toggleRight = Math.round(size.height * 56f / 720f) + 8;
+                    int toggleRight = safe.x + Math.round(size.height * 56f / 720f) + 8;
                     c = chat != null ? new Point(Math.max(chat.x, toggleRight) + BORDER, chat.y + chat.height + BORDER)
                         : new Point(LEFT_COLUMN + BORDER, BORDER);
                     break;
                 }
                 default: c = new Point(BORDER, BORDER); break;
             }
+            c.x = Math.max(safe.x + BORDER, Math.min(c.x, safe.x + safe.width - BORDER));
+            c.y = Math.max(safe.y + BORDER, Math.min(c.y, safe.y + safe.height - BORDER));
             cursor.put(pos, c);
         }
-        int w = last != null ? last.width : 0, h = last != null ? last.height : 0;
+        int w = last != null ? last.width : 0, h = last != null ? last.height : 0, x = c.x, y = c.y;
         switch (pos) {
             case TOP_RIGHT:
-            case CANVAS_TOP_RIGHT: return new Point(c.x - w, c.y);
-            case TOP_CENTER: return new Point(c.x - w / 2, c.y);
-            case BOTTOM_LEFT: return new Point(c.x, c.y - h);
-            case BOTTOM_RIGHT: return new Point(c.x - w, c.y - h);
-            case ABOVE_CHATBOX_RIGHT: return new Point(c.x - w, c.y);
-            default: return new Point(c.x, c.y);
+            case CANVAS_TOP_RIGHT:
+            case ABOVE_CHATBOX_RIGHT: x -= w; break;
+            case TOP_CENTER: x -= w / 2; break;
+            case BOTTOM_LEFT: y -= h; break;
+            case BOTTOM_RIGHT: x -= w; y -= h; break;
+            default: break;
         }
+        // one that reaches past the safe area from its anchor moves into it
+        return new Point(Math.max(safe.x, Math.min(x, safe.x + safe.width - w)), Math.max(safe.y, Math.min(y, safe.y + safe.height - h)));
     }
 
     /** Width of the mobile UI's left button column in UI-canvas units (measured on screenshots). */

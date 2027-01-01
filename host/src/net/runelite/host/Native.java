@@ -381,6 +381,10 @@ final class Native {
     static native Object[] enumDef(int id);
     /** UI thread: offers a touch to the overlay; true if the overlay takes it (the game won't see it). */
     static native boolean overlayTouch(int action, float x, float y);
+    /** Shares of the surface's width and height at its left, top, right and bottom where the overlay places nothing (SafeArea). */
+    static native void overlaySafe(float left, float top, float right, float bottom);
+    /** Surface pixels {x0, y0, x1, y1} of the RL and Shift buttons, the open sidebar and the plugin menu, 0s for one not shown; then the frames drawn. */
+    static native float[] overlayRects();
     /**
      * NPCs as of the last client cycle: {int[] packed, String[] names}, where packed holds
      * {index, id, localX, localY, worldX, worldY} per NPC: local is the drawn position, world the server's tile.

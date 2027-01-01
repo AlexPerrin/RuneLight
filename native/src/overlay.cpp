@@ -3,6 +3,7 @@
 #include <sys/system_properties.h>
 #include <algorithm>
 #include <chrono>
+#include <cmath>
 #include <cstdlib>
 #include <atomic>
 #include <mutex>
@@ -38,6 +39,11 @@ std::mutex g_mutex;
 std::unordered_map<EGLContext, ContextState> g_states;
 
 std::atomic<int> g_screen_w{0}, g_screen_h{0};
+std::atomic<float> g_unsafe[4];  // left, top, right, bottom shares of the surface to keep off (overlay_set_safe)
+std::atomic<uint32_t> g_frames{0};
+
+ImVec2 safe_min(float w, float h) { return ImVec2(ceilf(g_unsafe[0] * w - 0.01f), ceilf(g_unsafe[1] * h - 0.01f)); }
+ImVec2 safe_max(float w, float h) { return ImVec2(w - ceilf(g_unsafe[2] * w - 0.01f), h - ceilf(g_unsafe[3] * h - 0.01f)); }
 
 // Double buffer for plugin overlay frames. The producer fills `back` without the lock
 // (only it touches back), then overlay_publish swaps under the lock.
@@ -175,10 +181,11 @@ void sidebar_frame(int w, int h) {
     bool tapped = io.MouseDragMaxDistanceSqr[0] < 24.0f * 24.0f;  // a tap, not a scroll drag
     float unit = h / 720.0f;
     bool open = g_sb_open;
+    const ImVec2 lo = safe_min(w, h), hi = safe_max(w, h);
     if (!open) {
         ImVec2 size(56 * unit, 40 * unit);
         // Between the mobile gameframe's chat buttons and its hotkeys (601:41, 601:40), covering neither.
-        ImGui::SetNextWindowPos(ImVec2(0, h * 0.28f), ImGuiCond_Always);
+        ImGui::SetNextWindowPos(ImVec2(lo.x, h * 0.28f), ImGuiCond_Always);
         ImGui::SetNextWindowBgAlpha(0.55f);
         ImGui::Begin("##rltoggle", nullptr, ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_AlwaysAutoResize |
                      ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoFocusOnAppearing);
@@ -196,8 +203,8 @@ void sidebar_frame(int w, int h) {
     }
     store_rect(g_toggle_rect, ImVec2(0, 0), ImVec2(0, 0));
     float width = std::min(w * 0.34f, 420 * unit);
-    ImGui::SetNextWindowPos(ImVec2(0, 0), ImGuiCond_Always);
-    ImGui::SetNextWindowSize(ImVec2(width, (float)h), ImGuiCond_Always);
+    ImGui::SetNextWindowPos(lo, ImGuiCond_Always);
+    ImGui::SetNextWindowSize(ImVec2(width, hi.y - lo.y), ImGuiCond_Always);
     ImGui::SetNextWindowBgAlpha(0.88f);
     ImGui::Begin("##rlsidebar", nullptr, ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoMove);
     if (ImGui::Button("Close") && tapped) g_sb_open = false;
@@ -343,7 +350,7 @@ void sidebar_frame(int w, int h) {
 }
 
 // The plugin entries strip; a tap queues event (3, index) for Sidebar.java.
-void plugin_menu_frame(int h, bool tapped) {
+void plugin_menu_frame(int sw, int h, bool tapped) {
     std::vector<std::string> labels;
     float x, y, w, ch;
     {
@@ -356,18 +363,22 @@ void plugin_menu_frame(int h, bool tapped) {
         return;
     }
     float s = h / ch;  // canvas units -> screen pixels
-    ImGui::SetNextWindowPos(ImVec2(x * s, y * s), ImGuiCond_Always);
-    ImGui::SetNextWindowSize(ImVec2(w * s, 0), ImGuiCond_Always);
+    const float row = 25 * s * 0.8f;
+    const ImGuiStyle& style = ImGui::GetStyle();
+    const ImVec2 size(w * s, labels.size() * (row + style.ItemSpacing.y) - style.ItemSpacing.y + 2 * style.WindowPadding.y);
+    const ImVec2 lo = safe_min(sw, h), hi = safe_max(sw, h);
+    ImGui::SetNextWindowPos(ImVec2(std::max(lo.x, std::min(x * s, hi.x - size.x)), std::max(lo.y, std::min(y * s, hi.y - size.y))), ImGuiCond_Always);
+    ImGui::SetNextWindowSize(size, ImGuiCond_Always);
     ImGui::SetNextWindowBgAlpha(0.92f);
     ImGui::PushStyleColor(ImGuiCol_WindowBg, ImVec4(0.29f, 0.25f, 0.19f, 1.0f));
     ImGui::PushStyleColor(ImGuiCol_Border, ImVec4(0.0f, 0.0f, 0.0f, 1.0f));
     ImGui::Begin("##rlmenu", nullptr, ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoSavedSettings |
-                 ImGuiWindowFlags_NoMove | ImGuiWindowFlags_AlwaysAutoResize | ImGuiWindowFlags_NoFocusOnAppearing);
+                 ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoFocusOnAppearing);
     std::vector<int> events;
     for (size_t i = 0; i < labels.size(); i++) {
         std::string id = labels[i] + "##pm" + std::to_string(i);
         ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(0.0f, 1.0f, 1.0f, 1.0f));
-        if (ImGui::Selectable(id.c_str(), false, 0, ImVec2(0, 25 * s * 0.8f)) && tapped) {
+        if (ImGui::Selectable(id.c_str(), false, 0, ImVec2(0, row)) && tapped) {
             events.push_back(3);
             events.push_back(static_cast<int>(i));
         }
@@ -467,6 +478,20 @@ ContextState& state_for(EGLContext ctx, int height) {
 void overlay_screen_size(int* width, int* height) {
     *width = g_screen_w;
     *height = g_screen_h;
+}
+
+void overlay_set_safe(float left, float top, float right, float bottom) {
+    const float v[4] = {left, top, right, bottom};
+    for (int i = 0; i < 4; i++) g_unsafe[i] = v[i];
+}
+
+void overlay_rects(float out[13]) {
+    for (int i = 0; i < 4; i++) {
+        out[i] = g_toggle_rect[i];
+        out[4 + i] = g_window_rect[i];
+        out[8 + i] = g_pm_rect[i];
+    }
+    out[12] = static_cast<float>(g_frames % (1u << 24));
 }
 
 uint8_t* overlay_back_buffer(int width, int height) {
@@ -577,7 +602,7 @@ void overlay_frame(EGLDisplay display, EGLSurface surface) {
     ImGui_ImplOpenGL3_NewFrame();
     ImGui::NewFrame();
     sidebar_frame(w, h);
-    plugin_menu_frame(h, io.MouseDragMaxDistanceSqr[0] < 24.0f * 24.0f);
+    plugin_menu_frame(w, h, io.MouseDragMaxDistanceSqr[0] < 24.0f * 24.0f);
     if (update_plugin_texture(st)) {
         ImDrawList* bg = ImGui::GetBackgroundDrawList();
         bg->AddCallback(premultiplied_blend, nullptr);
@@ -587,7 +612,7 @@ void overlay_frame(EGLDisplay display, EGLSurface surface) {
     if (g_sb_open) goto render;
     if (int mode = debug_window_mode()) {
         bool full = mode == 2;
-        ImGui::SetNextWindowPos(ImVec2(16, 16), ImGuiCond_Always);
+        ImGui::SetNextWindowPos(safe_min(w, h), ImGuiCond_Always);
         ImGui::SetNextWindowBgAlpha(full ? 0.6f : 0.4f);
         ImGui::Begin("osrsrl", nullptr,
                      ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_AlwaysAutoResize | ImGuiWindowFlags_NoInputs);
@@ -617,6 +642,7 @@ void overlay_frame(EGLDisplay display, EGLSurface surface) {
 render:
     ImGui::Render();
     ImGui_ImplOpenGL3_RenderDrawData(ImGui::GetDrawData());
+    g_frames++;
 
     glBindFramebuffer(GL_DRAW_FRAMEBUFFER, prev_fbo);
 }
