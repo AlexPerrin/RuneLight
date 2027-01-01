@@ -29,8 +29,6 @@ namespace {
 // current-context pointer is process-global, hence the mutex.
 struct ContextState {
     ImGuiContext* imgui = nullptr;
-    GLuint plugin_tex = 0;
-    uint64_t plugin_seq = 0;  // frame uploaded into plugin_tex
     std::chrono::steady_clock::time_point last_frame = std::chrono::steady_clock::now();
     uint64_t frames = 0;
 };
@@ -39,13 +37,7 @@ std::mutex g_mutex;
 std::unordered_map<EGLContext, ContextState> g_states;
 
 std::atomic<int> g_screen_w{0}, g_screen_h{0};
-// The picture over the finished frame, premultiplied RGBA; the drawing thread writes it, each context uploads it once.
-std::mutex g_frame_mutex;
-std::vector<uint8_t> g_front;
-int g_front_w = 0, g_front_h = 0;
-uint64_t g_front_seq = 0;
-
-// The game's interface buffer while a layer of the scene is drawn into it; the drawing thread's.
+// The game's interface buffer while a layer is drawn into it; the drawing thread's.
 struct Target { uint32_t* pixels = nullptr; int width = 0, height = 0; };
 Target g_target;
 
@@ -79,30 +71,6 @@ void blend(const uint8_t* picture, int stride) {
             to[x] = over(a << 24 | r << 16 | g << 8 | b, to[x]);
         }
     }
-}
-
-// The bitmap is premultiplied; ImGui's backend blends with SRC_ALPHA.
-void premultiplied_blend(const ImDrawList*, const ImDrawCmd*) { glBlendFuncSeparate(GL_ONE, GL_ONE_MINUS_SRC_ALPHA, GL_ONE, GL_ONE_MINUS_SRC_ALPHA); }
-
-// Uploads the newest plugin frame into this context's texture; false if none is shown.
-bool update_plugin_texture(ContextState& st) {
-    std::lock_guard lock(g_frame_mutex);
-    if (g_front_w <= 0) return false;
-    if (st.plugin_seq != g_front_seq) {
-        if (!st.plugin_tex) {
-            glGenTextures(1, &st.plugin_tex);
-            glBindTexture(GL_TEXTURE_2D, st.plugin_tex);
-            glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
-            glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
-            glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
-            glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
-        }
-        glBindTexture(GL_TEXTURE_2D, st.plugin_tex);
-        glPixelStorei(GL_UNPACK_ALIGNMENT, 4);
-        glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA, g_front_w, g_front_h, 0, GL_RGBA, GL_UNSIGNED_BYTE, g_front.data());
-        st.plugin_seq = g_front_seq;
-    }
-    return true;
 }
 
 // Our own debug window is drawn only when asked: `setprop debug.osrsrl.overlay 1` shows a compact
@@ -155,23 +123,8 @@ void overlay_draw(int layer, uint32_t* pixels, int width, int height) {
     g_target = {};
 }
 
-void overlay_picture(int layer, const uint8_t* picture, int width, int height, int stride) {
-    if (layer != kOverGame) {
-        if (g_target.pixels && width == g_target.width && height == g_target.height) blend(picture, stride);
-        return;
-    }
-    const size_t row = static_cast<size_t>(width) * 4;
-    std::lock_guard lock(g_frame_mutex);
-    bool same = width == g_front_w && height == g_front_h;
-    if (!same) g_front.resize(row * height);
-    for (int y = 0; y < height; y++) {
-        uint8_t* to = g_front.data() + y * row;
-        if (same && !memcmp(to, picture + static_cast<size_t>(y) * stride, row)) continue;
-        memcpy(to, picture + static_cast<size_t>(y) * stride, row);
-        g_front_seq++;
-    }
-    g_front_w = width;
-    g_front_h = height;
+void overlay_picture(const uint8_t* picture, int width, int height, int stride) {
+    if (g_target.pixels && width == g_target.width && height == g_target.height) blend(picture, stride);
 }
 
 void overlay_context_gone(EGLContext context) {
@@ -198,6 +151,8 @@ void overlay_frame(EGLDisplay display, EGLSurface surface) {
 
     g_screen_w = w;
     g_screen_h = h;
+    const int mode = debug_window_mode();
+    if (!mode) return;
 
     std::lock_guard lock(g_mutex);
     ContextState& st = state_for(ctx, h);
@@ -215,13 +170,7 @@ void overlay_frame(EGLDisplay display, EGLSurface surface) {
 
     ImGui_ImplOpenGL3_NewFrame();
     ImGui::NewFrame();
-    if (update_plugin_texture(st)) {
-        ImDrawList* bg = ImGui::GetBackgroundDrawList();
-        bg->AddCallback(premultiplied_blend, nullptr);
-        bg->AddImage(static_cast<ImTextureID>(st.plugin_tex), ImVec2(0, 0), ImVec2((float)w, (float)h));
-        bg->AddCallback(ImDrawCallback_ResetRenderState, nullptr);
-    }
-    if (int mode = debug_window_mode()) {
+    {
         bool full = mode == 2;
         ImGui::SetNextWindowPos(ImVec2(16, 16), ImGuiCond_Always);
         ImGui::SetNextWindowBgAlpha(full ? 0.6f : 0.4f);

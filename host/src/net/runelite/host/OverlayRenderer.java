@@ -2,7 +2,6 @@ package net.runelite.host;
 
 import android.graphics.Bitmap;
 import android.graphics.Canvas;
-import android.graphics.Rect;
 import android.util.Log;
 import java.awt.Dimension;
 import java.awt.Point;
@@ -19,8 +18,7 @@ import net.runelite.client.ui.overlay.OverlayPosition;
 
 /**
  * Draws registered overlays into a Bitmap on the game thread, in each frame, when the game has drawn
- * what lies under them, and hands it to libosrsrl: the two scene layers it blends in before the game
- * draws its interfaces, the rest over the finished frame (overlay.h).
+ * what lies under them, and hands it to libosrsrl, which blends it into the game's own picture (overlay.h).
  *
  * Plugins see the game's UI canvas (canvasSize()); the bitmap is that size and the GPU scales
  * it up to the screen.
@@ -28,10 +26,9 @@ import net.runelite.client.ui.overlay.OverlayPosition;
 final class OverlayRenderer {
     private static final float FALLBACK_HEIGHT = 503f;
     private static final int BORDER = 5, PADDING = 2;
-    /** What is drawn at one time, as on desktop: above the scene, above what is over the heads, and over the game's frame. */
+    /** What is drawn at one time, as on desktop: above the scene, above what is over the heads, and above the interfaces, under the game's menu. */
     private static final OverlayLayer[][] PICTURES = {
         {OverlayLayer.ABOVE_SCENE}, {OverlayLayer.UNDER_WIDGETS}, {OverlayLayer.ABOVE_WIDGETS, OverlayLayer.ALWAYS_ON_TOP}};
-    private static final int OVER_GAME = 2;
 
     private final OverlayManager overlays;
     private Bitmap bitmap;
@@ -118,13 +115,10 @@ final class OverlayRenderer {
         net.runelite.api.Client client = Host.client();
         boolean loggedIn = client != null && client.getGameState() == net.runelite.api.GameState.LOGGED_IN
             && client.getLocalPlayer() != null;
-        boolean overGame = picture == OVER_GAME, drawn = overGame && !CustomSpriteWidgets.isEmpty();
-        for (OverlayLayer layer : PICTURES[picture]) drawn |= !overlays.getLayer(layer).isEmpty();
+        boolean drawn = false;
+        for (OverlayLayer layer : PICTURES[picture]) drawn |= layer == OverlayLayer.ABOVE_WIDGETS && !CustomSpriteWidgets.isEmpty() || !overlays.getLayer(layer).isEmpty();
         Dimension size = loggedIn && drawn ? canvasSize() : new Dimension(0, 0);
-        if (size.width <= 0) {
-            if (overGame) Native.overlayPicture(picture, null);
-            return;
-        }
+        if (size.width <= 0) return;
         if (bitmap == null || bitmap.getWidth() != size.width || bitmap.getHeight() != size.height) {
             bitmap = Bitmap.createBitmap(size.width, size.height, Bitmap.Config.ARGB_8888);
             canvas = new Canvas(bitmap);
@@ -138,16 +132,10 @@ final class OverlayRenderer {
     }
 
     private void draw(int picture, Dimension size) {
-        boolean overGame = picture == OVER_GAME;
         bitmap.eraseColor(0);
-        // The game draws its long-press menu on top of everything; no overlay may cover it.
-        java.awt.Rectangle menu = overGame ? AndroidMenu.bounds() : null;
         try {
             for (OverlayLayer layer : PICTURES[picture]) {
-                // The layer's root Graphics is created inside the clip: CanvasGraphics restores the canvas
-                // to its own save count, which would otherwise drop the clip.
                 int save = canvas.save();
-                if (menu != null) canvas.clipOutRect(new Rect(menu.x, menu.y, menu.x + menu.width, menu.y + menu.height));
                 CanvasGraphics root = new CanvasGraphics(canvas);
                 root.setRenderingHint(RenderingHints.KEY_TEXT_ANTIALIASING, RenderingHints.VALUE_TEXT_ANTIALIAS_ON);
                 if (layer == OverlayLayer.ABOVE_WIDGETS) CustomSpriteWidgets.draw(root);
@@ -162,7 +150,7 @@ final class OverlayRenderer {
         } finally {
             net.runelite.client.ui.overlay.outline.ModelOutlineRenderer.target = null;
         }
-        Native.overlayPicture(picture, bitmap);
+        Native.overlayPicture(bitmap);
     }
 
     private void renderLayer(CanvasGraphics root, OverlayLayer layer, Dimension size) {

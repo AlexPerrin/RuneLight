@@ -1701,17 +1701,12 @@ jintArray n_screen_size(JNIEnv* env, jclass) {
     return arr;
 }
 
-// A null picture empties the layer.
-void n_overlay_picture(JNIEnv* env, jclass, jint layer, jobject bitmap) {
+void n_overlay_picture(JNIEnv* env, jclass, jobject bitmap) {
     AndroidBitmapInfo info{};
     void* pixels = nullptr;
-    if (!bitmap) {
-        overlay_picture(layer, nullptr, 0, 0, 0);
-        return;
-    }
     if (AndroidBitmap_getInfo(env, bitmap, &info) != ANDROID_BITMAP_RESULT_SUCCESS || info.format != ANDROID_BITMAP_FORMAT_RGBA_8888 ||
         AndroidBitmap_lockPixels(env, bitmap, &pixels) != ANDROID_BITMAP_RESULT_SUCCESS) return;
-    overlay_picture(layer, static_cast<const uint8_t*>(pixels), static_cast<int>(info.width), static_cast<int>(info.height), static_cast<int>(info.stride));
+    overlay_picture(static_cast<const uint8_t*>(pixels), static_cast<int>(info.width), static_cast<int>(info.height), static_cast<int>(info.stride));
     AndroidBitmap_unlockPixels(env, bitmap);
 }
 
@@ -2207,7 +2202,7 @@ const JNINativeMethod kNatives[] = {
     {"sceneRemoveGameObject", "(IIIJ)Z", reinterpret_cast<void*>(n_scene_remove_game_object)},
     {"sceneRemoveTile", "(IIIZ)Z", reinterpret_cast<void*>(n_scene_remove_tile)},
     {"typeParam", "(III)Ljava/lang/Object;", reinterpret_cast<void*>(n_type_param)},
-    {"overlayPicture", "(ILandroid/graphics/Bitmap;)V", reinterpret_cast<void*>(n_overlay_picture)},
+    {"overlayPicture", "(Landroid/graphics/Bitmap;)V", reinterpret_cast<void*>(n_overlay_picture)},
     {"message", "(I)[Ljava/lang/String;", reinterpret_cast<void*>(n_message)},
     {"npcs", "()[Ljava/lang/Object;", reinterpret_cast<void*>(n_npcs)},
     {"menuEntries", "()[Ljava/lang/Object;", reinterpret_cast<void*>(n_menu_entries)},

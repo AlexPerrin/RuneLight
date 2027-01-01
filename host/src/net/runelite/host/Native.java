@@ -466,8 +466,8 @@ final class Native {
     static native boolean setCameraFocal(int axis, int value);
     /** {width, height} of the game surface in pixels (0 before the first frame). */
     static native int[] screenSize();
-    /** The picture of the layer the game draws now: 0 above the scene, 1 under the widgets, 2 over its frame, which alone stays until the next; null empties it. */
-    static native void overlayPicture(int layer, android.graphics.Bitmap picture);
+    /** The picture of the layer that is drawn now (Host's DRAW_LAYER), blended into the game's interface buffer. */
+    static native void overlayPicture(android.graphics.Bitmap picture);
     /** Players as of the last cycle: {int[] packed, String[] names}, packed = {index, local, localX, localY, worldX, worldY}, positions as npcs()'. */
     static native Object[] players();
     /** Item ids then quantities (2 x slots) of an inventory as of the last cycle, or null. */

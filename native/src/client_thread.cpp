@@ -12,7 +12,6 @@
 
 #include "game.h"
 #include "log.h"
-#include "overlay.h"
 
 namespace client_thread {
 namespace {
@@ -485,7 +484,6 @@ DrawFn g_orig_draw = nullptr;
 void hook_draw(void* self, bool whole, float part) {
     post({EventType::BeforeRender});
     g_orig_draw(self, whole, part);
-    draw_layer(kOverGame);
 }
 
 }  // namespace

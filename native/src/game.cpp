@@ -32,7 +32,7 @@ void install_minimap_hook();
 void install_minimap_click_hook();
 void install_fire_hook();
 void install_wheel_hook();
-void install_scene_layer_hooks();
+void install_layer_hooks();
 void install_spot_anim_hook();
 void install_state_write_hooks();
 namespace {
@@ -203,7 +203,7 @@ bool init() {
             install_minimap_click_hook();
             install_fire_hook();
             install_wheel_hook();
-            install_scene_layer_hooks();
+            install_layer_hooks();
             install_spot_anim_hook();
             install_state_write_hooks();
             return true;
@@ -4872,7 +4872,7 @@ void install_wheel_hook() {
 }
 
 // The Client's draw of a frame (client, whether all is drawn anew, the part of a cycle passed), its vtable's slot 6. The game's frame function
-// first calls doCycle as often as cycles have passed, which may be not at all, and swaps after the draw.
+// first calls doCycle as often as cycles have passed, which may be not at all; its render thread swaps later.
 constexpr uintptr_t kDrawFrame = 0x42a67c;
 uintptr_t draw_frame() { return g_build ? g_base + kDrawFrame : 0; }
 
@@ -4880,15 +4880,19 @@ uintptr_t draw_frame() { return g_build ? g_base + kDrawFrame : 0; }
 // with kDrawViewport(client, x, y, w, h, component), its only caller: the scene on the GPU, then with kDrawOverheads(client, WorldView,
 // top) and what follows it the health bars, chat and arrows over the heads. It places the frame's camera before the scene (docs/offsets.md
 // "camera pitch, yaw"), so nothing of the scene can be projected earlier. All that is not the scene goes into one software buffer
-// (docs/offsets.md "Interface buffer"), which every later component is drawn over.
+// (docs/offsets.md "Interface buffer"), which every later component is drawn over. After the last of them, before the buffer goes to the GPU,
+// kDrawMenu(menu manager, renderer) draws the tap's cross and the long-press menu: RuneLite's layers above the widgets go before it.
 namespace {
-constexpr uintptr_t kDrawViewport = 0x45a748, kDrawOverheads = 0x45e1a8;
+constexpr uintptr_t kDrawViewport = 0x45a748, kDrawOverheads = 0x45e1a8, kDrawMenu = 0x55b6d8;
 constexpr uint32_t kDrawViewportCode[4] = {0x6db63bef, 0x6d0133ed, 0x6d022beb, 0x6d0323e9};
 constexpr uint32_t kDrawOverheadsCode[4] = {0xd101c3ff, 0xa9027bfd, 0xa90367fa, 0xa9045ff8};
+constexpr uint32_t kDrawMenuCode[4] = {0xd10583ff, 0xa9107bfd, 0xa9116ffc, 0xa91267fa};
+using DrawMenuFn = void (*)(uintptr_t, uintptr_t);
 using DrawViewportFn = void (*)(uintptr_t, int, int, int, int, int);
 using DrawOverheadsFn = void (*)(uintptr_t, uintptr_t, int);
 DrawViewportFn g_draw_viewport = nullptr;
 DrawOverheadsFn g_draw_overheads = nullptr;
+DrawMenuFn g_draw_menu = nullptr;
 bool g_scene_drawn = false;  // the drawing thread's: the scene is, what is over the heads is not yet
 
 void draw_layer(uintptr_t c, int layer) {
@@ -4911,14 +4915,21 @@ void hook_draw_viewport(uintptr_t c, int x, int y, int w, int h, int component) 
     g_scene_drawn = false;
     draw_layer(c, kUnderWidgets);
 }
+
+void hook_draw_menu(uintptr_t manager, uintptr_t renderer) {
+    if (uintptr_t c = client()) draw_layer(c, kAboveWidgets);
+    g_draw_menu(manager, renderer);
+}
 }  // namespace
 
-void install_scene_layer_hooks() {
+void install_layer_hooks() {
     g_draw_overheads = reinterpret_cast<DrawOverheadsFn>(
         inline_hook(g_base + kDrawOverheads, kDrawOverheadsCode, reinterpret_cast<void*>(hook_draw_overheads)));
     if (g_draw_overheads) g_draw_viewport = reinterpret_cast<DrawViewportFn>(
         inline_hook(g_base + kDrawViewport, kDrawViewportCode, reinterpret_cast<void*>(hook_draw_viewport)));
-    LOGI("game: scene layer hooks %s", g_draw_viewport ? "installed" : "FAILED");
+    if (g_draw_viewport) g_draw_menu = reinterpret_cast<DrawMenuFn>(
+        inline_hook(g_base + kDrawMenu, kDrawMenuCode, reinterpret_cast<void*>(hook_draw_menu)));
+    LOGI("game: overlay layer hooks %s", g_draw_menu ? "installed" : "FAILED");
 }
 
 void install_scene_load_hook() {
