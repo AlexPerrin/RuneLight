@@ -216,7 +216,7 @@ final class DevScreen {
 
     /** A plugin's mark under the words of an npc near the player, which it keeps saying them: the game draws the words, the plugin the mark. */
     private static final class Mark extends Overlay {
-        static final int UNDER = 8, SIDE = 5;
+        static final int UNDER = 8, SIDE = 5, WIDE = 20, TALL = 10;   // the words' size
         private int index = -1;
         volatile int drawn, missed;
         private int last;
@@ -243,7 +243,7 @@ final class DevScreen {
             net.runelite.api.Point p = net.runelite.api.Perspective.localToCanvas(c, npc.getLocalLocation().getX(), npc.getLocalLocation().getY(),
                 net.runelite.api.Perspective.getFootprintTileHeight(c, npc.getLocalLocation(), c.getTopLevelWorldView().getPlane(), npc.getFootprintSize())
                     - npc.getAnimationHeightOffset() - npc.getLogicalHeight());
-            int frame = Native.frameCount();
+            int frame = Host.frame;
             if (drawn++ > 0) missed += Math.max(0, frame - last - 1);
             last = frame;
             if (p == null) return null;
@@ -267,7 +267,8 @@ final class DevScreen {
             if ((p >> 16 & 255) < 230 || (p >> 8 & 255) < 230 || (p & 255) > 40) continue;   // the words' yellow: no torch or shirt has it
             x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y);
         }
-        return x1 < 0 ? null : new double[] {(x0 + x1) / 2.0 - mx, (y0 + y1) / 2.0 - my, mx};
+        boolean whole = Math.abs(x1 - x0 + 1 - Mark.WIDE) <= 1 && Math.abs(y1 - y0 + 1 - Mark.TALL) <= 1;   // not half behind a widget or other words
+        return !whole ? null : new double[] {(x0 + x1) / 2.0 - mx, (y0 + y1) / 2.0 - my, mx};
     }
 
     /**
@@ -306,16 +307,16 @@ final class DevScreen {
         } finally {
             Host.overlayManager().remove(mark);
         }
-        int off = 0;
+        JSONArray off = new JSONArray();
         double worst = 0, least = rest[2], most = rest[2];
         for (double[] at : seen) {
             double by = Math.max(Math.abs(at[0] - rest[0]), Math.abs(at[1] - rest[1]));
-            if (by > 3) off++;
+            if (by > 3) off.put(new JSONArray(at));
             worst = Math.max(worst, by);
             least = Math.min(least, at[2]);
             most = Math.max(most, at[2]);
         }
-        return new JSONObject().put("layer", name).put("turned", seen.size() >= 6 && most - least >= 20).put("offMark", off).put("missed", missed)
+        return new JSONObject().put("layer", name).put("turned", seen.size() >= 6 && most - least >= 20).put("offMark", off.length()).put("off", off).put("missed", missed)
             .put("worst", Math.round(worst * 10) / 10.0).put("frames", frames).put("seen", seen.size()).put("drawn", drawn)
             .put("across", Math.round(most - least)).put("rest", new JSONArray(new double[] {rest[0], rest[1]})).toString();
     }

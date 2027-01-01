@@ -118,7 +118,9 @@ public final class Host {
     private static long fpsWindowStart;
     private static int fpsFrames;
     static volatile int fps;
+    static int frame;  // game thread: the one that is drawn now
     private static void noteFrame() {
+        frame++;
         long now = android.os.SystemClock.uptimeMillis();
         if (fpsWindowStart == 0) fpsWindowStart = now;
         fpsFrames++;
