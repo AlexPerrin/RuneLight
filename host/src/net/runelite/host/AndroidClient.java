@@ -863,40 +863,9 @@ public class AndroidClient extends ClientStub {
 
     // --- camera and viewport (the viewport is the whole logical overlay canvas) ---
 
-    /**
-     * Projection scale fitted to on-screen NPC positions at the default zoom: 285 for a 720-high
-     * canvas (docs/offsets.md), scaled to the canvas height. The zoom field isn't mapped yet.
-     */
-    static volatile int scaleOverride = -1;
-
-    @Override public int getCameraX() { return Math.round(getCameraFpX()); }
-    @Override public int getCameraY() { return Math.round(getCameraFpY()); }
-    @Override public int getCameraZ() { return Math.round(getCameraFpZ()); }
-
-    /**
-     * Experimental (`setprop debug.osrsrl.eyeback D`): moves the reported camera back by D units
-     * along the view axis. Perspective's depth then gains D while the lateral terms stay, which tests
-     * whether the game's eye sits behind its camera position (the fitted scale only matches at one depth).
-     */
-    private float eyeBack;
-    private long eyeCheckedAt;
-    private float eyeBack() {
-        long now = android.os.SystemClock.uptimeMillis();
-        if (now - eyeCheckedAt > 1000) {
-            eyeCheckedAt = now;
-            try { String v = Native.property("debug.osrsrl.eyeback"); eyeBack = v.isEmpty() ? 0 : Float.parseFloat(v); }
-            catch (NumberFormatException ignored) {}
-        }
-        return eyeBack;
-    }
-    private float eyeOffset(int axis) {
-        float d = eyeBack();
-        if (d == 0) return 0;
-        int[] cam = cam();
-        double pitch = cam[3] * Math.PI * 2 / 16384, yaw = cam[4] * Math.PI * 2 / 16384;
-        double[] f = {-Math.sin(yaw) * Math.cos(pitch), Math.cos(yaw) * Math.cos(pitch), Math.sin(pitch)};
-        return (float) (-d * f[axis]);
-    }
+    @Override public int getCameraX() { return cam()[0]; }
+    @Override public int getCameraY() { return cam()[1]; }
+    @Override public int getCameraZ() { return cam()[2]; }
     @Override public int getCameraPitch() { return cam()[3]; }
     @Override public int getCameraYaw() { return cam()[4]; }
     // Targets (+0x8949c/+0x894a0): the game eases pitch/yaw towards them (a swipe moves the targets).
@@ -916,34 +885,21 @@ public class AndroidClient extends ClientStub {
                 + " (now " + java.util.Arrays.toString(cam()) + ")");
     }
     @Override public net.runelite.api.CameraFocusableEntity getCameraFocusEntity() { return getLocalPlayer(); }
-    @Override public float getCameraFpX() { return cam()[0] + eyeOffset(0); }
-    @Override public float getCameraFpY() { return cam()[1] + eyeOffset(1); }
-    @Override public float getCameraFpZ() { return cam()[2] + eyeOffset(2); }
+    @Override public float getCameraFpX() { return cam()[0]; }
+    @Override public float getCameraFpY() { return cam()[1]; }
+    @Override public float getCameraFpZ() { return cam()[2]; }
     @Override public float getCameraFpPitch() { return (float) (getCameraPitch() * Math.PI * 2 / 16384); }
     @Override public float getCameraFpYaw() { return (float) (getCameraYaw() * Math.PI * 2 / 16384); }
-    private long scaleCheckedAt;
-
-    @Override
-    public int getScale() {
-        long now = System.currentTimeMillis();
-        if (now - scaleCheckedAt > 1000) {  // `setprop debug.osrsrl.scale N` overrides, for calibration
-            scaleCheckedAt = now;
-            try {
-                String v = Native.property("debug.osrsrl.scale");
-                scaleOverride = v.isEmpty() ? -1 : Integer.parseInt(v);
-            } catch (NumberFormatException ignored) {
-            }
-        }
-        if (scaleOverride > 0) return scaleOverride;
+    /** As the desktop client's viewportZoom: zoom * viewport height / 334; before the game has set one, its default zoom (285 on a 720-high canvas). */
+    @Override public int getScale() {
         int[] z = gameViewport();
-        // As the desktop client's viewportZoom: zoom * viewport height / 334.
         return z != null ? z[0] * z[4] / 334 : Math.round(285f * getViewportHeight() / 720f);
     }
 
     /**
      * The game's 3D viewport in UI canvas pixels: {zoom, x, y, width, height} from Client +0x46d4 and
      * +0x4720..+0x472c (0x5561e8, RuneLite's viewportZoom/viewport bounds; follows the zoom settings
-     * and pinch zoom). Null while unset; `setprop debug.osrsrl.scale N` still wins for getScale.
+     * and pinch zoom). Null while unset.
      */
     private int[] gameViewport() {
         int stamp = Host.cycleStamp;
@@ -954,8 +910,9 @@ public class AndroidClient extends ClientStub {
         }
         return (int[]) viewportCache[0];
     }
-    // Camera and viewport are read once per client cycle: Perspective calls the getters per vertex
-    // (NPC model hulls), and a JNI read each time took the game to ~0 fps with many NPCs highlighted.
+    // Camera and viewport are read once per client cycle. Perspective calls their getters for every vertex of a
+    // model hull, so a getter only returns what was read: no native call, no property, no clock (a read of it is
+    // a system call on some phones). The API probe holds getCameraX/Y/Z and getScale to that (ApiProbePlugin "projection").
     private int viewportStamp = -1, cameraStamp = -1;
     private Object[] viewportCache;
     private int[] cameraCache;
