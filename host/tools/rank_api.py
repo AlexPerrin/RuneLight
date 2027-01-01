@@ -1,13 +1,15 @@
 #!/usr/bin/env python3
 # Rank RuneLite API interface methods called by core plugins that the host doesn't implement.
-# usage: python3 host/tools/rank_api.py [N]   (needs re/runelite/client-1.13.1.jar and re/host/classes from host/build.sh)
+# usage: python3 host/tools/rank_api.py [N]   (needs the jars of tools/deps.txt and re/host/classes from host/build.sh)
 #        python3 host/tools/rank_api.py N --jars a.jar b.jar   (Plugin Hub class jars, e.g. re/hub-build/*.jar;
 #        a jar's plugin name is its file name)
 # Counts, per API method, the core plugins (client jar) that call it and the host doesn't implement
 # (matched by method name against non-stub host classes, so overloads count as implemented).
 import subprocess, re, zipfile, collections, os, sys
-R='/home/alex/osrs-plugins-reverse/re'
-jar=R+'/runelite/client-1.13.1.jar'
+ROOT=os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+R=ROOT+'/re'
+jar_of=lambda a: subprocess.run(['bash','-c','. "$0/tools/jars.sh" && jar_of "$1"',ROOT,a],stdout=subprocess.PIPE,text=True,check=True).stdout.strip()
+jar=jar_of('client')
 calls=collections.defaultdict(set)  # (iface,method,desc) -> plugins
 def scan(jar, prefix, fixed=None):
     z=zipfile.ZipFile(jar)
@@ -38,7 +40,7 @@ for line in out.splitlines():
     m=re.search(r' (\w+)\(',line)
     if m: impl.add(m.group(1))
 # api default methods (implemented by the API itself)
-api=R+'/runelite/runelite-api-1.13.1.jar'
+api=jar_of('runelite-api')
 ifaces=sorted({k[0] for k in calls})
 defaults=set()
 for i in range(0,len(ifaces),200):

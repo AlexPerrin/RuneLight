@@ -164,7 +164,7 @@ final class ChatChannels {
     }
 
     // --- events: desktop posts them from the channel packets; here the channels are diffed once per
-    // game tick (before GameTick). Joining posts FriendsChatChanged(true) / ClanChannelChanged, then a
+    // game tick (before GameTick). Joining posts FriendsChatSync(true) / ClanChannelChanged, then a
     // joined event per member already there, as the full channel arrives in one update on desktop.
     // Verified 2026-10-17 gen 25 (Chat Channel's join/leave messages for both).
     private static final int[] CLAN_SLOTS = {-1, 0, 1};  // guest, ClanID.CLAN, ClanID.GROUP_IRONMAN
@@ -172,7 +172,7 @@ final class ChatChannels {
     private static final Clan[] lastClan = new Clan[CLAN_SLOTS.length];
 
     private static final Class<?>[] EVENTS = {
-        net.runelite.api.events.FriendsChatChanged.class, net.runelite.api.events.FriendsChatMemberJoined.class,
+        net.runelite.api.events.FriendsChatSync.class, net.runelite.api.events.FriendsChatMemberJoined.class,
         net.runelite.api.events.FriendsChatMemberLeft.class, net.runelite.api.events.ClanChannelChanged.class,
         net.runelite.api.events.ClanMemberJoined.class, net.runelite.api.events.ClanMemberLeft.class,
     };
@@ -187,8 +187,8 @@ final class ChatChannels {
         lastFc = fc;
         if ((was == null) != (fc == null) || (was != null && !was.name.equals(fc.name))) {
             if (was != null) for (FcMember m : was.members) bus.post(new net.runelite.api.events.FriendsChatMemberLeft(m));
-            if (was != null) bus.post(new net.runelite.api.events.FriendsChatChanged(false));
-            if (fc != null) bus.post(new net.runelite.api.events.FriendsChatChanged(true));
+            if (was != null) bus.post(new net.runelite.api.events.FriendsChatSync(false));
+            if (fc != null) bus.post(new net.runelite.api.events.FriendsChatSync(true));
             was = null;
         }
         if (fc != null) {

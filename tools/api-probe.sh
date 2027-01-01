@@ -8,7 +8,7 @@
 # pushes it to plugins/, has the running host load it (`debug.osrsrl.set 'load api-probe.jar <n>'`), waits for its
 # report, pulls it to <out-dir>/api-probe.tsv, removes the jar and the report from the device by name and prints one
 # line: pass / denominator. The denominator is every abstract method of every net.runelite.api interface in
-# re/runelite/runelite-api-1.13.1.jar, less the interfaces the report's header lists as excluded.
+# the runelite-api jar tools/deps.txt pins, less the interfaces the report's header lists as excluded.
 #
 # The state the rows need is set up here, no human step:
 #  - a friend whose presence changes while the probe waits (PendingLogin; Nameable/ChatPlayer from the list): a
@@ -121,7 +121,7 @@ dummies() { dt list_npcs | python3 -c 'import json,sys; print(*[n["index"] for n
 dummy() { npc=$(dummies | tr ' ' '\n' | grep -vxF "${dummies0:-none}" | head -1); [ -n "$npc" ]; }   # the one this run spawned, not an earlier run's that is about to despawn
 stopped() { ! alive || [ -n "$(plog 'stopNow returned')" ]; }
 waits_modal() { [ -n "$(plog 'closeInterface waits')" ]; }   # the probe has every instance it waited for and is at its last rows
-took_modal() { [[ $(plog '' | tail -1) != *"closeInterface waits"* ]]; }   # it closes the modal the tick it sees it: too short to look for
+took_modal() { [[ $(plog '' | tail -1) != *"closeInterface waits"* ]]; }   # it closes the modal the tick after it sees it: too short to look for
 plog() { adb logcat -d -v brief -T "$mark" 2>/dev/null | tr -d '\r' | grep -F "api-probe: $1" || true; }
 
 alive || { echo "api-probe: $PKG is not running on $ANDROID_SERIAL (start it and log in first)"; exit 1; }

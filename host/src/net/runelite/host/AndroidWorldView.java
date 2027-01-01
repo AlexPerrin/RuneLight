@@ -31,6 +31,9 @@ public class AndroidWorldView extends WorldViewStub {
 
     @Override public int getId() { return net.runelite.api.WorldView.TOPLEVEL; }  // 0 in API 1.13
     @Override public boolean isTopLevel() { return true; }
+    /** The game's ambient (loc) sound list. */
+    final AmbientSounds ambientSounds = new AmbientSounds(this);
+    @Override public net.runelite.api.Deque<net.runelite.api.AmbientSoundEffect> getAmbientSoundEffects() { return ambientSounds; }
     /** The main camera; the top level has no entity transform, so its canvas projection is the same. */
     @Override public net.runelite.api.Projection getMainWorldProjection() { return AndroidRender.PROJECTION; }
     /**

@@ -168,6 +168,12 @@ public final class Host {
         final net.runelite.client.config.ConfigManager configManager = new net.runelite.client.config.ConfigManager(
                 new File(new File(pluginDir).getParentFile(), "settings.properties"), bus::post);
         final PluginManager plugins = new PluginManager(configManager, bus);
+        final java.util.Properties runelite = new java.util.Properties();   // of its jar: its version is in the address of its api
+        try (java.io.InputStream in = net.runelite.client.RuneLite.class.getResourceAsStream("runelite.properties")) {
+            runelite.load(in);
+        } catch (java.io.IOException e) {
+            throw new java.io.UncheckedIOException(e);
+        }
         Injector injector = Guice.createInjector(new AbstractModule() {
             @Override
             protected void configure() {
@@ -181,7 +187,7 @@ public final class Host {
                 bind(File.class).annotatedWith(com.google.inject.name.Names.named("sessionfile"))
                         .toInstance(new File(new File(pluginDir).getParentFile(), "session"));
                 bind(String.class).annotatedWith(com.google.inject.name.Names.named("profile")).toInstance("default");
-                bind(String.class).annotatedWith(com.google.inject.name.Names.named("runelite.title")).toInstance("RuneLite");
+                bind(String.class).annotatedWith(com.google.inject.name.Names.named("runelite.title")).toInstance(runelite.getProperty("runelite.title"));
                 bind(EventBus.class).annotatedWith(com.google.inject.name.Names.named("Deferred EventBus")).toInstance(bus);
                 bind(net.runelite.client.callback.ClientThread.class).toInstance(clientThread);
                 bind(net.runelite.client.ui.overlay.OverlayManager.class).toInstance(overlayManager);
@@ -201,22 +207,16 @@ public final class Host {
                 // NetGuard refuses every request but the reads of RuneLite's public data: the host plays on a test server.
                 // As desktop's base client (RuneLite.buildHttpClient): every request carries
                 // "User-Agent: RuneLite/<version>-<commit>[+]" and nothing else that identifies the player.
-                final String userAgent = "RuneLite/" + net.runelite.client.RuneLiteProperties.getVersion() + "-"
-                        + net.runelite.client.RuneLiteProperties.getCommit() + (net.runelite.client.RuneLiteProperties.isDirty() ? "+" : "");
                 bind(okhttp3.OkHttpClient.class).toInstance(new okhttp3.OkHttpClient.Builder()
                         .addNetworkInterceptor(chain -> {
-                            okhttp3.Request r = chain.request().newBuilder().header("User-Agent", userAgent).build();
+                            okhttp3.Request r = chain.request().newBuilder().header("User-Agent", net.runelite.client.RuneLite.USER_AGENT).build();
                             if ("1".equals(Native.property("debug.osrsrl.netlog")))
                                 Log.i(NetGuard.TAG, "sent " + r.method() + " " + r.url() + " " + r.headers().toString().replace('\n', ';'));
                             return chain.proceed(r);
                         })
                         .addInterceptor(new NetGuard()).build());
-                bind(okhttp3.HttpUrl.class).annotatedWith(com.google.inject.name.Names.named("runelite.static.base"))
-                        .toInstance(okhttp3.HttpUrl.get("https://static.runelite.net"));
-                bind(okhttp3.HttpUrl.class).annotatedWith(com.google.inject.name.Names.named("runelite.ws"))
-                        .toInstance(okhttp3.HttpUrl.get("https://api.runelite.net/ws"));
-                bind(okhttp3.HttpUrl.class).annotatedWith(com.google.inject.name.Names.named("runelite.api.base"))
-                        .toInstance(okhttp3.HttpUrl.get("https://api.runelite.net/runelite-1.13.1"));
+                for (String url : new String[] {"runelite.static.base", "runelite.ws", "runelite.api.base"})
+                    bind(okhttp3.HttpUrl.class).annotatedWith(com.google.inject.name.Names.named(url)).toInstance(okhttp3.HttpUrl.get(runelite.getProperty(url)));
                 // ItemStatChangesService/XpTrackerService come from their plugins' getPublicModule()
                 // (PluginManager installs them for dependents, as RuneLite does).
                 // As RuneLiteModule: RuneLite's Gson (Color/Instant adapters); Tile Packs reads
@@ -537,7 +537,7 @@ public final class Host {
 
     private static void pollAmbientSounds(EventBus bus) {
         try {
-            ((AndroidClient) client).ambientSounds.poll(bus);
+            worldView().ambientSounds.poll(bus);
         } catch (Throwable t) {
             Log.e(TAG, "ambient sounds failed", t);
         }
@@ -576,7 +576,7 @@ public final class Host {
         else if (s == GameState.LOGIN_SCREEN || s == GameState.HOPPING) loadedBase = Long.MIN_VALUE;
         // Desktop creates the scene's ambient sounds while loading, before LOGGED_IN.
         if (s == GameState.LOGGED_IN) pollAmbientSounds(bus);
-        else if (s == GameState.LOGIN_SCREEN || s == GameState.HOPPING) ((AndroidClient) client).ambientSounds.reset();
+        else if (s == GameState.LOGIN_SCREEN || s == GameState.HOPPING) worldView().ambientSounds.reset();
         e.setGameState(s != null ? s : GameState.UNKNOWN);
         loggedInPosted = e.getGameState() == GameState.LOGGED_IN;
         lastPostedState = e.getGameState();

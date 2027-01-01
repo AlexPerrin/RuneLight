@@ -14,23 +14,24 @@ diff --git a/src/main/java/com/openrune/devtools/McpTools.java b/src/main/java/c
 index 8aa9def..f5c67a9 100644
 --- a/src/main/java/com/openrune/devtools/McpTools.java
 +++ b/src/main/java/com/openrune/devtools/McpTools.java
-@@ -106,7 +106,10 @@ import net.runelite.api.coords.LocalPoint;
+@@ -106,7 +106,11 @@ import net.runelite.api.coords.LocalPoint;
  import net.runelite.api.coords.WorldPoint;
  import net.runelite.api.widgets.Widget;
  import net.runelite.api.widgets.WidgetUtil;
 +import net.runelite.client.RuneLite;
++import net.runelite.client.RuneLiteProperties;
  import net.runelite.client.callback.ClientThread;
 +import net.runelite.client.plugins.Plugin;
 +import net.runelite.client.plugins.PluginManager;
  import net.runelite.client.ui.DrawManager;
  import net.runelite.client.util.Text;
  
-@@ -1091,6 +1094,19 @@ class McpTools
+@@ -1091,6 +1095,19 @@ class McpTools
  				"type", "id", "value"),
  			args -> setVar(args));
  
 +		register("list_plugins",
-+			"Every RuneLite plugin of the client by its name: enabled (its setting, else its default) and active (it runs).",
++			"RuneLite's version, and every plugin of the client by its name: enabled (its setting, else its default) and active (it runs).",
 +			schema(props()),
 +			args -> textResult(listPlugins()));
 +
@@ -45,7 +46,7 @@ index 8aa9def..f5c67a9 100644
  		register("toggle_run",
  			"Toggle run mode by clicking the run orb. Returns energy and run state after the click.",
  			schema(props()),
-@@ -5835,6 +5851,64 @@ class McpTools
+@@ -5835,6 +5852,65 @@ class McpTools
  		});
  	}
  
@@ -70,6 +71,7 @@ index 8aa9def..f5c67a9 100644
 +			.sorted((a, b) -> a.getName().compareToIgnoreCase(b.getName()))
 +			.forEach(p -> rows.add(pluginRow(p)));
 +		JsonObject result = new JsonObject();
++		result.addProperty("runelite", RuneLiteProperties.getVersion());
 +		result.add("plugins", rows);
 +		return result;
 +	}

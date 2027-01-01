@@ -10,14 +10,14 @@
 set -euo pipefail
 
 ROOT=$(cd "$(dirname "$0")/.." && pwd)
-RL=$ROOT/re/runelite
+. "$ROOT/tools/jars.sh"
 
 if [[ ${1:-} == --core ]]; then
     PKG=$2
     OUT=$(realpath -m "$3")
     WORK=$(mktemp -d)
     trap 'rm -rf "$WORK"' EXIT
-    (cd "$WORK" && unzip -q "$RL/client-1.13.1.jar" "net/runelite/client/plugins/$PKG/*.class")
+    (cd "$WORK" && unzip -q "$(jar_of client)" "net/runelite/client/plugins/$PKG/*.class")
     (cd "$WORK" && grep -l 'Lnet/runelite/client/plugins/PluginDescriptor;' net/runelite/client/plugins/"$PKG"/*.class || true) \
         | sed -e 's|\.class$||' -e 's|/|.|g' > "$WORK/plugin-classes.txt"
     [[ -s $WORK/plugin-classes.txt ]] || { echo "no plugin class in net.runelite.client.plugins.$PKG"; exit 1; }
@@ -36,14 +36,13 @@ WORK=$(mktemp -d)
 trap 'rm -rf "$WORK"' EXIT
 
 # Java 9+ calls Android 9 lacks (InputStream.readAllBytes, ...) -> net.runelite.host.compat.JdkCompat.
-ASM=$ROOT/re/tools/asm-9.7.jar
+ASM=$(jar_of asm)
 java -cp "$ASM" "$ROOT/host/gen/CompatRewrite.java" "$IN" "$WORK/rewritten.jar"
 IN_CLASSES=$IN
 IN=$WORK/rewritten.jar
 
 CLASSPATH_ARGS=()
-for j in "$RL"/runelite-api-1.13.1.jar "$RL"/client-1.13.1.jar "$RL"/guice-4.1.0-no_aop.jar "$RL"/guava-23.2-jre.jar \
-         "$RL"/javax.inject-1.jar "$RL"/slf4j-api-1.7.25.jar "$RL"/commons-text-1.2.jar "$RL"/commons-lang3-3.7.jar "$RL"/gson-2.8.5.jar "$RL"/jopt-simple-5.0.1.jar; do
+for j in "${HOST_JARS[@]}"; do
     CLASSPATH_ARGS+=(--classpath "$j")
 done
 java -cp "${D8_JAR:-$SDK/build-tools/36.0.0/lib/d8.jar}" com.android.tools.r8.D8 --release --min-api 26 \
