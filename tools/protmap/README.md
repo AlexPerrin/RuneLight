@@ -21,7 +21,8 @@ Read this first, then only the module a change touches.
 
 `protmap/<build>/native.tsv` is `rematch.py`'s output and only that: every run writes it again. Its items are every
 native offset of the sources: game.cpp's Build entry, the constants of every file of native/src (a Client offset
-declared uint32_t, an address uintptr_t, a function's first words a uint32_t array), each literal written in code (an inline use of a named value takes that row's port), and agent.py's data bounds. Each row is carried
+declared uint32_t, an address uintptr_t, a function's first words a uint32_t array), each literal written in code (an inline use of a named value takes that row's port) or in a
+table of any other type, and agent.py's data bounds. Each row is carried
 by its votes (functions matched instruction by instruction), a struct field with few votes by its well-voted
 neighbours' shift, and a field of a Client sub-struct by the struct's own move:
 
