@@ -132,6 +132,90 @@ final class DevScreen {
             .put("covered", under.length()).put("under", under).put("gameButtons", buttons.size()).put("overButtons", over.length()).put("over", over).put("rects", rects).toString();
     }
 
+    /** One colour over the whole canvas, in the layer asked for. */
+    private static final class Fill extends Overlay {
+        volatile int drawn;
+
+        Fill(OverlayLayer in) {
+            setPosition(OverlayPosition.DYNAMIC);
+            setLayer(in);
+        }
+
+        @Override public Dimension render(Graphics2D g) {
+            Dimension c = OverlayRenderer.canvasSize();
+            g.setColor(Color.MAGENTA);
+            g.fillRect(0, 0, c.width, c.height);
+            drawn++;
+            return null;
+        }
+    }
+
+    /** The colour itself or what a see-through interface leaves of it, in an ARGB pixel. */
+    private static boolean filled(int p, int least) {
+        int r = p >> 16 & 255, g = p >> 8 & 255, b = p & 255;
+        return g <= 40 && Math.abs(r - b) <= 30 && r >= least;
+    }
+
+    /**
+     * The developer tools' scene_layer: that layer filled with one colour, and what the finished frame then shows over it. covered: the lines of
+     * the chat and the panels of the play screen of which nothing is seen. Any thread but the game's and the main one.
+     */
+    static String layer(String name) throws Exception {
+        OverlayLayer in = OverlayLayer.valueOf(name);
+        FutureTask<Map<String, Rect>> read = new FutureTask<>(() -> {
+            Map<String, Rect> out = new LinkedHashMap<>();
+            for (int child : GameHud.PANELS) {
+                AndroidWidget w = new AndroidWidget(GameHud.ROOT << 16 | child);
+                if (w.rawGeo() != null && !w.isHidden() && w.getWidth() > 0) out.put(GameHud.ROOT + ":" + child, GameHud.rect(w));
+            }
+            for (int child = 0; child < 1024 && Native.widgetExists(162 << 16 | child); child++) {
+                AndroidWidget layer = new AndroidWidget(162 << 16 | child);
+                net.runelite.api.widgets.Widget[] lines = layer.isHidden() ? null : layer.getDynamicChildren();
+                Rectangle seen = layer.getBounds();
+                if (lines != null) for (net.runelite.api.widgets.Widget l : lines) {
+                    if (l == null || l.getType() != 4 || l.isSelfHidden() || l.getText().trim().isEmpty()) continue;
+                    Rectangle b = new Rectangle(seen.x + l.getRelativeX() - layer.getScrollX(), seen.y + l.getRelativeY() - layer.getScrollY(), l.getWidth(), l.getHeight());
+                    if (b.width > 0 && b.height > 0 && b.y >= seen.y && b.y + b.height <= seen.y + seen.height) out.put("chat " + child + ":" + l.getIndex(), new Rect(b.x, b.y, b.x + b.width, b.y + b.height));
+                }
+            }
+            return out;
+        });
+        Host.invoke(read);
+        Map<String, Rect> shown = read.get();
+        Fill fill = new Fill(in);
+        java.util.concurrent.CompletableFuture<java.awt.Image> frame = new java.util.concurrent.CompletableFuture<>();
+        Host.overlayManager().add(fill);
+        java.awt.image.BufferedImage f;
+        try {
+            until("the layer is drawn", () -> fill.drawn >= 3);
+            Host.drawManager().requestNextFrameListener(frame::complete);
+            f = (java.awt.image.BufferedImage) frame.get(20, java.util.concurrent.TimeUnit.SECONDS);
+        } finally {
+            Host.overlayManager().remove(fill);
+        }
+        JSONArray covered = new JSONArray();
+        int lines = 0, behind = 0;
+        for (Map.Entry<String, Rect> e : shown.entrySet()) {
+            Rect r = e.getValue();
+            boolean chat = e.getKey().startsWith("chat"), over = false;
+            for (int y = Math.max(0, r.top); y < Math.min(f.getHeight(), r.bottom); y++) for (int x = Math.max(0, r.left); x < Math.min(f.getWidth(), r.right); x++) {
+                int p = f.getRGB(x, y);
+                over |= !filled(p, 0);
+                if (chat && filled(p, 60)) behind++;
+            }
+            if (chat) lines++;
+            if (!over) covered.put(e.getKey());
+        }
+        int w = f.getWidth(), h = f.getHeight(), all = 0, fills = 0, yellow = 0;
+        for (int y = h * 31 / 100; y < h * 8 / 10; y++) for (int x = w / 4; x < w * 3 / 4; x++, all++) {   // the scene round the player, clear of the chat
+            int p = f.getRGB(x, y);
+            if (filled(p, 250)) fills++;
+            if ((p >> 16 & 255) > 200 && (p >> 8 & 255) > 200 && (p & 255) < 80) yellow++;
+        }
+        return new JSONObject().put("layer", name).put("chat", lines > 0).put("lines", lines).put("covered", covered.length()).put("under", covered)
+            .put("behindChat", behind > 0).put("scene", fills > all * 0.8).put("overhead", yellow > 0).toString();
+    }
+
     /** The settings whose change restarts an activity that does not take it itself: android:configChanges' names and ActivityInfo's bits. */
     private static final Object[][] RESTARTING = {{"mcc", 0x1}, {"mnc", 0x2}, {"locale", 0x4}, {"touchscreen", 0x8}, {"keyboard", 0x10},
         {"keyboardHidden", 0x20}, {"navigation", 0x40}, {"orientation", 0x80}, {"screenLayout", 0x100}, {"uiMode", 0x200}, {"screenSize", 0x400},

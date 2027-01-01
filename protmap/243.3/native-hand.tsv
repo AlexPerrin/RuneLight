@@ -89,3 +89,7 @@ game.cpp	kDrawFonts	off	0x415050	tools/agent.py on a phone: four font pointers 0
 game.cpp	kClientJs5	off	0x2478	objdump: where the game makes its archives it calls the maker, vtable slot 3, of the manager at Client +0x2478 (0x43d364 ldr x0, [x19, #9336]; 0x43d38c ldr x8, [x8, #24]), set at 0x419ec8
 game.cpp	kJs5Count	off	0x10	objdump: the manager's request 0x6db1d0 refuses an archive not below it (0x6db1d0 ldr w8, [x0, #16]; 0x6db1d4 cmp w1, w8)
 game.cpp	kJs5Archives	off	0x18	objdump: the array by archive number, 0x10 each {ctrl, Archive*}: the request takes its archive there (0x6db1e4 ldr x8, [x0, #24]; 0x6db1e8 add x8, x8, w1, uxtw #4; 0x6db1ec ldr x8, [x8, #8]), the maker 0x69cf50 puts it there (0x69d078..0x69d084), the login block's crcs are read there (0x46f1f4, archive 10 at +0xa8)
+game.cpp	kDrawViewport	text	0x45a748	Ghidra 0x55a748: the one call of the interface pass 0x4619c4 for a component of content type 1337 (0x46201c bl); draws the scene, then what is over the heads
+game.cpp	kDrawViewportCode	code	{0x6db63bef, 0x6d0133ed, 0x6d022beb, 0x6d0323e9}	its first four instructions (objdump)
+game.cpp	kDrawOverheads	text	0x45e1a8	Ghidra 0x55e1a8: the first the viewport 0x45a748 draws after the scene is ended (0x45c3c8 bl, after 0x45c35c bl 746e24); the other caller 0x4a40e0 is its loop over the other world views
+game.cpp	kDrawOverheadsCode	code	{0xd101c3ff, 0xa9027bfd, 0xa90367fa, 0xa9045ff8}	its first four instructions (objdump)

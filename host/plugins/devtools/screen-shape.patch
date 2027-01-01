@@ -1,18 +1,19 @@
 --- a/README.md
 +++ b/README.md
-@@ -264,6 +264,9 @@ listed — use `item_action`/`invoke_menu_action` for those deliberately.
+@@ -264,6 +264,10 @@ listed — use `item_action`/`invoke_menu_action` for those deliberately.
  | `diff_state` | Diff live state against a stored snapshot — returns only changed fields |
  | `run_batch` | Execute an ordered list of tool calls in one request, per-step ok/error |
  | `compare_screenshot` | Store a screenshot region as a labelled baseline, then diff later captures — `changedPixels`, `changedPct`, `diffBounds`, `thresholdPct` pass/fail |
 +| `rl_menu` | Mobile: touch the RL menu as a finger does (tap, type, drag) and read what it shows |
 +| `restart_screen` | Mobile: Android ends the game's activity and makes it again; says for which settings it would do so by itself |
 +| `screen_shape` | Mobile: the insets of a phone of another shape (rounded corners, cutout, gesture edges), and what of the client's own lies under them or over the game's buttons |
++| `scene_layer` | Mobile: fill one of RuneLite's scene layers and read what the finished frame still shows over it: the chat's lines, the panels, overhead text |
  | `get_spawn_history` | NPC spawn/despawn/transform events — boss phase changes, respawn verification |
  | `get_loot_history` | Ground-item spawned/despawned events — deterministic drop-table evidence |
  | `get_overhead_history` | NPC/player overhead text events — phase-change announcements |
 --- a/src/main/java/com/openrune/devtools/McpTools.java
 +++ b/src/main/java/com/openrune/devtools/McpTools.java
-@@ -209,6 +209,30 @@ class McpTools
+@@ -209,6 +209,36 @@ class McpTools
  	{
  		// ---- inspection ----
  
@@ -40,10 +41,16 @@
 +				"menu", "boolean", "Open the plugin menu (default: closed)")),
 +			args -> textResult(screenShape(args)));
 +
++		register("scene_layer",
++			"Fill the whole canvas in one of RuneLite's overlay layers, read the next finished frame and take the fill away. covered: of how many chat lines and panels nothing is seen over it (under: which). behindChat: it shows between the chat's letters. scene: it covers the scene round the player. overhead: yellow overhead text is seen over it. Mobile only.",
++			schema(props(
++				"layer", "string", "ABOVE_SCENE, UNDER_WIDGETS, ABOVE_WIDGETS or ALWAYS_ON_TOP"), "layer"),
++			args -> textResult(devScreen("layer", args.get("layer").getAsString())));
++
  		register("screenshot",
  			"Capture a PNG of the game canvas. No args = full canvas. Crop with componentId (single widget), interfaceId (whole interface, tight), or x/y/width/height (region).",
  			schema(props(
-@@ -1298,6 +1322,52 @@ class McpTools
+@@ -1298,6 +1328,52 @@ class McpTools
  
  	// --- tools ---
  

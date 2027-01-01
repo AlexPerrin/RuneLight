@@ -46,6 +46,54 @@ std::vector<uint8_t> g_back, g_front;
 int g_front_w = 0, g_front_h = 0;
 uint64_t g_front_seq = 0;
 
+// A layer of the scene, as the game's interface buffer holds pixels, and only what is drawn: most of it is empty, and it is
+// blended in at each frame.
+struct Run { uint32_t at, length; };
+struct Runs {
+    int width = 0, height = 0;
+    std::vector<Run> runs;
+    std::vector<uint32_t> pixels;
+};
+Runs g_runs[kOverGame];
+
+void publish_runs(Runs& out, int width, int height) {
+    std::lock_guard lock(g_frame_mutex);
+    out.runs.clear();
+    out.pixels.clear();
+    out.width = width;
+    out.height = height;
+    const size_t n = static_cast<size_t>(width) * height;
+    if (!n || g_back.size() != n * 4) return;
+    const uint8_t* p = g_back.data();
+    auto word = [p](size_t i) { uint32_t v; memcpy(&v, p + i * 4, 4); return v; };
+    auto pair = [p](size_t i) { uint64_t v; memcpy(&v, p + i * 4, 8); return v; };
+    for (size_t i = 0; i < n;) {
+        while (i + 2 <= n && !pair(i)) i += 2;
+        if (i >= n) break;
+        if (!word(i)) { i++; continue; }
+        const size_t from = i;
+        for (uint32_t v; i < n && (v = word(i)) != 0; i++) {  // premultiplied ABGR
+            uint32_t a = v >> 24, r = v & 0xff, g = v >> 8 & 0xff, b = v >> 16 & 0xff;
+            if (a && a < 255) {
+                r = std::min(255u, (r * 255 + a / 2) / a);
+                g = std::min(255u, (g * 255 + a / 2) / a);
+                b = std::min(255u, (b * 255 + a / 2) / a);
+            }
+            out.pixels.push_back(a << 24 | r << 16 | g << 8 | b);
+        }
+        out.runs.push_back({static_cast<uint32_t>(from), static_cast<uint32_t>(i - from)});
+    }
+}
+
+uint32_t over(uint32_t s, uint32_t d) {
+    const uint32_t a = s >> 24;
+    if (a == 255 || !d) return s;
+    if (!a) return d;
+    const uint32_t under = (d >> 24) * (255 - a) / 255, sum = a + under;
+    auto mix = [&](int at) { return ((s >> at & 0xff) * a + (d >> at & 0xff) * under) / sum << at; };
+    return sum << 24 | mix(16) | mix(8) | mix(0);
+}
+
 // The bitmap is premultiplied; ImGui's backend blends with SRC_ALPHA.
 void premultiplied_blend(const ImDrawList*, const ImDrawCmd*) { glBlendFuncSeparate(GL_ONE, GL_ONE_MINUS_SRC_ALPHA, GL_ONE, GL_ONE_MINUS_SRC_ALPHA); }
 
@@ -120,7 +168,11 @@ uint8_t* overlay_back_buffer(int width, int height) {
     return g_back.data();
 }
 
-void overlay_publish(int width, int height) {
+void overlay_publish(int layer, int width, int height) {
+    if (layer != kOverGame) {
+        if (layer >= 0 && layer < kOverGame) publish_runs(g_runs[layer], width, height);
+        return;
+    }
     std::lock_guard lock(g_frame_mutex);
     if (width > 0 && g_back.size() == static_cast<size_t>(width) * height * 4) {
         g_back.swap(g_front);
@@ -130,6 +182,15 @@ void overlay_publish(int width, int height) {
         g_front_w = g_front_h = 0;
     }
     g_front_seq++;
+}
+
+void overlay_draw(int layer, uint32_t* pixels, int width, int height) {
+    std::lock_guard lock(g_frame_mutex);
+    const Runs& r = g_runs[layer];
+    if (r.width != width || r.height != height) return;  // the canvas was resized: the next picture fits again
+    const uint32_t* s = r.pixels.data();
+    for (const Run& run : r.runs)
+        for (uint32_t *d = pixels + run.at, *end = d + run.length; d != end; d++, s++) *d = over(*s, *d);
 }
 
 void overlay_context_gone(EGLContext context) {

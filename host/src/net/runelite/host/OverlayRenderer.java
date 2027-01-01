@@ -19,8 +19,9 @@ import net.runelite.client.ui.overlay.OverlayManager;
 import net.runelite.client.ui.overlay.OverlayPosition;
 
 /**
- * Draws registered overlays into a Bitmap on the game thread and hands the pixels to
- * libosrsrl, which composites them over the game in its eglSwapBuffers hook.
+ * Draws registered overlays into a Bitmap on the game thread and hands the pixels to libosrsrl,
+ * a picture for each time the game leaves room for one: the two scene layers it blends in before
+ * the game draws its interfaces, the rest over the finished frame (overlay.h).
  *
  * Plugins see the game's UI canvas (canvasSize()); the bitmap is that size and the GPU scales
  * it up to the screen.
@@ -28,13 +29,15 @@ import net.runelite.client.ui.overlay.OverlayPosition;
 final class OverlayRenderer {
     private static final float FALLBACK_HEIGHT = 503f;
     private static final int BORDER = 5, PADDING = 2;
-    private static final OverlayLayer[] LAYERS = {
-        OverlayLayer.UNDER_WIDGETS, OverlayLayer.ABOVE_SCENE, OverlayLayer.ABOVE_WIDGETS, OverlayLayer.ALWAYS_ON_TOP};
+    /** What is drawn at one time, as on desktop: above the scene, above what is over the heads, and over the game's frame. */
+    private static final OverlayLayer[][] PICTURES = {
+        {OverlayLayer.ABOVE_SCENE}, {OverlayLayer.UNDER_WIDGETS}, {OverlayLayer.ABOVE_WIDGETS, OverlayLayer.ALWAYS_ON_TOP}};
+    private static final int OVER_GAME = 2;
 
     private final OverlayManager overlays;
     private Bitmap bitmap;
     private Canvas canvas;
-    private boolean published;
+    private final boolean[] published = new boolean[PICTURES.length];
     private int frame;
 
     OverlayRenderer(OverlayManager overlays) {
@@ -126,8 +129,7 @@ final class OverlayRenderer {
         boolean loggedIn = client != null && client.getGameState() == net.runelite.api.GameState.LOGGED_IN
             && client.getLocalPlayer() != null;
         if ((overlays.isEmpty() && CustomSpriteWidgets.isEmpty()) || !loggedIn) {
-            if (published) Native.overlayPublish(0, 0);
-            published = false;
+            for (int i = 0; i < PICTURES.length; i++) hide(i);
             return;
         }
         Dimension size = canvasSize();
@@ -136,35 +138,32 @@ final class OverlayRenderer {
             bitmap = Bitmap.createBitmap(size.width, size.height, Bitmap.Config.ARGB_8888);
             canvas = new Canvas(bitmap);
         }
-        bitmap.eraseColor(0);
         AndroidWidget.beginFrame();
         try {
-            renderFrame(size);
+            widgetItemsAll = overlays.hasWidgetItemOverlays() ? widgetItems() : null;
+            for (int i = 0; i < PICTURES.length; i++) draw(i, size);
         } finally {
             AndroidWidget.endFrame();
         }
-        ByteBuffer buf = Native.overlayBuffer(size.width, size.height);
-        if (buf == null) return;
-        bitmap.copyPixelsToBuffer(buf);
-        Native.overlayPublish(size.width, size.height);
-        published = true;
     }
 
-    private void renderFrame(Dimension size) {
-        widgetItemsAll = overlays.hasWidgetItemOverlays() ? widgetItems() : null;
-        List<Rect> under = uiExclusions();
-        // The game draws its long-press menu natively on top of everything; no overlay may cover it.
-        java.awt.Rectangle menu = AndroidMenu.bounds();
-        Rect menuRect = menu == null ? null : new Rect(menu.x, menu.y, menu.x + menu.width, menu.y + menu.height);
+    private void draw(int picture, Dimension size) {
+        boolean overGame = picture == OVER_GAME, drawn = overGame && !CustomSpriteWidgets.isEmpty();
+        for (OverlayLayer layer : PICTURES[picture]) drawn |= !overlays.getLayer(layer).isEmpty();
+        ByteBuffer buf = drawn ? Native.overlayBuffer(size.width, size.height) : null;
+        if (buf == null) {
+            hide(picture);
+            return;
+        }
+        bitmap.eraseColor(0);
+        // The game draws its long-press menu on top of everything; no overlay may cover it.
+        java.awt.Rectangle menu = overGame ? AndroidMenu.bounds() : null;
         try {
-            for (OverlayLayer layer : LAYERS) {
-                // Scene layers go under the game's opaque UI panels, as RuneLite draws them before
-                // widgets. The layer's root Graphics is created inside the clip: CanvasGraphics
-                // restores the canvas to its own save count, which would otherwise drop the clip.
-                boolean scene = layer == OverlayLayer.UNDER_WIDGETS || layer == OverlayLayer.ABOVE_SCENE;
+            for (OverlayLayer layer : PICTURES[picture]) {
+                // The layer's root Graphics is created inside the clip: CanvasGraphics restores the canvas
+                // to its own save count, which would otherwise drop the clip.
                 int save = canvas.save();
-                if (scene) for (Rect r : under) canvas.clipOutRect(r);
-                if (menuRect != null) canvas.clipOutRect(menuRect);
+                if (menu != null) canvas.clipOutRect(new Rect(menu.x, menu.y, menu.x + menu.width, menu.y + menu.height));
                 CanvasGraphics root = new CanvasGraphics(canvas);
                 root.setRenderingHint(RenderingHints.KEY_TEXT_ANTIALIASING, RenderingHints.VALUE_TEXT_ANTIALIAS_ON);
                 if (layer == OverlayLayer.ABOVE_WIDGETS) CustomSpriteWidgets.draw(root);
@@ -179,51 +178,14 @@ final class OverlayRenderer {
         } finally {
             net.runelite.client.ui.overlay.outline.ModelOutlineRenderer.target = null;
         }
+        bitmap.copyPixelsToBuffer(buf);
+        Native.overlayPublish(picture, size.width, size.height);
+        published[picture] = true;
     }
 
-    private int exclusionsCycle = Integer.MIN_VALUE;
-    private List<Rect> exclusions = new ArrayList<>();
-    private static volatile List<Rect> lastExclusions = new ArrayList<>();
-
-    /** Whether a canvas point lies on the game's opaque UI (as of the last overlay frame). */
-    static boolean overUi(int x, int y) {
-        for (Rect r : lastExclusions) if (r.contains(x, y)) return true;
-        return false;
-    }
-
-    /** UI-canvas rectangles scene overlays must not cover; refreshed every 25 cycles. */
-    private List<Rect> uiExclusions() {
-        int cycle = Native.gameCycle();
-        // (exclusionsCycle starts at MIN_VALUE: cycle - MIN_VALUE overflows, so test it first.)
-        if (exclusionsCycle != Integer.MIN_VALUE && cycle >= exclusionsCycle && cycle - exclusionsCycle < 25) return exclusions;
-        exclusionsCycle = cycle;
-        List<Rect> out = GameHud.components(canvasSize());   // RuneLite draws scene overlays under every widget
-        // Modal interfaces (IF_OPENSUB mode 0, e.g. the quest-complete scroll): their root layer and
-        // the graphics and filled rectangles they draw, as RuneLite's widgets would paint over scene overlays.
-        int[] subs = Native.subInterfaces();
-        for (int i = 0; i + 2 < subs.length; i += 3) {
-            if (subs[i + 2] != 0) continue;
-            int group = subs[i + 1];
-            for (int child = 0; child < 1024; child++) {
-                int id = group << 16 | child;
-                if (!Native.widgetExists(id)) break;
-                AndroidWidget w = new AndroidWidget(id);
-                int t = w.getType();
-                // The root layer (child 0) carries the panel's own extent (the quest scroll's
-                // background is CC_CREATE content inside 153:0's 512x334); then graphics and fills.
-                if ((child != 0 && t != 5 && !(t == 3 && w.isFilled())) || w.getWidth() <= 0 || w.isHidden()) continue;
-                java.awt.Rectangle b = w.getBounds();
-                out.add(new Rect(b.x, b.y, b.x + b.width, b.y + b.height));
-            }
-        }
-        if ("1".equals(Native.property("debug.osrsrl.cliplog"))) {
-            StringBuilder sb = new StringBuilder("clip exclusions:");
-            for (Rect r : out) sb.append(' ').append(r.toShortString());
-            Log.i(Host.TAG, sb.toString());
-        }
-        exclusions = out;
-        lastExclusions = out;
-        return out;
+    private void hide(int picture) {
+        if (published[picture]) Native.overlayPublish(picture, 0, 0);
+        published[picture] = false;
     }
 
     private void renderLayer(CanvasGraphics root, OverlayLayer layer, Dimension size) {
