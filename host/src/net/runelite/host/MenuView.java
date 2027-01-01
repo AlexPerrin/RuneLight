@@ -49,7 +49,7 @@ final class MenuView extends FrameLayout {
     final LinearLayout stones, panel, pinned, rows, strip;
     private final LinearLayout tabs;
     final Scroll scroll;
-    private final Scroll tabScroll;
+    final Scroll tabScroll;
     final Words title;
     private final View head, back;
     private final Stone rl, shift;
@@ -330,9 +330,11 @@ final class MenuView extends FrameLayout {
     /** A list that a drag scrolls and a fling carries on, with the game's scrollbar beside it. */
     final class Scroll extends ScrollView {
         private final int bar;
+        private final Paint shade = new Paint();
         private boolean held;
         Scroll(Context c, boolean withBar) {
             super(c);
+            shade.setColor(0xa0000000);
             bar = withBar ? 16 * k : 0;
             setPadding(0, 0, bar, 0);
             setVerticalScrollBarEnabled(false);
@@ -352,10 +354,23 @@ final class MenuView extends FrameLayout {
             return true;
         }
         private int grip(int track) { return Math.max(16 * k, (int) ((long) track * getHeight() / Math.max(1, getChildAt(0).getHeight()))); }
-        @Override protected void onScrollChanged(int l, int t, int ol, int ot) { super.onScrollChanged(l, t, ol, ot); if (bar > 0) invalidate(); }
+        @Override protected void onScrollChanged(int l, int t, int ol, int ot) { super.onScrollChanged(l, t, ol, ot); invalidate(); }
+        /** The keyboard takes of its height: the field that has it stays in sight. */
+        @Override protected void onLayout(boolean changed, int l, int t, int r, int b) {
+            super.onLayout(changed, l, t, r, b);
+            View f = findFocus();
+            if (changed && f instanceof EditText) post(() -> f.requestRectangleOnScreen(new Rect(0, 0, f.getWidth(), f.getHeight()), true));
+        }
+        /** Without a bar: an arrow on a shade at the end that has more beyond it. */
+        private void more(Canvas c) {
+            int size = 16 * k, x = (getWidth() - size) / 2, top = getScrollY(), end = top + getHeight();
+            if (top > 0) { c.drawRect(0, top, getWidth(), top + size, shade); GameArt.stretch(c, GameArt.BAR_UP, x, top, x + size, top + size); }
+            if (top < range()) { c.drawRect(0, end - size, getWidth(), end, shade); GameArt.stretch(c, GameArt.BAR_DOWN, x, end - size, x + size, end); }
+        }
         @Override public void draw(Canvas c) {
             super.draw(c);
-            if (bar == 0 || range() == 0) return;
+            if (range() == 0) return;
+            if (bar == 0) { more(c); return; }
             int x = getWidth() - bar, top = getScrollY(), h = getHeight(), arrow = 16 * k, track = h - 2 * arrow, grip = grip(track);
             int y = top + arrow + (int) ((long) (track - grip) * getScrollY() / range()), cap = 5 * k;
             GameArt.stretch(c, GameArt.BAR, x, top + arrow, getWidth(), top + h - arrow);

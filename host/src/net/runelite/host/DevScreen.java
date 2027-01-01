@@ -183,7 +183,8 @@ final class DevScreen {
             return null;
         });
         if (drag != 0) {
-            int[] r = main(() -> { int[] p = new int[2]; m.scroll.getLocationInWindow(p); return new int[] {p[0] + m.scroll.getWidth() / 2, p[1], m.scroll.getHeight()}; });
+            View of = part.equals("tabs") ? m.tabScroll : m.scroll;
+            int[] r = main(() -> { int[] p = new int[2]; of.getLocationInWindow(p); return new int[] {p[0] + of.getWidth() / 2, p[1], of.getHeight()}; });
             float from = drag < 0 ? r[1] + r[2] - 10 : r[1] + 10;
             finger(r[0], from, from + drag);
         }
@@ -209,6 +210,9 @@ final class DevScreen {
             Rect seen = new Rect();
             said.put("open", Sidebar.isOpen()).put("title", m.title.text).put("keyboard", m.keyboard > 0).put("toGame", Sidebar.toGame - before)
                 .put("atTop", m.scroll.getScrollY() == 0).put("small", small(m, m)).put("count", m.rows.getChildCount()).put("rows", rows);
+            android.view.ViewGroup tabs = (android.view.ViewGroup) m.tabScroll.getChildAt(0);
+            View last = tabs.getChildAt(tabs.getChildCount() - 1);
+            if (last != null) said.put("lastTab", last.getContentDescription()).put("lastTabWhole", last.getGlobalVisibleRect(seen) && seen.height() == last.getHeight());
             if (f instanceof android.widget.EditText) said.put("typed", ((android.widget.EditText) f).getText().toString())
                 .put("fieldCovered", !f.getGlobalVisibleRect(seen) || seen.height() < f.getHeight() || seen.bottom > m.getHeight() - m.keyboard);
             return said.toString();
