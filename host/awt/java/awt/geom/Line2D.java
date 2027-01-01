@@ -28,6 +28,27 @@ public abstract class Line2D implements Shape {
     public abstract double getX2();
     public abstract double getY2();
     @Override public boolean contains(double x, double y) { return false; }
+    /**
+     * Whether any point of the line is in the rectangle or on its edge. The first end is moved along the line to the side it lies beyond,
+     * left or right before top or bottom: a line through a corner is rounded as desktop rounds it, which the exact answer is not.
+     */
+    @Override public boolean intersects(double x, double y, double w, double h) {
+        if (w <= 0 || h <= 0) return false;
+        double right = x + w, bottom = y + h, ax = getX1(), ay = getY1(), bx = getX2(), by = getY2();
+        if (!(bx < x || bx > right || by < y || by > bottom)) return true;
+        while (true) {
+            if (ax < x && bx < x || ax > right && bx > right || ay < y && by < y || ay > bottom && by > bottom) return false;
+            if (ax < x || ax > right) {
+                double side = ax < x ? x : right;
+                ay += (side - ax) * (by - ay) / (bx - ax);
+                ax = side;
+            } else if (ay < y || ay > bottom) {
+                double side = ay < y ? y : bottom;
+                ax += (side - ay) * (bx - ax) / (by - ay);
+                ay = side;
+            } else return true;
+        }
+    }
     @Override public Rectangle2D getBounds2D() {
         double x = Math.min(getX1(), getX2()), y = Math.min(getY1(), getY2());
         return new Rectangle2D.Double(x, y, Math.abs(getX2() - getX1()), Math.abs(getY2() - getY1()));

@@ -4,6 +4,7 @@ import java.awt.Rectangle;
 import java.awt.Shape;
 import java.awt.geom.Ellipse2D;
 import java.awt.geom.GeneralPath;
+import java.awt.geom.Line2D;
 import java.awt.geom.PathIterator;
 import java.awt.geom.Point2D;
 import java.awt.geom.Rectangle2D;
@@ -26,6 +27,10 @@ public class AwtTable {
     private static final double[][] BROKEN = {{.5, .5, 10, 10}, {.5, .5, 9.5, 9.5}, {1.25, 1.25, 9.25, 9.25}, {0, 0, 10.5, 10.5}, {.1, .2, .3, .4},
         {-.5, -.5, 1, 1}, {1e10, 1e10, 5, 5}, {-1e10, 0, 2e10, 1}, {.5, .5, Double.NaN, 1}};
     private static final int[][] POINTS = {{77, 10}, {518, 30}, {517, 29}, {518, 20}, {100, 30}, {0, 0}, {-5, -5}, {MAX, MAX}, {MIN, MIN}, {MAX - 10, MAX - 10}};
+
+    /** Level, upright and slanted, through corners (the last of whole numbers by sums that round), of no length, and of broken numbers. */
+    private static final double[][] LINES = {{0, 0, 10, 0}, {10, 5, 0, 5}, {4, 0, 4, 10}, {0, 0, 5, 5}, {10, 0, 0, 10}, {-5, 3, 20, 8}, {6, 0, 0, 4},
+        {1, 6, 11, 8}, {3, 3, 3, 3}, {77, 10, 518, 30}, {.5, .5, 9.5, 3.25}, {.1, .2, .7, 9.9}, {1.5, 1.5, 1.5, 1.5}, {0, 0, MAX, MAX}, {0, 0, Double.NaN, 1}};
 
     private static void row(String what, Object answer) { System.out.println(what + " = " + answer); }
     private static Object held(Rectangle a, Rectangle b) {
@@ -73,7 +78,16 @@ public class AwtTable {
                 }
             }
         }
-        for (Map.Entry<String, Shape> s : paths().entrySet())
+        Map<String, Shape> paths = paths();
+        for (double[] l : LINES) {
+            Line2D[] two = {new Line2D.Float((float) l[0], (float) l[1], (float) l[2], (float) l[3]), new Line2D.Double(l[0], l[1], l[2], l[3])};
+            for (Line2D a : two) {
+                String n = "Line2D." + a.getClass().getSimpleName() + "(" + a.getX1() + " " + a.getY1() + " " + a.getX2() + " " + a.getY2() + ")";
+                for (double[] r : all) both(n, a, new Rectangle2D.Double(r[0], r[1], r[2], r[3]));
+                if (a == two[1]) paths.put(n, a);
+            }
+        }
+        for (Map.Entry<String, Shape> s : paths.entrySet())
             for (int x = -2; x <= 12; x++) for (int y = -2; y <= 12; y++) for (int w = -1; w <= 12; w++) for (int h = -1; h <= 12; h++)
                 both(s.getKey(), s.getValue(), new Rectangle(x, y, w, h));
     }
