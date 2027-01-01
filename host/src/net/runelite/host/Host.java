@@ -460,6 +460,8 @@ public final class Host {
     private static final java.util.List<Integer> pendingStats = new java.util.ArrayList<>();
     /** Inventories changed before the local player exists (login burst), posted once it does. */
     private static final java.util.Set<Integer> pendingInvs = new java.util.LinkedHashSet<>();
+    /** Chat messages that came before the local player exists: id, type. */
+    private static final java.util.List<int[]> pendingChat = new java.util.ArrayList<>();
     /** NPCs that came before the local player exists, by serial. */
     private static final java.util.Map<Integer, AndroidNPC> pendingNpcs = new java.util.LinkedHashMap<>();
 
@@ -687,6 +689,11 @@ public final class Host {
                     pendingInvs.clear();
                     for (int inv : held) dispatch(bus, ITEM_CONTAINER_CHANGED, inv, 0);
                 }
+                if (!pendingChat.isEmpty() && localPlayer() != null) {
+                    java.util.List<int[]> held = new java.util.ArrayList<>(pendingChat);
+                    pendingChat.clear();
+                    for (int[] m : held) dispatch(bus, CHAT_MESSAGE, m[0], m[1]);
+                }
                 runQueued();
                 AndroidMenu.onCycle();
                 ((AndroidClient) client).fetchWantedDbFields();
@@ -805,6 +812,12 @@ public final class Host {
                 break;
             }
             case CHAT_MESSAGE: {
+                // The login's first messages come before the local player exists, which plugins read
+                // (Loot Tracker, for its region): held until it does.
+                if (localPlayer() == null) {
+                    pendingChat.add(new int[] {a, b});
+                    break;
+                }
                 if (ScriptCallbacks.takeReplaced(a)) break;  // re-added with another type (ExamineItem)
                 String[] m = Native.message(a);
                 if (m == null) break;
