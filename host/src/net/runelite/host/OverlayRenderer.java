@@ -33,6 +33,7 @@ final class OverlayRenderer {
     private final OverlayManager overlays;
     private Bitmap bitmap;
     private Canvas canvas;
+    private boolean touched;   // something is drawn on the bitmap since it was emptied
 
     OverlayRenderer(OverlayManager overlays) {
         this.overlays = overlays;
@@ -121,7 +122,8 @@ final class OverlayRenderer {
         if (size.width <= 0) return;
         if (bitmap == null || bitmap.getWidth() != size.width || bitmap.getHeight() != size.height) {
             bitmap = Bitmap.createBitmap(size.width, size.height, Bitmap.Config.ARGB_8888);
-            canvas = new Canvas(bitmap);
+            canvas = new CanvasGraphics.WatchedCanvas(bitmap) { @Override void before() { touched = true; } };
+            touched = false;
         }
         AndroidWidget.beginFrame();
         try {
@@ -149,7 +151,8 @@ final class OverlayRenderer {
         } finally {
             net.runelite.client.ui.overlay.outline.ModelOutlineRenderer.target = null;
         }
-        if (!Native.overlayPicture(bitmap)) bitmap.eraseColor(0);
+        if (touched && !Native.overlayPicture(bitmap)) bitmap.eraseColor(0);
+        touched = false;
     }
 
     private void renderLayer(CanvasGraphics root, OverlayLayer layer, Dimension size) {
