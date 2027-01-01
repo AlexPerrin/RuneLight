@@ -54,8 +54,8 @@ final class MenuPages {
             for (Plugin p : all) {
                 boolean on = m.isPluginEnabled(p);
                 Row r = new Row().add(Row.text(about(p).name(), on ? MenuView.ORANGE : MenuView.GREY));
-                Config c = m.getPluginConfigProxy(p);
-                if (c != null) r.add(Row.image(GameArt.sprite(GameArt.WRENCH), GameArt.WRENCH, () -> Sidebar.open(new Settings(p, c, this)))).tap(() -> Sidebar.open(new Settings(p, c, this)));
+                Runnable settings = () -> Sidebar.open(new Settings(p, this));
+                r.add(Row.image(GameArt.sprite(GameArt.WRENCH), GameArt.WRENCH, settings)).tap(settings);
                 out.add(r.add(Row.check(on, () -> turn(p, !on))));
             }
             if (out.isEmpty()) out.add(new Row().add(Row.text("No plugin is called that.", MenuView.GREY)));
@@ -87,22 +87,23 @@ final class MenuPages {
     /** A plugin's settings, in its sections, each as what it is. */
     static final class Settings extends Page {
         private final Plugin plugin;
-        private final Config config;
+        private final Config config;   // null: it has none
         private final Set<String> closed = new java.util.HashSet<>();
 
-        Settings(Plugin p, Config c, Page from) {
+        Settings(Plugin p, Page from) {
             super(about(p).name(), from);
-            plugin = p; config = c;
-            for (ConfigSectionDescriptor s : configs().getConfigDescriptor(c).getSections()) if (s.getSection().closedByDefault()) closed.add(s.getKey());
+            plugin = p; config = manager().getPluginConfigProxy(p);
+            if (config != null) for (ConfigSectionDescriptor s : configs().getConfigDescriptor(config).getSections()) if (s.getSection().closedByDefault()) closed.add(s.getKey());
         }
 
         @Override List<Row> rows() {
-            ConfigDescriptor d = configs().getConfigDescriptor(config);
-            String group = d.getGroup().value();
             List<Row> out = new ArrayList<>();
             if (!about(plugin).description().isEmpty()) out.add(new Row().add(Row.text(about(plugin).description(), MenuView.GREY)));
             boolean on = manager().isPluginEnabled(plugin);
             out.add(line("Enabled", 0).add(Row.check(on, null)).tap(() -> turn(plugin, !on)));
+            if (config == null) return out;
+            ConfigDescriptor d = configs().getConfigDescriptor(config);
+            String group = d.getGroup().value();
             Map<String, ConfigSectionDescriptor> sections = new LinkedHashMap<>();
             for (ConfigSectionDescriptor s : d.getSections()) sections.put(s.getKey(), s);
             for (ConfigItemDescriptor i : d.getItems()) if (!sections.containsKey(i.getItem().section())) item(out, group, i, 0);

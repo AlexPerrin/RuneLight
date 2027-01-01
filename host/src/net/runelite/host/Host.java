@@ -272,7 +272,6 @@ public final class Host {
         loadBuiltIn(plugins);
         scheduler = injector.getInstance(net.runelite.client.task.Scheduler.class);
         infoBoxes = injector.getInstance(net.runelite.client.ui.overlay.infobox.InfoBoxManager.class);
-        PluginList.add(injector.getInstance(net.runelite.client.ui.ClientToolbar.class), plugins);
         plugins.startPlugins();
         syncConfig(bus, injector.getInstance(java.util.concurrent.ScheduledExecutorService.class));
         loader = jar -> {
