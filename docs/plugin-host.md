@@ -482,6 +482,7 @@ main thread, which changes only the rows that differ:
 - `MenuPages.Plugins`: every plugin with its switch (RuneLite's `PluginManager`), searched by name, description and tags.
 - `MenuPages.Settings`: a plugin's `ConfigDescriptor` in its sections, each item as its type: switch, number, choice, colour, text. `Choice`
   and `Colour` are pages too. A `Keybind` is only shown: a phone has no key to press.
+- a further page of our own is a `MenuPages.Page` and a line in `Sidebar.OWN`, with a sprite that `GameArt` loads for its tab.
 - one tab per `NavigationButton`: its panel's Swing tree as rows (`Sidebar.Walk`). Buttons fire their ActionListeners (toggles flip first),
   panels and labels with mouse listeners get pressed/released/clicked, a field tells its DocumentListeners as it is typed in and its
   ActionListeners at the keyboard's done, a combo box and a popup menu open a `Choice`.

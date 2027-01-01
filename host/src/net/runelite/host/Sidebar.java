@@ -81,6 +81,9 @@ final class Sidebar {
     // --- what is shown ---
 
     private static final MenuPages.Page PLUGINS = new MenuPages.Plugins();
+    /** The menu's own tabs, above the plugins' panels, each with its icon in the game's cache. A further one is a page here. */
+    private static final java.util.Map<MenuPages.Page, Integer> OWN = new java.util.LinkedHashMap<>();
+    static { OWN.put(PLUGINS, GameArt.WRENCH); }
     private static volatile MenuView view;
     private static volatile boolean open, shift;
     private static volatile List<String> strip = new ArrayList<>();
@@ -170,7 +173,8 @@ final class Sidebar {
                 if (page instanceof PanelPage && !buttons.contains(((PanelPage) page).button)) page = PLUGINS;
                 MenuPages.Page top = page;
                 while (top.from != null) top = top.from;
-                s.tabs.add(tab("Plugins", GameArt.sprite(GameArt.WRENCH), GameArt.WRENCH, top == PLUGINS, PLUGINS));
+                for (java.util.Map.Entry<MenuPages.Page, Integer> own : OWN.entrySet())
+                    s.tabs.add(tab(own.getKey().title, GameArt.sprite(own.getValue()), own.getValue(), top == own.getKey(), own.getKey()));
                 for (NavigationButton b : buttons) {
                     boolean on = top instanceof PanelPage && ((PanelPage) top).button == b;
                     Row.Cell image = picture(b.getIcon());
