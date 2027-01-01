@@ -322,6 +322,27 @@ sockets from `/proc/net/tcp*` in a loop with a 0.5 s pause. Lookups by other uid
 - Log: no line of Braze, OneTrust or FirebaseMessaging, no `ConsentSync` or `Singular`, no failed lookup, no uncaught
   exception or fatal signal in the app; every sign-in and login came to LOGGED_IN. **PASS.**
 
+### What the plugins ask for
+
+`NetGuard` passes one kind of request of the host's OkHttp client: a GET or HEAD over https to `api.runelite.net` or
+`static.runelite.net` **without a query**. RuneLite's public data is read so, and a player's name would be sent in a query. Everything
+else fails as an `IOException` in the plugin and is logged as `netguard: refused`. `debug.osrsrl.netwrite 1` lets all through, on a
+build made for a test.
+
+| Who | Asks | Passed |
+|---|---|---|
+| The host, for Ground Items, Item Prices, Loot Tracker, Bank and every plugin that shows a price | `api.runelite.net` `item/prices.js`, at the start and every 30 minutes | yes |
+| The host, for Opponent Information and Slayer: NPCs' health | `static.runelite.net` `npcs/npcs.min.json` | yes |
+| The host: the list of worlds | `api.runelite.net` `worlds.js` | yes |
+| Emojis | `static.runelite.net`, the picture of an emoji that a chat line has | yes |
+| Opponent Information, of another player; Chat Commands' `!lvl`; HiScore (off by itself) | the hiscores, a host of Jagex, with the player's name | no |
+| Chat Commands' `!kc`, `!pb`, `!gc` and the like, Slayer's `!task` | `api.runelite.net` `chat`, with the name of who wrote it, or an upload of one's own | no |
+| XP Tracker, at a logout | `api.runelite.net` `xp/update`, with the player's name | no |
+| Loot Tracker, Grand Exchange | uploads, and only of a signed-in RuneLite account, which the app has not | no |
+| Wiki: search suggestions, the DPS calculator | `oldschool.runescape.wiki`, `tools.runescape.wiki` | no |
+
+The other built-in plugins ask for nothing. A Hub plugin that fetches from another host is refused too.
+
 ### Plugins and java.net
 
 NetGuard only guards the host's shared OkHttp client. Plugin code that uses `java.net` directly (`URL.openConnection`/`openStream`,
@@ -367,7 +388,8 @@ deleted, and the host logs `W osrsrl-host: netscan: refused <jar>: java.net outs
   - `hub-loot-lookup`: its raw references are only in bundled jsoup (`HttpConnection`); the plugin fetches through the injected OkHttp client (approved, gen 40).
   - `devtools`: the devtools bridge's local server (`InetAddress`/`InetSocketAddress`), reached over adb only.
 - **Allow-list for testing**: `setprop debug.osrsrl.netallow <name>[,<name>...]` (jar names without `.jar`). Clear it after the slot.
-- Core plugin jars (grounditems, opponentinfo, quest-helper) hold only `plugin-classes.txt`, so they never trip it.
+- A jar that holds only `plugin-classes.txt` never trips it. The built-in plugins (`host/plugins/core.txt`) are not jars; none of them opens a
+  connection of its own.
 - **Off-device check**: `host/plugins/hub/netscan-check.sh <jar>...` compiles NetScan with a stub `Native`, runs a self-test on
   synthetic jars (clean, Socket, java.net.http, URL as a value vs. URL+openStream, a reference only in classes2.dex, allow-list
   matching, vetted name), then prints `load` / `REFUSE <reason>` per jar. On gen 40's 189 dexed jars (`re/host/plugins`, `re/host/plugins-extra`)
