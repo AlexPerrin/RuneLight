@@ -21,6 +21,7 @@
 #include "got_hook.h"
 #include "log.h"
 #include "overlay.h"
+#include "relay.h"
 #include "script_hooks.h"
 
 extern "C" const char osrsrl_host_jar[];
@@ -40,16 +41,6 @@ bool check(JNIEnv* env, const char* what) {
     env->ExceptionDescribe();  // prints the Java stack trace to logcat
     env->ExceptionClear();
     return false;
-}
-
-std::string package_name() {
-    char buf[256] = {};
-    int fd = open("/proc/self/cmdline", O_RDONLY);
-    if (fd >= 0) {
-        read(fd, buf, sizeof buf - 1);
-        close(fd);
-    }
-    return buf;
 }
 
 bool write_file(const std::string& path, const char* data, size_t len) {
@@ -1770,6 +1761,15 @@ jstring n_property(JNIEnv* env, jclass, jstring name) {
     return env->NewStringUTF(value);
 }
 
+// The server's address (relay.h): null when this APK takes none.
+jstring n_server_address(JNIEnv* env, jclass) { return relay::takes_address() ? env->NewStringUTF(relay::address().c_str()) : nullptr; }
+jstring n_set_server_address(JNIEnv* env, jclass, jstring text) {
+    const char* t = env->GetStringUTFChars(text, nullptr);
+    std::string why = relay::set_address(t);
+    env->ReleaseStringUTFChars(text, t);
+    return why.empty() ? nullptr : env->NewStringUTF(why.c_str());
+}
+
 jboolean n_widget_exists(JNIEnv*, jclass, jint id) { return game::widget(id) != 0; }
 jboolean n_widget_hidden(JNIEnv*, jclass, jint id) { return game::widget_hidden(game::widget(id)); }
 jstring n_widget_text(JNIEnv* env, jclass, jint id) {
@@ -2154,6 +2154,8 @@ const JNINativeMethod kNatives[] = {
     {"widgetDynamicText", "(II)Ljava/lang/String;", reinterpret_cast<void*>(n_widget_dynamic_text)},
     {"widgetDynamicGeometry", "(II)[I", reinterpret_cast<void*>(n_widget_dynamic_geometry)},
     {"property", "(Ljava/lang/String;)Ljava/lang/String;", reinterpret_cast<void*>(n_property)},
+    {"serverAddress", "()Ljava/lang/String;", reinterpret_cast<void*>(n_server_address)},
+    {"setServerAddress", "(Ljava/lang/String;)Ljava/lang/String;", reinterpret_cast<void*>(n_set_server_address)},
     {"camera", "()[I", reinterpret_cast<void*>(n_camera)},
     {"setCameraTarget", "(II)Z", reinterpret_cast<void*>(n_set_camera_target)},
     {"setCameraFocal", "(II)Z", reinterpret_cast<void*>(n_set_camera_focal)},
@@ -2484,6 +2486,16 @@ void host_thread() {
 }
 
 }  // namespace
+
+std::string package_name() {
+    char buf[256] = {};
+    int fd = open("/proc/self/cmdline", O_RDONLY);
+    if (fd >= 0) {
+        read(fd, buf, sizeof buf - 1);
+        close(fd);
+    }
+    return buf;
+}
 
 void jni_bridge_start(JavaVM* vm) {
     char value[PROP_VALUE_MAX] = "";

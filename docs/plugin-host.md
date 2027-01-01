@@ -275,6 +275,13 @@ adb push out.jar /sdcard/Android/data/app.runelight.client/files/plugins/
 The app reads the test server on the mobile's own loopback: `adb reverse` maps 43594 (game), 8443 (http: jav_config and the
 sign-in) and the HTTPS port that the server's jav_config names to the server's ports. `./check` builds for that address.
 
+An app of `./check --phone` needs no `adb reverse` (`native/src/relay.cpp`, the switch `ASK_SERVER`). The game's start page "Error
+connecting to server" (native state 1000) makes it ask for the server's `<address>:<http port>` (`ServerAddress`), which it keeps in
+its data, `files/server-address`, and starts again. libosrsrl then listens on loopback, before the game's first request, on the port
+of the APK's own jav_config URL, on the server's http port and on 43594, and carries each connection to the address. So the
+sign-in and the world list, which name 127.0.0.1, reach the server too. The browser's request for the sign-in form (`GET /oauth2/auth`)
+is answered with a redirect to the server itself: Android freezes the app soon after the browser covers it. A port that `adb reverse` holds stays its own.
+
 A `files/plugins` directory made by `adb shell` needs `chmod 777`, or the host loads 0 plugins. A hub plugin's jar for the
 device is the dexed `re/host/plugins-extra/hub-<name>.jar`, not `re/hub-build/<name>.jar` ("no plugin-classes.txt").
 

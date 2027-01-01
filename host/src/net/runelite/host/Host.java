@@ -701,6 +701,7 @@ public final class Host {
                 break;
             case GAME_STATE_CHANGED: {
                 rawGameState = a;
+                if (a == ServerAddress.NO_SERVER) ServerAddress.ask();
                 GameState s = GameState.of(a);
                 // Desktop has the local player when GameStateChanged(LOGGED_IN) is posted (Spawn
                 // Predictor reads its name there); the game's player list can still be empty on

@@ -54,6 +54,14 @@ uintptr_t module_base(const char* module_substr) {
     return find_module(m) ? m.base : 0;
 }
 
+void module_constants(const char* module_substr, const std::function<void(const char*, size_t)>& read) {
+    ModuleInfo m{module_substr};
+    if (!find_module(m)) return;
+    for (int i = 0; i < m.phnum; i++)
+        if (const auto& s = m.phdr[i]; s.p_type == PT_LOAD && (s.p_flags & PF_R) && !(s.p_flags & PF_W))
+            read(reinterpret_cast<const char*>(m.base + s.p_vaddr), s.p_filesz);
+}
+
 void* got_hook(const char* module_substr, const char* symbol, void* replacement) {
     ModuleInfo m{module_substr};
     if (!find_module(m)) {

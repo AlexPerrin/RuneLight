@@ -16,6 +16,7 @@
 #include "net_trace.h"
 #include "friends_probe.h"
 #include "overlay.h"
+#include "relay.h"
 #include "npc_probe.h"
 #include "script_hooks.h"
 
@@ -49,6 +50,11 @@ extern "C" JNIEXPORT jint JNI_OnLoad(JavaVM* vm, void*) {
         LOGE("eglSwapBuffers hook failed; overlay disabled");
         g_orig_swap = eglSwapBuffers;
     }
+#ifdef ASK_SERVER
+    int loopback = 0;
+    module_constants(kGameLib, [&](const char* data, size_t size) { if (!loopback) loopback = relay::loopback_port(data, size); });
+    relay::start("/data/data/" + package_name() + "/files/server-address", loopback);
+#endif
     net_trace_init(kGameLib);
     gl_trace_init(kGameLib);
     npc_probe_install(kGameLib);
