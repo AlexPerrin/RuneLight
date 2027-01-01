@@ -64,10 +64,12 @@ lint() {
   while IFS= read -r l; do
     fail "lint/fetch ${l#HEAD:} -> a row of tools/deps.txt, which tools/setup.sh fetches and verifies"
   done < <(git grep -nE '\b(curl|wget)\b.*\.jar\b' HEAD -- '*.sh' '*.py' ':!tools/setup.sh' | cut -c1-200)
-  # RuneLite's versions are written in tools/deps.txt alone: the next one is its rows and what the compiler then refuses
+  # RuneLite's versions are written in tools/deps.txt alone: the next one is its rows and what the compiler then refuses.
+  # Only a digit, or a dot and a digit, beside one makes it another number: for 1.2.3, v1.2.3 and client_1.2.3.jar are it, 1.2.3.4 is not
+  local versions; versions=$(awk -F/ '$3 == "repo.runelite.net" {gsub(/\./, "\\.", $(NF-1)); print $(NF-1)}' tools/deps.txt | sort -u | paste -sd'|')
   while IFS= read -r l; do
     fail "lint/version ${l#HEAD:} -> tools/jars.sh names the jar, RuneLiteProperties the version"
-  done < <(git grep -InwF $(awk -F/ '$3 == "repo.runelite.net" {print "-e", $(NF-1)}' tools/deps.txt | sort -u) HEAD -- ':!tools/deps.txt' | cut -c1-200)
+  done < <(git grep -nE "(^|[^0-9.]|(^|[^0-9])\.)($versions)($|[^0-9.]|\.($|[^0-9]))" HEAD -- ':!tools/deps.txt' | cut -c1-200)
   # the protocol document a release's notes link is of the build it repacks: its heading names that build, its packet rows are that build's
   local doc=docs/android-protocol.md build odd
   build=$(sed -n 's|.* \([0-9.]*\)/base\.apk$|\1|p' store.sha256)
