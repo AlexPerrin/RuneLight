@@ -51,7 +51,7 @@ final class Hub {
         Certificate signer() throws IOException, GeneralSecurityException;
     }
 
-    private static final Source RUNELITE = new Source() {
+    static final Source RUNELITE = new Source() {
         private byte[] get(String... path) throws IOException {
             okhttp3.HttpUrl.Builder url = okhttp3.HttpUrl.get("https://repo.runelite.net/plugins").newBuilder();
             for (String p : path) url.addPathSegment(p);

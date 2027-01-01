@@ -221,7 +221,10 @@ final class DevScreen {
         });
     }
 
-    /** hub_source: the developer tools' own little Hub in RuneLite's place, files its files by name; null: RuneLite's. changed: "jar" or "list" is not as signed. */
+    /**
+     * hub_source: a Hub in RuneLite's place, files its files by name; null: RuneLite's. One with no signer.crt must be signed by RuneLite.
+     * changed: "jar" or "list" is not as signed.
+     */
     static String hub(java.util.function.Function<String, byte[]> files, boolean newer, String changed) throws Exception {
         Hub.source(files == null ? null : new Hub.Source() {
             private byte[] get(String name, String as) {
@@ -232,7 +235,8 @@ final class DevScreen {
             }
             @Override public byte[] list() { return get(newer ? "list-2.0.js" : "list-1.0.js", "list"); }
             @Override public byte[] jar(HubList.Entry e) { return get(e.name() + "_" + e.jar.getJarHash() + ".jar", "jar"); }
-            @Override public java.security.cert.Certificate signer() throws java.security.GeneralSecurityException {
+            @Override public java.security.cert.Certificate signer() throws java.io.IOException, java.security.GeneralSecurityException {
+                if (files.apply("signer.crt") == null) return Hub.RUNELITE.signer();
                 return java.security.cert.CertificateFactory.getInstance("X.509").generateCertificate(new java.io.ByteArrayInputStream(get("signer.crt", "")));
             }
         });

@@ -15,9 +15,9 @@
  			args -> textResult(rlMenu(args)));
  
 +		register("hub_source",
-+			"Put a little Plugin Hub of the developer tools' own in place of RuneLite's in the RL menu, signed by a key of its own: Hub Test Greeter, Socket and Reader. What is installed stays. No page of RuneLite's is asked. Mobile only.",
++			"Put a little Plugin Hub of the developer tools' own in place of RuneLite's in the RL menu, signed by a key of its own: Hub Test Greeter, Socket and Reader. Or files of RuneLite's that were pushed to the phone. What is installed stays. Nothing is asked of RuneLite's server. Mobile only.",
 +			schema(props(
-+				"of", "string", "test (default), or runelite for RuneLite's own again",
++				"of", "string", "test (default), a directory of the phone with list-1.0.js (RuneLite's list) and jars as RuneLite names them, or runelite for its own server again",
 +				"newer", "boolean", "The Greeter's author has put out version 2.0",
 +				"changed", "string", "jar or list: that file is not as it was signed")),
 +			args -> textResult(hubSource(args)));
@@ -43,15 +43,17 @@
  				"objectId", "integer", "object_spawn/despawn: object id to match",
  				"objectName", "string", "object_spawn/despawn: object name substring",
  				"gfxId", "integer", "gfx: graphics object id to match",
-@@ -1387,6 +1395,23 @@
+@@ -1387,6 +1395,25 @@
  		return devScreen("menu", said[0], said[1], said[2], optInt(args, "drag", 0));
  	}
  
 +	private JsonObject hubSource(JsonObject args) throws Exception
 +	{
++		String of = args.has("of") ? args.get("of").getAsString() : "test";
 +		java.util.function.Function<String, byte[]> files = name ->
 +		{
-+			try (java.io.InputStream in = McpTools.class.getResourceAsStream("/hub-test/" + name))
++			try (java.io.InputStream in = !of.startsWith("/") ? McpTools.class.getResourceAsStream("/hub-test/" + name)
++				: new java.io.File(of, name).exists() ? new java.io.FileInputStream(new java.io.File(of, name)) : null)
 +			{
 +				return in == null ? null : com.google.common.io.ByteStreams.toByteArray(in);
 +			}
@@ -60,7 +62,7 @@
 +				throw new java.io.UncheckedIOException(e);
 +			}
 +		};
-+		return devScreen("hub", args.has("of") && args.get("of").getAsString().equals("runelite") ? null : files,
++		return devScreen("hub", of.equals("runelite") ? null : files,
 +			args.has("newer") && args.get("newer").getAsBoolean(), args.has("changed") ? args.get("changed").getAsString() : "");
 +	}
 +

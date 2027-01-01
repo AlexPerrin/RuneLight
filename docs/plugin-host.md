@@ -300,7 +300,8 @@ thread alone, as on desktop; on the app's main thread the app ends and the plugi
 A plugin that needs API the host lacks says "it does not run". The list is that of the RuneLite version the host is built from.
 
 `host/plugins/hub/hub-check.sh`, run by `host/build.sh`, holds the list, the checksum and the start that did not end to this. The devtools
-carry a little Hub of our own (`host/plugins/hub/test`, signed by a key made in the build), which `hub_source` puts in RuneLite's place.
+carry a little Hub of our own (`host/plugins/hub/test`, signed by a key made in the build), which `hub_source` puts in RuneLite's place. It takes a directory of the phone too, with RuneLite's
+list and jars pushed there, which RuneLite's certificate must have signed: a mobile of the test stack does not reach RuneLite's server.
 
 ## Build and run
 
