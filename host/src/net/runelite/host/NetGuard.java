@@ -4,13 +4,13 @@ import android.util.Log;
 
 /**
  * OkHttp interceptor on the host's shared client (plugins get it by injection; clients derived
- * with newBuilder() keep it). The host plays on a private test server, so anything that would
- * upload to RuneLite or third parties is refused by default:
- * - every request that isn't GET/HEAD (loot tracker, GE, chat command and crowdsourcing
- *   submissions are POSTs);
- * - GETs that trigger a remote write: an `xp/update` path on any host (XP Tracker asks RuneLite to
- *   refresh the hiscores of the logged-out player's name).
- * Read-only GETs (static.runelite.net data, prices, hiscore lookups, the wiki) pass.
+ * with newBuilder() keep it). The host plays on a private test server, so a request passes only if it
+ * - goes to one of HOSTS over https: RuneLite's prices, worlds and game data. RuneLite's hiscore lookups ask
+ *   services.runescape.com, which is Jagex's;
+ * - is a GET or HEAD (loot tracker, GE, chat command and crowdsourcing submissions are POSTs);
+ * - has no query: that is where RuneLite's calls carry a player's name (`chat/kc?name=...`, for the sender of any
+ *   "!kc" in the chat, and `xp/update?username=...`), and none of what it serves to all has one.
+ * A plugin sees a refused request fail as one without a network does.
  * `setprop debug.osrsrl.netwrite 1` (read per request) lets everything through;
  * `setprop debug.osrsrl.netlog 1` logs every request (tag osrsrl-net).
  */
@@ -30,15 +30,13 @@ final class NetGuard implements okhttp3.Interceptor {
         throw new java.io.IOException("blocked by the plugin host: " + why + " (setprop debug.osrsrl.netwrite 1 to allow)");
     }
 
+    private static final java.util.List<String> HOSTS = java.util.Arrays.asList("api.runelite.net", "static.runelite.net");
+
     static String blockReason(okhttp3.Request req) {
         String m = req.method();
         if (!"GET".equals(m) && !"HEAD".equals(m)) return "upload " + m;
-        okhttp3.HttpUrl u = req.url();
-        java.util.List<String> seg = u.pathSegments();
-        // Matched on the path whatever the host (a mirror or proxy of the API would be the same write).
-        for (int i = 0; i + 1 < seg.size(); i++)
-            if ("xp".equals(seg.get(i)) && "update".equals(seg.get(i + 1))) return "xp update";
-        return null;
+        if (!req.isHttps() || !HOSTS.contains(req.url().host())) return "host";
+        return req.url().query() != null ? "query" : null;
     }
 
     private static String prop(String name) {

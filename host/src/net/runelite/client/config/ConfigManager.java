@@ -7,7 +7,6 @@ import java.io.FileInputStream;
 import java.io.FileOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
-import java.io.OutputStream;
 import java.lang.invoke.MethodHandles;
 import java.lang.reflect.Constructor;
 import java.lang.reflect.Method;
@@ -61,9 +60,12 @@ public class ConfigManager {
         try {
             File parent = file.getParentFile();
             if (parent != null) parent.mkdirs();
-            try (OutputStream out = new FileOutputStream(file)) {
+            File next = new File(file.getPath() + ".new");  // whole, then in place: an app that is killed here keeps its settings
+            try (FileOutputStream out = new FileOutputStream(next)) {
                 properties.store(out, "RuneLite plugin settings (group.key=value)");
+                out.getFD().sync();
             }
+            if (!next.renameTo(file)) throw new IOException("could not replace " + file);
         } catch (IOException e) {
             Log.e(TAG, "config save failed", e);
         }
@@ -90,7 +92,13 @@ public class ConfigManager {
     @SuppressWarnings("unchecked")
     public <T> T getConfiguration(String group, String profile, String key, Type type) {
         String v = getConfiguration(group, profile, key);
-        return v == null ? null : (T) stringToObject(v, type);
+        if (v == null) return null;
+        try {
+            return (T) stringToObject(v, type);
+        } catch (RuntimeException e) {  // as RuneLite: a value that is none of that type is as one not set
+            Log.w(TAG, "bad config value " + getWholeKey(group, profile, key) + "=" + v);
+            return null;
+        }
     }
     public <T> T getRSProfileConfiguration(String group, String key, Type type) { return getConfiguration(group, rsKey(), key, type); }
 
@@ -125,7 +133,11 @@ public class ConfigManager {
         return out;
     }
     public List<String> getRSProfileConfigurationKeys(String group, String profile, String prefix) {
-        return getConfigurationKeys(getWholeKey(group, profile, prefix));
+        if (profile == null) return Collections.emptyList();
+        int start = getWholeKey(group, profile, "").length();  // as RuneLite: the keys alone, without group and profile
+        List<String> out = getConfigurationKeys(getWholeKey(group, profile, prefix));
+        out.replaceAll(k -> k.substring(start));
+        return out;
     }
 
     public String getRSProfileKey() { return rsKey(); }
@@ -241,12 +253,21 @@ public class ConfigManager {
         return null;
     }
 
-    // --- value conversion (the common subset of RuneLite's) ---
+    // --- value conversion (RuneLite's) ---
+
+    private static com.google.gson.Gson gson() { return net.runelite.http.api.RuneLiteAPI.GSON; }
+
+    @SuppressWarnings("unchecked")
+    private static Serializer<Object> serializer(Class<?> c) {
+        ConfigSerializer s = c.getAnnotation(ConfigSerializer.class);
+        return s == null ? null : (Serializer<Object>) net.runelite.client.RuneLite.getInjector().getInstance(s.value());
+    }
 
     @SuppressWarnings({"unchecked", "rawtypes"})
     static Object stringToObject(String s, Type type) {
         if (type instanceof ParameterizedType) {
             ParameterizedType pt = (ParameterizedType) type;
+            if (pt.getRawType() == Set.class && s.startsWith("[")) return gson().fromJson(s, pt);
             if (pt.getRawType() == Set.class && pt.getActualTypeArguments()[0] instanceof Class
                     && ((Class<?>) pt.getActualTypeArguments()[0]).isEnum()) {
                 Class<? extends Enum> e = (Class<? extends Enum>) pt.getActualTypeArguments()[0];
@@ -270,6 +291,23 @@ public class ConfigManager {
         if (c == Color.class) return parseColor(s);
         if (c == Duration.class) return Duration.ofMillis(Long.parseLong(s));
         if (c == Instant.class) return Instant.parse(s);
+        if (c == byte[].class) return java.util.Base64.getUrlDecoder().decode(s);
+        if (c == java.awt.Dimension.class) {
+            int[] n = ints(s, "x");
+            return new java.awt.Dimension(n[0], n[1]);
+        }
+        if (c == java.awt.Point.class) {
+            int[] n = ints(s, ":");
+            return new java.awt.Point(n[0], n[1]);
+        }
+        if (c == java.awt.Rectangle.class) {
+            int[] n = ints(s, ":");
+            return new java.awt.Rectangle(n[0], n[1], n[2], n[3]);
+        }
+        if (c == net.runelite.api.coords.WorldPoint.class) {
+            int[] n = ints(s, ":");
+            return new net.runelite.api.coords.WorldPoint(n[0], n[1], n[2]);
+        }
         if (c.isEnum()) return Enum.valueOf((Class<? extends Enum>) c, s);
         // RuneLite's keybind form "keyCode:modifiers" (Key Remapping, hotkey configs).
         if (c == net.runelite.client.config.ModifierlessKeybind.class || c == net.runelite.client.config.Keybind.class) {
@@ -280,7 +318,15 @@ public class ConfigManager {
         }
         Object constant = namedConstant(c, s);  // enum-like classes (FontType: REGULAR, BOLD, SMALL)
         if (constant != null) return constant;
-        return s;
+        Serializer<Object> own = serializer(c);
+        return own != null ? own.deserialize(s) : s;
+    }
+
+    private static int[] ints(String s, String by) {
+        String[] p = s.split(by);
+        int[] n = new int[p.length];
+        for (int i = 0; i < n.length; i++) n[i] = Integer.parseInt(p[i]);
+        return n;
     }
 
     /**
@@ -312,12 +358,20 @@ public class ConfigManager {
         String constant = constantName(o);
         if (constant != null) return constant;
         if (o instanceof Duration) return Long.toString(((Duration) o).toMillis());
-        if (o instanceof Set) {
-            StringBuilder sb = new StringBuilder();
-            for (Object e : (Set<?>) o) sb.append(sb.length() == 0 ? "" : ",").append(e instanceof Enum ? ((Enum<?>) e).name() : e);
-            return sb.toString();
+        if (o instanceof Set) return gson().toJson(o, Set.class);
+        if (o instanceof byte[]) return java.util.Base64.getUrlEncoder().encodeToString((byte[]) o);
+        if (o instanceof java.awt.Dimension) return ((java.awt.Dimension) o).width + "x" + ((java.awt.Dimension) o).height;
+        if (o instanceof java.awt.Point) return ((java.awt.Point) o).x + ":" + ((java.awt.Point) o).y;
+        if (o instanceof java.awt.Rectangle) {
+            java.awt.Rectangle r = (java.awt.Rectangle) o;
+            return r.x + ":" + r.y + ":" + r.width + ":" + r.height;
         }
-        return o.toString();
+        if (o instanceof net.runelite.api.coords.WorldPoint) {
+            net.runelite.api.coords.WorldPoint p = (net.runelite.api.coords.WorldPoint) o;
+            return p.getX() + ":" + p.getY() + ":" + p.getPlane();
+        }
+        Serializer<Object> own = serializer(o.getClass());
+        return own != null ? own.serialize(o) : o.toString();
     }
 
     // One local profile; profiles aren't synced or switchable on the device.
