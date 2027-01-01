@@ -536,18 +536,19 @@ final class Sidebar {
                 row(depth).add(cell);
                 return;
             }
-            if (c instanceof JTextComponent) {  // read-only text: one row per paragraph (JTextPane/JTextArea "\n")
+            if (c instanceof JTextComponent) {  // read-only text: one row per paragraph (JTextPane/JTextArea "\n"); a click on it may open what is under it
                 String t = ((JTextComponent) c).getText();
+                Runnable tap = c.getMouseListeners().length > 0 ? () -> tapped(c) : null;
                 int rows = 0;
                 if (t != null && t.indexOf('<') < 0) {
                     for (String line : t.split("\n")) {
                         String s = clean(line);
                         if (s.isEmpty()) continue;
-                        line(depth, c, s, null, null);
+                        line(depth, c, s, null, tap);
                         if (++rows >= MAX_LIST_ROWS) break;
                     }
                 }
-                if (rows == 0 && !clean(t).isEmpty()) line(depth, c, clean(t), null, null);
+                if (rows == 0 && !clean(t).isEmpty()) line(depth, c, clean(t), null, tap);
                 return;
             }
             if (c instanceof JComboBox) {
