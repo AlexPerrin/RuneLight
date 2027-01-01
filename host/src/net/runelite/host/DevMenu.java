@@ -435,7 +435,7 @@ final class DevMenu {
         return p == null ? null : clip(new java.awt.Point(p.getX(), p.getY()));
     }
 
-    /** Centre of widget p1 (child p0 when >= 0) on the canvas, or null if hidden or missing. */
+    /** Centre of what is in view of widget p1 (child p0 when >= 0), or null if it is hidden, scrolled out of view or missing. */
     static java.awt.Point widgetPoint(int p0, int p1) {
         net.runelite.api.widgets.Widget w = Host.client().getWidget(p1);
         if (w != null && p0 >= 0) {
@@ -443,8 +443,9 @@ final class DevMenu {
             if (c != null) w = c;
         }
         if (w == null || w.isHidden()) return null;
-        java.awt.Rectangle b = w.getBounds();
-        if (b == null || b.width <= 0 || b.height <= 0) return null;
+        if (!(w instanceof AndroidWidget)) return null;
+        java.awt.Rectangle b = ((AndroidWidget) w).seen();
+        if (b.isEmpty()) return null;
         return clip(new java.awt.Point(b.x + b.width / 2, b.y + b.height / 2));
     }
 }

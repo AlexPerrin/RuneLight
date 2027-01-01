@@ -459,7 +459,7 @@ final class Native {
     /** Widget text, or null if the widget's group isn't loaded. */
     static native String widgetText(int componentId);
     static native int rootInterface();
-    /** {x, y, width, height, parentId} (x/y relative to the parent), or null if not loaded. */
+    /** {x, y, width, height, parentId, scrollX, scrollY} (x/y relative to the parent; what lies in it is drawn its scroll short of that), or null if not loaded. */
     static native int[] widgetGeometry(int componentId);
     /** Number of components in a loaded interface group. */
     static native int widgetChildCount(int group);

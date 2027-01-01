@@ -64,22 +64,23 @@ final class CustomSpriteWidgets {
                     images.put(sprite, img);
                 }
                 Rectangle b = w.getBounds();
-                if (b.width <= 0 || b.height <= 0) continue;
+                Rectangle seen = w.seen();
+                if (seen.isEmpty()) continue;
                 Graphics2D c = (Graphics2D) g.create();
                 try {
-                    c.clipRect(b.x, b.y, b.width, b.height);
+                    c.clipRect(seen.x, seen.y, seen.width, seen.height);
                     c.drawImage(img, b.x, b.y, null);
+                    redrawItemsOver(c, w, seen);
                 } finally {
                     c.dispose();
                 }
-                redrawItemsOver(g, w, b);
             } catch (Throwable t) {
                 if (logs++ < 5) Log.w(TAG, "custom sprite widget " + w + " failed: " + t);
             }
         }
     }
 
-    /** Later dynamic siblings with an item that overlap `b`: their icon goes back on top. */
+    /** Later dynamic siblings with an item that overlap `b`, which `g` is cut to: their icon goes back on top. */
     private static void redrawItemsOver(Graphics2D g, AndroidWidget w, Rectangle b) {
         if (!(w instanceof AndroidWidget.Dynamic)) return;
         Widget parent = w.getParent();

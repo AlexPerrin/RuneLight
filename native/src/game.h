@@ -174,14 +174,15 @@ int root_interface();
 // Widget object for a component id (group << 16 | child), or 0 if its group isn't loaded.
 uintptr_t widget(int component);
 bool widget_hidden(uintptr_t widget);
-// What of a loaded group is on the screen: each component that is laid out, and neither hidden nor in something that is, with its
-// place on the canvas. One walk in place of a JNI call for each field of each component and of all it lies in. Game thread only.
+// What of a loaded group is on the screen: each component that is laid out, neither hidden nor in something that is, and not scrolled
+// or cut out of view by what it lies in, with its place on the canvas. One walk in place of a JNI call for each field of each component and of all it lies in. Game thread only.
 struct Shown { int child, type; bool sprite, filled, acts; int x, y, width, height; };
 std::vector<Shown> shown_components(int group);
 // A number of all that shown_components reads of the interfaces that are open: while it stays, so does what it gives. Reads each
 // component once and copies none: for every cycle. Game thread only.
 uint64_t interface_print();
-struct WidgetGeometry { int x = 0, y = 0, width = 0, height = 0, parent = -1, group = -1; };  // x/y relative to parent
+// x/y relative to the parent; what lies in it is drawn scroll_x/scroll_y short of its own x/y.
+struct WidgetGeometry { int x = 0, y = 0, width = 0, height = 0, parent = -1, group = -1, scroll_x = 0, scroll_y = 0; };
 WidgetGeometry widget_geometry(uintptr_t widget);
 int widget_child_count(int group);  // components in a loaded group (0 if not loaded)
 std::string widget_text(uintptr_t widget);

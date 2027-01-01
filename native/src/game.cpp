@@ -5,6 +5,7 @@
 
 #include <atomic>
 #include <chrono>
+#include <climits>
 #include <mutex>
 #include <thread>
 #include <unordered_map>
@@ -1523,6 +1524,8 @@ WidgetGeometry widget_geometry(uintptr_t w) {
     g.height = read_at<int32_t>(w + g_build->w_height);
     g.parent = read_at<int32_t>(w + g_build->w_parent);
     g.group = read_at<uint16_t>(w + g_build->w_group);
+    g.scroll_x = read_at<int32_t>(w + 0x84);
+    g.scroll_y = read_at<int32_t>(w + 0x88);
     if (g.parent == -1) {
         // A group's root layer: its parent is the component the group is mounted in (as CC_GETLAYER does).
         for (const SubInterface& sub : open_sub_interfaces())
@@ -1553,7 +1556,8 @@ bool acts(uintptr_t w) {
     return false;
 }
 
-struct Place { bool known = false, hidden = false; int x = 0, y = 0; };
+// left..bottom: what of it is in view, cut by all it lies in.
+struct Place { bool known = false, hidden = false; int x = 0, y = 0, left = INT_MIN, top = INT_MIN, right = INT_MAX, bottom = INT_MAX; };
 
 // The place of `component` and whether it or anything it lies in is hidden. `mine`: those of `group` worked out so far. A chain that
 // does not end in the root interface is of a group that is not mounted (a closed interface stays loaded).
@@ -1565,10 +1569,20 @@ Place place_of(int component, int group, std::vector<Place>& mine, const std::ve
     if (uintptr_t w = widget(component)) {
         int parent = read_at<int32_t>(w + g_build->w_parent);
         for (size_t i = 0; parent == -1 && i < subs.size(); i++) if (subs[i].group == component >> 16) parent = subs[i].component;
-        if (parent != -1 && depth < 64) p = place_of(parent, group, mine, subs, depth + 1);
+        if (parent != -1 && depth < 64) {
+            p = place_of(parent, group, mine, subs, depth + 1);
+            if (uintptr_t in = widget(parent)) {  // a layer is drawn with its scroll taken off what lies in it
+                p.x -= read_at<int32_t>(in + 0x84);
+                p.y -= read_at<int32_t>(in + 0x88);
+            }
+        }
         p.hidden |= widget_hidden(w);
         p.x += read_at<int32_t>(w + g_build->w_x);
         p.y += read_at<int32_t>(w + g_build->w_y);
+        p.left = std::max(p.left, p.x);
+        p.top = std::max(p.top, p.y);
+        p.right = std::min(p.right, p.x + read_at<int32_t>(w + g_build->w_width));
+        p.bottom = std::min(p.bottom, p.y + read_at<int32_t>(w + g_build->w_height));
     }
     if (own) mine[child] = p;
     return p;
@@ -1585,7 +1599,7 @@ std::vector<Shown> shown_components(int group) {
         int width = read_at<int32_t>(w + g_build->w_width), height = read_at<int32_t>(w + g_build->w_height);
         if (width <= 0) continue;
         Place p = place_of(group << 16 | child, group, places, subs, 0);
-        if (p.hidden) continue;
+        if (p.hidden || p.left >= p.right || p.top >= p.bottom) continue;
         out.push_back({child, read_at<int32_t>(w + 0x28), read_at<int32_t>(w + 0xc8) >= 0, read_at<uint8_t>(w + 0xa8) != 0, acts(w), p.x, p.y, width, height});
     }
     return out;
@@ -1607,6 +1621,7 @@ uint64_t interface_print() {
             if (!w) break;
             add(static_cast<uint64_t>(read_at<uint32_t>(w + g_build->w_x)) << 32 | read_at<uint32_t>(w + g_build->w_y));
             add(static_cast<uint64_t>(read_at<uint32_t>(w + g_build->w_width)) << 32 | read_at<uint32_t>(w + g_build->w_height));
+            add(static_cast<uint64_t>(read_at<uint32_t>(w + 0x84)) << 32 | read_at<uint32_t>(w + 0x88));
             add(static_cast<uint64_t>(read_at<uint32_t>(w + g_build->w_parent)) << 8 | read_at<uint32_t>(w + 0x28) << 4 | acts(w) << 2
                 | (read_at<int32_t>(w + 0xc8) >= 0) << 1 | widget_hidden(w));
         }

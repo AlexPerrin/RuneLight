@@ -259,7 +259,7 @@ final class AndroidMenu implements Menu {
         // Item containers whose slots are dynamic children: inventory, bank items, the inventory beside the bank.
         for (int container : ITEM_CONTAINERS) {
             AndroidWidget c = new AndroidWidget(container);
-            if (c.isHidden()) continue;
+            if (c.isHidden() || !c.seen().contains(m.getX(), m.getY())) continue;
             net.runelite.api.widgets.Widget[] slots = c.getDynamicChildren();
             for (net.runelite.api.widgets.Widget w : slots) {
                 if (w == null || w.getItemId() < 0 || w.isSelfHidden() || !w.contains(m)) continue;
