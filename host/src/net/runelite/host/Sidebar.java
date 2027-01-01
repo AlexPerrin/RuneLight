@@ -27,14 +27,9 @@ import net.runelite.client.ui.ClientToolbar;
 import net.runelite.client.ui.NavigationButton;
 
 /**
- * The plugin sidebar: RuneLite's navigation buttons and the selected plugin panel (headless Swing)
- * shown by the native overlay (overlay.cpp) as an ImGui window.
- *
- * The panel's component tree is flattened into lines "kind\tdepth\tcolor\ttext" (kinds: L label, E text field,
- * B button, C checkbox (text prefixed with 0/1), T read-only text, A editable text area, X combo box,
- * H clickable panel, I icon-only clickable "<icon id>:<selected>:<background argb hex>")
- * after a header line "S\tselected\ttooltip...". The overlay sends back taps as (kind, index)
- * pairs, which are dispatched to the Swing listeners on the EDT (Edt).
+ * The RL menu: its pages (MenuPages, and here the plugins' own side panels, which are headless Swing), what MenuView shows of them, and the
+ * router of the window's touches. A page's rows are made on the event thread (Edt), where the taps on them run too; MenuView draws them on
+ * the main one.
  */
 final class Sidebar {
     /** Last touch/key event seen by the touch router (uptime ms), for the idle-tick getters. */
@@ -74,165 +69,160 @@ final class Sidebar {
 
     private static final String TAG = Host.TAG;
     private static ClientToolbar toolbar;
-    private static int selected = 0;
-    private static final List<Component> nodes = new ArrayList<>();
-    private static String lastModel = "";
-    private static int cycles;
     private static Field scrollView;
 
     private Sidebar() {}
 
-    /** Debug: the current model is written here (files/sidebar-model.txt) when it changes. */
-    static java.io.File dumpFile;
-
-    static void start(ClientToolbar tb, java.io.File dir) {
+    static void start(ClientToolbar tb) {
         toolbar = tb;
-        if ("1".equals(Native.property("debug.osrsrl.sbdump"))) dumpFile = new java.io.File(dir, "sidebar-model.txt");
         installTouchRouter(0);
     }
 
-    /** A model build is queued on the EDT (not queued twice while the EDT is busy or in a dialog). */
+    // --- what is shown ---
+
+    private static final MenuPages.Page PLUGINS = new MenuPages.Plugins();
+    /** The menu's own tabs, above the plugins' panels, each with its icon in the game's cache. A further one is a page here. */
+    private static final java.util.Map<MenuPages.Page, Integer> OWN = new java.util.LinkedHashMap<>();
+    static { OWN.put(PLUGINS, GameArt.WRENCH); }
+    private static volatile MenuView view;
+    private static volatile boolean open, shift;
+    private static volatile List<String> strip = new ArrayList<>();
+    private static volatile java.awt.Rectangle stripAt;
+    private static MenuPages.Page page = PLUGINS;   // the event thread's
+    private static volatile boolean dirty = true;
+    private static int cycles;
+
+    static boolean isOpen() { return open; }
+    static MenuView view() { return view; }
+
+    /** The virtual Shift, which plugins read as the key held: a tap holds it, another lets it go. */
+    static boolean shiftHeld() { return shift; }
+    static void toggleShift() { shift = !shift; dirty = true; }
+
+    /** Any thread: opens the menu where it was, or closes it. */
+    static void toggle() {
+        open = !open;
+        if (!open) javax.swing.SwingUtilities.invokeLater(() -> activate(null));
+        dirty = true;
+    }
+
+    /** Any thread: has the menu made and shown once more. */
+    static void refresh() { dirty = true; }
+
+    /** Event thread: that page. */
+    static void open(MenuPages.Page p) { page = p; }
+
+    static void back() { run(() -> { if (page.from != null) page = page.from; }); }
+
+    /** Any thread: a tap's work, on the event thread as Swing's own; the page is made again after it. */
+    static void run(Runnable r) {
+        if (r == null) return;
+        javax.swing.SwingUtilities.invokeLater(() -> {
+            try {
+                r.run();
+            } catch (Throwable t) {
+                Log.e(TAG, "a tap on the menu threw", t);
+            }
+        });
+        dirty = true;
+    }
+
+    /** Game thread: the entries plugins add to the game's menu, shown beside it at those canvas bounds; none: gone. */
+    static void strip(String[] labels, java.awt.Rectangle menu) {
+        stripAt = menu;
+        strip = labels == null ? new ArrayList<>() : java.util.Arrays.asList(labels);
+        dirty = true;
+    }
+
+    static void stripTapped(int index) { Host.invoke(() -> AndroidMenu.tapped(index, Host.eventBus())); }
+
+    /** A build is queued on the event thread (not queued twice while that is busy or in a dialog). */
     private static final java.util.concurrent.atomic.AtomicBoolean buildQueued = new java.util.concurrent.atomic.AtomicBoolean();
 
-    /**
-     * Game thread, every client cycle: takes the overlay's taps and queues them (and the model
-     * build) for the EDT, then lets the EDT run (Edt.yieldToEdt). Long-press menu entries (kind 3)
-     * are game events and stay on the game thread.
-     */
+    /** Game thread, every client cycle: has the menu made again when a tap or a plugin may have changed it, then lets the event thread run (Edt.yieldToEdt). */
     static void onCycle() {
-        if (toolbar != null) {
-            int[] ev = Native.sidebarPollEvents();
-            boolean dirty = false;
-            if (ev != null) {
-                for (int i = 0; i + 1 < ev.length; i += 2) {
-                    final int kind = ev[i], index = ev[i + 1];
-                    if (kind == 3) {
-                        try {
-                            AndroidMenu.tapped(index, Host.eventBus());
-                        } catch (Throwable t) {
-                            Log.e(TAG, "sidebar event failed", t);
-                        }
-                    } else {
-                        javax.swing.SwingUtilities.invokeLater(() -> handle(kind, index));
-                    }
-                    dirty = true;
-                }
-            }
-            final NavigationButton req = toolbar.takeRequested();
+        if (toolbar != null && GameArt.load()) {
+            GameHud.onCycle();
+            NavigationButton req = toolbar.takeRequested();
             if (req != null) {
-                javax.swing.SwingUtilities.invokeLater(() -> {
-                    int i = toolbar.getButtons().indexOf(req);
-                    if (i >= 0) {
-                        selected = i;
-                        Native.sidebarSetOpen(true);
-                    }
-                });
-                dirty = true;
+                run(() -> page = new PanelPage(req));
+                open = true;
             }
-            boolean due = dirty || (++cycles % 10 == 0 && (Native.sidebarOpen() || cycles % 100 == 0));
-            if (due && buildQueued.compareAndSet(false, true)) javax.swing.SwingUtilities.invokeLater(Sidebar::rebuild);
+            if ((dirty || open && ++cycles % 10 == 0) && buildQueued.compareAndSet(false, true)) {
+                dirty = false;
+                javax.swing.SwingUtilities.invokeLater(Sidebar::rebuild);
+            }
         }
         Edt.yieldToEdt();
     }
 
-    /** EDT: rebuilds the model and sends it to the overlay if it changed. */
+    /** Event thread. */
     private static void rebuild() {
         buildQueued.set(false);
-        try {
-            String model = build();
-            autoClick();
-            autoText();
-            if (!model.equals(lastModel)) {
-                lastModel = model;
-                Native.sidebarSetModel(model);
-                if (dumpFile != null) {
-                    try (java.io.FileWriter w = new java.io.FileWriter(dumpFile)) {
-                        w.write(model);
-                    } catch (java.io.IOException ignored) {
-                    }
+        MenuView.Shown s = new MenuView.Shown();
+        s.open = open;
+        s.shift = shift;
+        s.strip = strip;
+        java.awt.Dimension canvas = OverlayRenderer.canvasSize();
+        java.awt.Rectangle at = stripAt;
+        if (at != null && canvas.width > 0) s.stripAt = new float[] {at.x / (float) canvas.width, at.y / (float) canvas.height,
+            (at.x + at.width) / (float) canvas.width, (at.y + at.height) / (float) canvas.height};
+        if (open) {
+            try {
+                List<NavigationButton> buttons = toolbar.getButtons();
+                if (page instanceof PanelPage && !buttons.contains(((PanelPage) page).button)) page = PLUGINS;
+                MenuPages.Page top = page;
+                while (top.from != null) top = top.from;
+                for (java.util.Map.Entry<MenuPages.Page, Integer> own : OWN.entrySet())
+                    s.tabs.add(tab(own.getKey().title, GameArt.sprite(own.getValue()), own.getValue(), top == own.getKey(), own.getKey()));
+                for (NavigationButton b : buttons) {
+                    boolean on = top instanceof PanelPage && ((PanelPage) top).button == b;
+                    Row.Cell image = picture(b.getIcon());
+                    s.tabs.add(tab(clean(b.getTooltip()), image == null ? null : image.image, image == null ? 0 : image.imageId, on, on ? top : new PanelPage(b)));
                 }
-            }
-        } catch (Throwable t) {
-            Log.e(TAG, "sidebar model failed", t);
-        }
-    }
-
-    private static String autoClickDone;
-
-    /**
-     * Test hook: `setprop debug.osrsrl.sbclick "<text>"` taps the first button whose text, or
-     * whose preceding label's text, equals <text> (once per value; e.g. a quest name in Quest Helper).
-     */
-    private static String autoTextDone = "";
-
-    /** Test hook: `setprop debug.osrsrl.sbtext "<text>"` types into the first text field (`-` clears it). */
-    private static void autoText() {
-        String want = Native.property("debug.osrsrl.sbtext");
-        if (want.isEmpty() || want.equals(autoTextDone)) return;
-        for (Component c : nodes)
-            if (c instanceof javax.swing.JTextField) {
-                autoTextDone = want;
-                setFieldText((JTextComponent) c, want.equals("-") ? "" : want, true);
-                return;
-            }
-    }
-
-    private static void autoClick() {
-        String want = Native.property("debug.osrsrl.sbclick");
-        if (want.isEmpty() || want.equals(autoClickDone)) return;
-        for (int i = 0; i < nodes.size(); i++) {
-            Component c = nodes.get(i);
-            if (!(c instanceof AbstractButton)) continue;
-            boolean match = want.equals(text(c)) || (i > 0 && nodes.get(i - 1) instanceof JLabel && want.equals(text(nodes.get(i - 1))));
-            if (match) {
-                autoClickDone = want;
-                Log.i(TAG, "sidebar auto-click '" + want + "'");
-                handle(2, i);
-                return;
+                activate(page instanceof PanelPage ? ((PanelPage) page).button.getPanel() : null);
+                s.title = page.title;
+                s.back = page.from != null;
+                s.page = System.identityHashCode(page);
+                s.pinned = page.pinned();
+                s.rows = page.rows();
+            } catch (Throwable t) {
+                Log.e(TAG, "the menu's page failed", t);
             }
         }
-    }
-
-    /**
-     * Text input: the sidebar has no keyboard of its own, so a tap on a text field opens an
-     * Android dialog (soft keyboard included); OK applies the text on the EDT.
-     */
-    private static void promptText(JTextComponent field) {
         new Handler(Looper.getMainLooper()).post(() -> {
             try {
                 Activity a = currentActivity();
                 if (a == null) return;
-                final android.widget.EditText edit = new android.widget.EditText(a);
-                final boolean area = !(field instanceof javax.swing.JTextField);
-                if (area) {
-                    edit.setSingleLine(false);
-                    edit.setMinLines(4);
-                    edit.setMaxLines(12);
-                    edit.setGravity(android.view.Gravity.TOP | android.view.Gravity.START);
-                } else {
-                    edit.setSingleLine(true);
+                if (view == null || view.activity != a) {
+                    MenuView v = new MenuView(a);
+                    ((android.view.ViewGroup) a.getWindow().getDecorView()).addView(v, new android.view.ViewGroup.LayoutParams(-1, -1));
+                    view = v;
                 }
-                edit.setText(field.getText());
-                edit.setSelection(edit.getText().length());
-                android.app.AlertDialog d = new android.app.AlertDialog.Builder(a)
-                    .setView(edit)
-                    .setPositiveButton("OK", (dlg, w) -> {
-                        String text = edit.getText().toString();
-                        javax.swing.SwingUtilities.invokeLater(() -> {
-                            setFieldText(field, text, true);
-                            // Text areas save on focus loss (Notes); the prompt closing is that moment.
-                            if (area) focusLost(field);
-                        });
-                    })
-                    .setNegativeButton("Cancel", null)
-                    .create();
-                d.getWindow().setSoftInputMode(android.view.WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_VISIBLE);
-                d.show();
-                edit.requestFocus();
+                view.show(s);
             } catch (Throwable t) {
-                Log.e(TAG, "text prompt failed", t);
+                Log.e(TAG, "the menu is not shown", t);
             }
         });
+    }
+
+    /** A tab's stone; on the one that is open it closes the menu, as the game's do. */
+    private static Row.Cell tab(String name, android.graphics.Bitmap icon, int id, boolean on, MenuPages.Page to) {
+        Row.Cell c = Row.image(icon, id, () -> { if (page == to) toggle(); else page = to; });
+        Row.Cell t = new Row.Cell(Row.Kind.IMAGE, name);
+        t.image = c.image; t.imageId = c.imageId; t.tap = c.tap; t.on = on;
+        return t;
+    }
+
+    /** A plugin's side panel. */
+    private static final class PanelPage extends MenuPages.Page {
+        final NavigationButton button;
+        PanelPage(NavigationButton b) { super(clean(b.getTooltip()), null); button = b; }
+        @Override List<Row> rows() {
+            List<Row> out = new ArrayList<>();
+            if (button.getPanel() != null) new Walk(out).walk(button.getPanel(), 0);
+            return out;
+        }
     }
 
     private static void focusLost(Component c) {
@@ -264,28 +254,13 @@ final class Sidebar {
         return clean(String.valueOf(item));
     }
 
-    /** Combo box: a tap opens an Android list of its items; the pick is applied on the EDT. */
+    /** Combo box: a tap opens the list of its items. */
     private static void promptChoice(JComboBox box) {
         final java.util.List<Object> items = new java.util.ArrayList<Object>(box.__items);
         if (items.isEmpty()) return;
-        final String[] labels = new String[items.size()];
-        for (int i = 0; i < labels.length; i++) labels[i] = comboLabel(box, items.get(i), i);
-        final int current = items.indexOf(box.getSelectedItem());
-        new Handler(Looper.getMainLooper()).post(() -> {
-            try {
-                Activity a = currentActivity();
-                if (a == null) return;
-                new android.app.AlertDialog.Builder(a)
-                    .setSingleChoiceItems(labels, current, (dlg, which) -> {
-                        dlg.dismiss();
-                        javax.swing.SwingUtilities.invokeLater(() -> select(box, items.get(which)));
-                    })
-                    .setNegativeButton("Cancel", null)
-                    .show();
-            } catch (Throwable t) {
-                Log.e(TAG, "choice prompt failed", t);
-            }
-        });
+        List<String> labels = new ArrayList<>();
+        for (int i = 0; i < items.size(); i++) labels.add(comboLabel(box, items.get(i), i));
+        open(new MenuPages.Choice(page.title, labels, items.indexOf(box.getSelectedItem()), which -> select(box, items.get(which)), page));
     }
 
     /** Selects a combo box item and fires ItemListeners as Swing does (DESELECTED, then SELECTED). EDT only. */
@@ -363,15 +338,9 @@ final class Sidebar {
         return java.util.Collections.emptyList();
     }
 
-    /** EDT: a tap on the sidebar (1 = navigation button, 2 = model line). */
-    private static void handle(int kind, int index) {
-        if (kind == 1) {
-            selected = index;
-            return;
-        }
-        if (kind != 2 || index < 0 || index >= nodes.size()) return;
-        Component c = nodes.get(index);
-        Log.i(TAG, "sidebar tap on " + c.getClass().getName() + " '" + text(c) + "'");
+    /** EDT: a tap on what stands for that component. */
+    private static void tapped(Component c) {
+        Log.i(TAG, "menu tap on " + c.getClass().getName() + " '" + text(c) + "'");
         if (c instanceof TabHead) {
             TabHead h = (TabHead) c;
             h.pane.setSelectedIndex(h.index);
@@ -389,10 +358,6 @@ final class Sidebar {
             for (java.awt.event.ActionListener l : al) l.actionPerformed(new java.awt.event.ActionEvent());
             // Buttons driven by mouse listeners only (ConfigPanel's colour button) fall through.
             if (al.length > 0 || b.getMouseListeners().length == 0) return;
-        }
-        if (c instanceof JTextComponent) {
-            promptText((JTextComponent) c);
-            return;
         }
         if (c instanceof JComboBox) {
             promptChoice((JComboBox) c);
@@ -415,50 +380,19 @@ final class Sidebar {
         if (popup != null) promptPopup(popup);
     }
 
-    /** A popup menu's enabled JMenuItems in an Android list; the pick fires the item's ActionListeners on the EDT. */
+    /** A popup menu's enabled JMenuItems as a list; the pick fires the item's ActionListeners. */
     private static void promptPopup(javax.swing.JPopupMenu popup) {
         final java.util.List<javax.swing.JMenuItem> items = new java.util.ArrayList<>();
+        List<String> labels = new ArrayList<>();
         for (Component k : popup.getComponents())
-            if (k instanceof javax.swing.JMenuItem && k.isVisible()) items.add((javax.swing.JMenuItem) k);
-        Log.i(TAG, "popup menu shown: " + items.size() + " of " + popup.getComponentCount() + " children are menu items");
-        if (items.isEmpty()) return;
-        final String[] labels = new String[items.size()];
-        for (int i = 0; i < labels.length; i++) labels[i] = clean(items.get(i).getText());
-        new Handler(Looper.getMainLooper()).post(() -> {
-            try {
-                Activity a = currentActivity();
-                if (a == null) return;
-                new android.app.AlertDialog.Builder(a)
-                    .setItems(labels, (dlg, which) -> javax.swing.SwingUtilities.invokeLater(() -> {
-                        javax.swing.JMenuItem item = items.get(which);
-                        Log.i(TAG, "popup menu item '" + labels[which] + "'");
-                        for (java.awt.event.ActionListener l : item.getActionListeners()) {
-                            try {
-                                l.actionPerformed(new java.awt.event.ActionEvent());
-                            } catch (Throwable t) {
-                                Log.e(TAG, "popup ActionListener threw", t);
-                            }
-                        }
-                    }))
-                    .setNegativeButton("Cancel", null)
-                    .show();
-            } catch (Throwable t) {
-                Log.e(TAG, "popup prompt failed", t);
+            if (k instanceof javax.swing.JMenuItem && k.isVisible()) {
+                items.add((javax.swing.JMenuItem) k);
+                labels.add(clean(((javax.swing.JMenuItem) k).getText()));
             }
-        });
-    }
-
-    private static String build() {
-        nodes.clear();
-        StringBuilder sb = new StringBuilder();
-        List<NavigationButton> buttons = toolbar.getButtons();
-        if (selected >= buttons.size()) selected = 0;
-        sb.append("S\t").append(selected);
-        for (NavigationButton b : buttons) sb.append('\t').append(clean(b.getTooltip()));
-        sb.append('\n');
-        activate(buttons.isEmpty() ? null : buttons.get(selected).getPanel());
-        if (!buttons.isEmpty() && buttons.get(selected).getPanel() != null) walk(buttons.get(selected).getPanel(), 0, sb);
-        return sb.toString();
+        if (items.isEmpty()) return;
+        open(new MenuPages.Choice(page.title, labels, -1, which -> {
+            for (java.awt.event.ActionListener l : items.get(which).getActionListeners()) l.actionPerformed(new java.awt.event.ActionEvent());
+        }, page));
     }
 
     private static net.runelite.client.ui.PluginPanel active;
@@ -482,80 +416,6 @@ final class Sidebar {
         }
     }
 
-    private static void walk(Component c, int depth, StringBuilder sb) {
-        if (c == null || !c.isVisible() || nodes.size() > 3000) return;
-        if (c instanceof JLabel) {
-            String t = clean(((JLabel) c).getText());
-            if (!t.isEmpty()) add(sb, 'L', depth, c, t);
-            else addIcon(sb, depth, c, ((JLabel) c).getIcon());  // icon tab (Skill Calculator), item grids (Supplies Tracker)
-            return;
-        }
-        if (c instanceof JCheckBox) {
-            add(sb, 'C', depth, c, (((JCheckBox) c).isSelected() ? "1" : "0") + text(c));
-            return;
-        }
-        if (c instanceof AbstractButton) {
-            if (text(c).equals(">") && addIcon(sb, depth, c, ((AbstractButton) c).getIcon())) return;
-            add(sb, 'B', depth, c, text(c));
-            return;
-        }
-        if (c instanceof javax.swing.JTextField) {  // editable: tap opens a text prompt
-            add(sb, 'E', depth, c, clean(((JTextComponent) c).getText()));
-            return;
-        }
-        if (c instanceof JTextComponent && ((JTextComponent) c).isEditable()) {  // editable text area (Notes): multi-line prompt
-            add(sb, 'A', depth, c, clean(((JTextComponent) c).getText()));
-            return;
-        }
-        if (c instanceof JTextComponent) {  // read-only text: one row per paragraph (JTextPane/JTextArea "\n")
-            String t = ((JTextComponent) c).getText();
-            int rows = 0;
-            if (t != null && t.indexOf('<') < 0) {
-                for (String line : t.split("\n")) {
-                    String s = clean(line);
-                    if (s.isEmpty()) continue;
-                    add(sb, 'T', depth, c, s);
-                    if (++rows >= MAX_LIST_ROWS) break;
-                }
-            }
-            if (rows == 0) add(sb, 'T', depth, c, clean(t));
-            return;
-        }
-        if (c instanceof JComboBox) {
-            Object sel = ((JComboBox) c).getSelectedItem();
-            add(sb, 'X', depth, c, sel != null ? comboLabel((JComboBox) c, sel, ((JComboBox) c).getSelectedIndex()) : "");
-            return;
-        }
-        if (c instanceof JScrollPane) {
-            walk(scrollPaneView((JScrollPane) c), depth, sb);
-            return;
-        }
-        if (c instanceof javax.swing.JList) {
-            walkList((javax.swing.JList) c, depth, sb);
-            return;
-        }
-        if (c instanceof javax.swing.JTable) {
-            walkTable((javax.swing.JTable) c, depth, sb);
-            return;
-        }
-        if (c instanceof javax.swing.JTabbedPane) {
-            walkTabs((javax.swing.JTabbedPane) c, depth, sb);
-            return;
-        }
-        if (c.getMouseListeners().length > 0) {
-            String t = labelText(c, new StringBuilder(), 0).toString().trim();
-            if (!t.isEmpty()) add(sb, 'H', depth, c, t);
-        }
-        if (c instanceof Container) {
-            Container k = (Container) c;
-            if (k.getLayout() instanceof java.awt.CardLayout) {
-                walk(((java.awt.CardLayout) k.getLayout()).__visibleCard(k), depth + 1, sb);
-                return;
-            }
-            for (Component child : k.getComponents()) walk(child, depth + 1, sb);
-        }
-    }
-
     /** A JList row in the model: a tap selects it (Sidebar.handle). Text and colour from the cell renderer. */
     static final class ListRow extends JLabel {
         final javax.swing.JList list;
@@ -568,45 +428,6 @@ final class Sidebar {
     }
 
     private static final int MAX_LIST_ROWS = 400;
-
-    /**
-     * JList: one selectable line per model element, the text the list's cell renderer produces
-     * (desktop paints the renderer component per row; without a renderer, the element's toString).
-     */
-    @SuppressWarnings({"rawtypes", "unchecked"})
-    private static void walkList(javax.swing.JList list, int depth, StringBuilder sb) {
-        javax.swing.ListModel m = list.getModel();
-        javax.swing.ListCellRenderer r = list.getCellRenderer();
-        int n = m == null ? 0 : m.getSize(), sel = list.getSelectedIndex();
-        for (int i = 0; i < n && i < MAX_LIST_ROWS && nodes.size() <= 3000; i++) {
-            Object v = m.getElementAt(i);
-            String t = "";
-            java.awt.Color fg = null;
-            int icon = -1;
-            if (r != null) {
-                try {
-                    Component rc = r.getListCellRendererComponent(list, v, i, i == sel, false);
-                    if (rc != null) {
-                        t = labelText(rc, new StringBuilder(), 0).toString().trim();
-                        if (rc instanceof JLabel) {
-                            fg = rc.getForeground();
-                            icon = iconId(((JLabel) rc).getIcon());  // Bank Memory's item images
-                        }
-                    }
-                } catch (Throwable e) {
-                    Log.w(TAG, "list cell renderer threw: " + e);
-                }
-            }
-            if (t.isEmpty()) t = clean(String.valueOf(v));
-            ListRow row = new ListRow(list, i);
-            if (fg != null) row.setForeground(fg);
-            String label = (i == sel ? "> " : "") + t;
-            // R: a row with an icon before its text, "<icon id>:<text>"
-            if (icon >= 0) add(sb, 'R', depth, row, icon + ":" + label);
-            else add(sb, 'H', depth, row, label);
-        }
-        if (n > MAX_LIST_ROWS) add(sb, 'L', depth, list, "(" + (n - MAX_LIST_ROWS) + " more)");
-    }
 
     /** A JTabbedPane tab header in the model: a tap selects the tab. */
     public static final class TabHead extends JLabel {
@@ -621,38 +442,225 @@ final class Sidebar {
         public boolean isSelected() { return pane.getSelectedIndex() == index; }
     }
 
-    /** JTabbedPane: one header per tab (icon, else title; tooltip as a fallback), then the selected tab's content. */
-    private static void walkTabs(javax.swing.JTabbedPane pane, int depth, StringBuilder sb) {
-        int n = pane.getTabCount(), sel = pane.getSelectedIndex();
-        for (int i = 0; i < n; i++) {
-            TabHead h = new TabHead(pane, i);
-            javax.swing.Icon icon = (javax.swing.Icon) pane.__tabIcons.get(i);  // headless JTabbedPane's tab lists
-            if (icon != null && addIcon(sb, depth, h, icon)) continue;
-            String t = clean((String) pane.__tabTitles.get(i));
-            if (t.isEmpty()) t = clean((String) pane.__tabTips.get(i));
-            if (t.isEmpty()) t = "Tab " + (i + 1);
-            h.setText(t);
-            add(sb, 'B', depth, h, (i == sel ? "> " : "") + t);
-        }
-        if (sel >= 0 && sel < n) walk((Component) pane.__tabComps.get(sel), depth + 1, sb);
-    }
+    /** A component tree as rows: its labels, buttons, fields and lists in their order, each tapped as Swing would have it clicked. */
+    private static final class Walk {
+        private final List<Row> out;
+        private Row last;              // what a small button or an image may stand beside
+        private Component lastOf;
+        private boolean said;
 
-    /** JTable: a header line of column names, then one text line per model row (cells joined). */
-    private static void walkTable(javax.swing.JTable table, int depth, StringBuilder sb) {
-        javax.swing.table.TableModel m = table.getModel();
-        if (m == null) return;
-        int cols = m.getColumnCount(), rows = m.getRowCount();
-        StringBuilder h = new StringBuilder();
-        for (int j = 0; j < cols; j++) h.append(j > 0 ? "  |  " : "").append(clean(m.getColumnName(j)));
-        if (h.length() > 0) add(sb, 'L', depth, table, h.toString());
-        for (int i = 0; i < rows && i < MAX_LIST_ROWS && nodes.size() <= 3000; i++) {
-            StringBuilder r = new StringBuilder();
-            for (int j = 0; j < cols; j++) {
-                Object v = m.getValueAt(i, j);
-                r.append(j > 0 ? "  |  " : "").append(v == null ? "" : clean(String.valueOf(v)));
+        Walk(List<Row> out) { this.out = out; }
+
+        private Row row(int depth) {
+            Row r = new Row();
+            r.depth = Math.max(0, depth - 2);
+            out.add(r);
+            last = null;
+            return r;
+        }
+
+        private static int colour(Component c) {
+            java.awt.Color fg = c.getForeground();
+            return fg == null || fg == java.awt.Color.BLACK ? MenuView.WHITE : fg.getRGB() & 0xffffff;
+        }
+
+        private void line(int depth, Component c, String text, java.awt.Image icon, Runnable tap) {
+            Row r = row(depth);
+            Row.Cell i = picture(icon);
+            if (i != null) r.add(i);
+            r.add(Row.text(text, colour(c))).tap(tap);
+            last = r;
+            lastOf = c;
+        }
+
+        /** Beside what comes before it in the same container, or on the line of the container it is in; on a line of its own otherwise. */
+        private Row beside(int depth, Component c) {
+            if (last == null || !said && lastOf.getParent() != c.getParent() || last.cells.size() > 60) last = null;
+            Row r = last != null ? last : row(depth);
+            last = r;
+            lastOf = c;
+            return r;
+        }
+
+        private void button(int depth, Component c, String text, boolean on) {
+            Row.Cell b = Row.button(text, () -> tapped(c));
+            b.on = on;
+            beside(depth, c).add(b);
+        }
+
+        private boolean icon(int depth, Component c, java.awt.Image image, boolean taps) {
+            Row.Cell i = picture(image);
+            if (i == null) return false;
+            Row.Cell own = Row.image(i.image, i.imageId, taps ? () -> tapped(c) : null);
+            try {
+                own.on = Boolean.TRUE.equals(c.getClass().getMethod("isSelected").invoke(c));  // MaterialTab, toggle buttons
+            } catch (ReflectiveOperationException none) {
             }
-            JLabel row = new JLabel();
-            add(sb, 'L', depth, row, r.toString());
+            own.colour = iconBackground(c);
+            beside(depth, c).add(own);
+            return true;
+        }
+
+        void walk(Component c, int depth) {
+            if (c == null || !c.isVisible() || out.size() > 3000) return;
+            if (c instanceof JLabel) {
+                String t = clean(((JLabel) c).getText());
+                java.awt.Image icon = image(((JLabel) c).getIcon());  // icon tab (Skill Calculator), item grids (Supplies Tracker)
+                boolean taps = c.getMouseListeners().length > 0;
+                if (t.isEmpty()) icon(depth, c, icon, taps);
+                else if (!said) line(depth, c, t, icon, taps ? () -> tapped(c) : null);
+                return;
+            }
+            if (c instanceof JCheckBox) {
+                row(depth).add(Row.text(text(c), colour(c))).add(Row.check(((JCheckBox) c).isSelected(), null)).tap(() -> tapped(c));
+                return;
+            }
+            if (c instanceof AbstractButton) {
+                if (text(c).equals(">") && icon(depth, c, image(((AbstractButton) c).getIcon()), true)) return;
+                button(depth, c, text(c), false);
+                return;
+            }
+            if (c instanceof javax.swing.JTextField) {
+                JTextComponent f = (JTextComponent) c;
+                row(depth).add(Row.field(clean(f.getText()), "Search...", s -> setFieldText(f, s, false), s -> setFieldText(f, s, true)));
+                return;
+            }
+            if (c instanceof JTextComponent && ((JTextComponent) c).isEditable()) {  // a text area (Notes), which saves as it is left
+                JTextComponent f = (JTextComponent) c;
+                Row.Cell cell = Row.field(f.getText(), "Tap to write", null, s -> { setFieldText(f, s, true); focusLost(f); });
+                cell.lines = true;
+                row(depth).add(cell);
+                return;
+            }
+            if (c instanceof JTextComponent) {  // read-only text: one row per paragraph (JTextPane/JTextArea "\n")
+                String t = ((JTextComponent) c).getText();
+                int rows = 0;
+                if (t != null && t.indexOf('<') < 0) {
+                    for (String line : t.split("\n")) {
+                        String s = clean(line);
+                        if (s.isEmpty()) continue;
+                        line(depth, c, s, null, null);
+                        if (++rows >= MAX_LIST_ROWS) break;
+                    }
+                }
+                if (rows == 0 && !clean(t).isEmpty()) line(depth, c, clean(t), null, null);
+                return;
+            }
+            if (c instanceof JComboBox) {
+                Object sel = ((JComboBox) c).getSelectedItem();
+                button(depth, c, sel != null ? comboLabel((JComboBox) c, sel, ((JComboBox) c).getSelectedIndex()) : "...", false);
+                return;
+            }
+            if (c instanceof JScrollPane) {
+                walk(scrollPaneView((JScrollPane) c), depth);
+                return;
+            }
+            if (c instanceof javax.swing.JList) {
+                walkList((javax.swing.JList) c, depth);
+                return;
+            }
+            if (c instanceof javax.swing.JTable) {
+                walkTable((javax.swing.JTable) c, depth);
+                return;
+            }
+            if (c instanceof javax.swing.JTabbedPane) {
+                walkTabs((javax.swing.JTabbedPane) c, depth);
+                return;
+            }
+            if (c.getMouseListeners().length > 0) {
+                String t = labelText(c, new StringBuilder(), 0).toString().trim();
+                if (!t.isEmpty()) {
+                    line(depth, c, t, null, () -> tapped(c));
+                    boolean was = said;
+                    said = true;   // its labels are in the line
+                    inside(c, depth);
+                    said = was;
+                    return;
+                }
+            }
+            inside(c, depth);
+        }
+
+        private void inside(Component c, int depth) {
+            if (c instanceof Container) {
+                Container k = (Container) c;
+                if (k.getLayout() instanceof java.awt.CardLayout) {
+                    walk(((java.awt.CardLayout) k.getLayout()).__visibleCard(k), depth + 1);
+                    return;
+                }
+                for (Component child : k.getComponents()) walk(child, depth + 1);
+            }
+        }
+
+        /**
+         * JList: one selectable line per model element, the text the list's cell renderer produces
+         * (desktop paints the renderer component per row; without a renderer, the element's toString).
+         */
+        @SuppressWarnings({"rawtypes", "unchecked"})
+        private void walkList(javax.swing.JList list, int depth) {
+            javax.swing.ListModel m = list.getModel();
+            javax.swing.ListCellRenderer r = list.getCellRenderer();
+            int n = m == null ? 0 : m.getSize(), sel = list.getSelectedIndex();
+            for (int i = 0; i < n && i < MAX_LIST_ROWS && out.size() <= 3000; i++) {
+                Object v = m.getElementAt(i);
+                String t = "";
+                java.awt.Color fg = null;
+                java.awt.Image icon = null;
+                if (r != null) {
+                    try {
+                        Component rc = r.getListCellRendererComponent(list, v, i, i == sel, false);
+                        if (rc != null) {
+                            t = labelText(rc, new StringBuilder(), 0).toString().trim();
+                            if (rc instanceof JLabel) {
+                                fg = rc.getForeground();
+                                icon = image(((JLabel) rc).getIcon());  // Bank Memory's item images
+                            }
+                        }
+                    } catch (Throwable e) {
+                        Log.w(TAG, "list cell renderer threw: " + e);
+                    }
+                }
+                if (t.isEmpty()) t = clean(String.valueOf(v));
+                ListRow row = new ListRow(list, i);
+                if (fg != null) row.setForeground(fg);
+                line(depth, row, t, icon, () -> tapped(row));
+                if (i == sel) last.cells.get(last.cells.size() - 1).colour = MenuView.YELLOW;
+            }
+            if (n > MAX_LIST_ROWS) line(depth, list, "(" + (n - MAX_LIST_ROWS) + " more)", null, null);
+        }
+
+        /** JTabbedPane: one header per tab (icon, else title; tooltip as a fallback), then the selected tab's content. */
+        private void walkTabs(javax.swing.JTabbedPane pane, int depth) {
+            int n = pane.getTabCount(), sel = pane.getSelectedIndex();
+            for (int i = 0; i < n; i++) {
+                TabHead h = new TabHead(pane, i);
+                javax.swing.Icon icon = (javax.swing.Icon) pane.__tabIcons.get(i);  // headless JTabbedPane's tab lists
+                if (icon(depth, h, image(icon), true)) continue;
+                String t = clean((String) pane.__tabTitles.get(i));
+                if (t.isEmpty()) t = clean((String) pane.__tabTips.get(i));
+                if (t.isEmpty()) t = "Tab " + (i + 1);
+                h.setText(t);
+                button(depth, h, t, i == sel);
+            }
+            if (sel >= 0 && sel < n) walk((Component) pane.__tabComps.get(sel), depth + 1);
+        }
+
+        /** JTable: a header line of column names, then one text line per model row (cells joined). */
+        private void walkTable(javax.swing.JTable table, int depth) {
+            javax.swing.table.TableModel m = table.getModel();
+            if (m == null) return;
+            int cols = m.getColumnCount(), rows = m.getRowCount();
+            StringBuilder h = new StringBuilder();
+            for (int j = 0; j < cols; j++) h.append(j > 0 ? "  |  " : "").append(clean(m.getColumnName(j)));
+            if (h.length() > 0) line(depth, table, h.toString(), null, null);
+            for (int i = 0; i < rows && i < MAX_LIST_ROWS && out.size() <= 3000; i++) {
+                StringBuilder r = new StringBuilder();
+                for (int j = 0; j < cols; j++) {
+                    Object v = m.getValueAt(i, j);
+                    r.append(j > 0 ? "  |  " : "").append(v == null ? "" : clean(String.valueOf(v)));
+                }
+                line(depth, table, r.toString(), null, null);
+            }
         }
     }
 
@@ -667,52 +675,26 @@ final class Sidebar {
         return out;
     }
 
-    // Icons sent to the overlay (id per image; pixels are pushed once).
-    private static final Map<java.awt.Image, Integer> iconIds = new java.util.WeakHashMap<>();
-    private static int nextIconId = 1;
-    private static final Map<Integer, Integer> iconHashes = new java.util.HashMap<>();
+    private static final Map<java.awt.Image, Row.Cell> pictures = new java.util.WeakHashMap<>();
+    private static int nextPicture = 10000;   // past the cache's sprites
 
-    /**
-     * Icon-only clickable (kind I): text is "<icon id>:<selected 0/1>". Pixels go to the overlay
-     * the first time an image is seen. Returns false when the icon has no image.
-     */
-    private static boolean addIcon(StringBuilder sb, int depth, Component c, javax.swing.Icon icon) {
-        int id = iconId(icon);
-        if (id < 0) return false;
-        boolean sel = false;
-        try {
-            Method m = c.getClass().getMethod("isSelected");  // MaterialTab, toggle buttons
-            sel = Boolean.TRUE.equals(m.invoke(c));
-        } catch (Throwable ignored) {
-        }
-        add(sb, 'I', depth, c, id + ":" + (sel ? 1 : 0) + ":" + Integer.toHexString(iconBackground(c)));
-        return true;
-    }
-
-    /** The overlay's id for an ImageIcon's image (pushing its pixels when new or changed), or -1. */
-    private static int iconId(javax.swing.Icon icon) {
-        if (!(icon instanceof javax.swing.ImageIcon)) return -1;
-        java.awt.Image img = ((javax.swing.ImageIcon) icon).getImage();
-        if (!(img instanceof java.awt.image.BufferedImage)) return -1;
+    /** An image as a cell, with a new id whenever its pixels are others: an item's (AsyncBufferedImage) are blank until the game renders them. Null: none. */
+    private static Row.Cell picture(java.awt.Image img) {
+        if (!(img instanceof java.awt.image.BufferedImage)) return null;
         java.awt.image.BufferedImage b = (java.awt.image.BufferedImage) img;
         int w = b.getWidth(), h = b.getHeight();
-        if (w <= 0 || h <= 0 || w > 256 || h > 256) return -1;
-        // Pixels are re-sent when they change: item images (AsyncBufferedImage) are blank until
-        // the game renders them, and the first push used to stick (Inventory Setups' empty slots).
+        if (w <= 0 || h <= 0 || w > 256 || h > 256) return null;
         int[] px = b.getRGB(0, 0, w, h, null, 0, w);
         int hash = java.util.Arrays.hashCode(px);
-        Integer id = iconIds.get(img);
-        Integer seen = id != null ? iconHashes.get(id) : null;
-        if (id == null) {
-            id = nextIconId++;
-            iconIds.put(img, id);
-        }
-        if (seen == null || seen != hash) {
-            iconHashes.put(id, hash);
-            Native.sidebarIcon(id, w, h, px);
-        }
-        return id;
+        Row.Cell had = pictures.get(img);
+        if (had != null && had.value == hash) return had;
+        Row.Cell c = Row.image(android.graphics.Bitmap.createBitmap(px, w, h, android.graphics.Bitmap.Config.ARGB_8888), nextPicture++, null);
+        c.value = hash;
+        pictures.put(img, c);
+        return c;
     }
+
+    private static java.awt.Image image(javax.swing.Icon icon) { return icon instanceof javax.swing.ImageIcon ? ((javax.swing.ImageIcon) icon).getImage() : null; }
 
     /**
      * ARGB the icon button is drawn on: the background of the icon component or, if it has none
@@ -745,17 +727,6 @@ final class Sidebar {
         } catch (Throwable t) {
             return false;
         }
-    }
-
-    private static void add(StringBuilder sb, char kind, int depth, Component c, String text) {
-        nodes.add(c);
-        int color = 0;
-        try {
-            java.awt.Color fg = c.getForeground();
-            if (fg != null && fg != java.awt.Color.BLACK) color = fg.getRGB();
-        } catch (Throwable ignored) {
-        }
-        sb.append(kind).append('\t').append(depth).append('\t').append(Integer.toHexString(color)).append('\t').append(text).append('\n');
     }
 
     private static String text(Component c) {
@@ -792,7 +763,10 @@ final class Sidebar {
         return s.replace('\t', ' ').replace('\n', ' ').trim();
     }
 
-    // --- touch routing: taps on the sidebar go to the overlay instead of the game ---
+    // --- touch routing: what begins on the menu is the menu's, and no plugin's or the game's ---
+
+    private static boolean ours;   // the touch that is down began on the menu
+    static volatile int toGame;    // touches that did not
 
     private static void installTouchRouter(final int attempt) {
         final Handler main = new Handler(Looper.getMainLooper());
@@ -809,7 +783,10 @@ final class Sidebar {
                     if (m.getName().startsWith("dispatch") && m.getName().endsWith("Event")) lastInputMillis = android.os.SystemClock.uptimeMillis();
                     if (m.getName().equals("dispatchTouchEvent") && args != null && args[0] instanceof MotionEvent) {
                         MotionEvent e = (MotionEvent) args[0];
-                        if (Native.overlayTouch(e.getActionMasked(), e.getX(), e.getY())) return true;
+                        MenuView v = view;
+                        if (e.getActionMasked() == MotionEvent.ACTION_DOWN) ours = v != null && v.holds(e.getX(), e.getY());
+                        if (ours) return m.invoke(orig, args);   // to the menu's views, which lie over the game's
+                        if (e.getActionMasked() == MotionEvent.ACTION_DOWN) toGame++;
                         noteTouch(e.getActionMasked(), e.getX(), e.getY());
                         if (TouchMouse.onTouch(e)) return true;
                     }
@@ -824,8 +801,14 @@ final class Sidebar {
                         if (v != 0) Native.addWheel(v > 0 ? -Math.max(1, Math.round(v)) : Math.max(1, Math.round(-v)),
                             at ? Math.round(se.getX() * cs.width / screen[0]) : -1, at ? Math.round(se.getY() * cs.height / screen[1]) : -1);
                     }
-                    if (m.getName().equals("dispatchKeyEvent") && args != null && args[0] instanceof android.view.KeyEvent
-                            && KeyRouter.onKey((android.view.KeyEvent) args[0], orig)) return true;
+                    if (m.getName().equals("dispatchKeyEvent") && args != null && args[0] instanceof android.view.KeyEvent) {
+                        android.view.KeyEvent e = (android.view.KeyEvent) args[0];
+                        if (view != null && view.typing() && !e.isSystem()) {   // past the game's Activity, which reads every key that comes to it
+                            view.findFocus().dispatchKeyEvent(e);
+                            return true;
+                        }
+                        if (KeyRouter.onKey(e, orig)) return true;
+                    }
                     try {
                         return m.invoke(orig, args);
                     } catch (InvocationTargetException ex) {
