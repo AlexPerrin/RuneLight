@@ -1,0 +1,64 @@
+--- a/README.md
++++ b/README.md
+@@ -211,6 +211,7 @@
+ | `object_def` | Object cache definition: name, actions, size, impostor/transform ids (varbit-driven forms) |
+ | `enum_def` | EnumComposition dump: enum id → key/value rows (ints or strings) |
+ | `struct_def` | StructComposition dump: struct id → param keys, resolved values for given keys |
++| `cache_file` | One file of a js5 archive as plugins read it (`Client.getIndex`): how many files its group has, its size and crc32 |
+ | `anim_def` | Animation definition: frames, duration, per-frame lengths, forced hand items |
+ | `db_table` | DBTable cache: list rows by table, dump a row's fields, or query rows by column value |
+ 
+--- a/src/main/java/com/openrune/devtools/McpTools.java
++++ b/src/main/java/com/openrune/devtools/McpTools.java
+@@ -1163,6 +1163,16 @@
+ 				"id"),
+ 			args -> structDef(args));
+ 
++		register("cache_file",
++			"One file of a js5 archive as a plugin reads it (Client.getIndex: getFileIds, loadData): files = how many its group has, then the file's size and crc32. A group the client has not downloaded is asked for again until it is in; size -1 when it is not by the timeout.",
++			schema(props(
++				"archive", "integer", "Archive number: 2 configs, 3 interfaces, 7 models, 8 sprites, 12 scripts, ...",
++				"group", "integer", "Group id",
++				"file", "integer", "File id (default 0)",
++				"timeoutMs", "integer", "Give up on the download after this long (default 10000, max 60000)"),
++				"archive", "group"),
++			args -> textResult(cacheFile(args)));
++
+ 		register("anim_def",
+ 			"Animation definition: frame count, duration, per-frame lengths, forced hand items — verify an animation id does what the server intended.",
+ 			schema(props("id", "integer", "Animation id"), "id"),
+@@ -6208,6 +6218,34 @@
+ 		});
+ 	}
+ 
++	private JsonObject cacheFile(JsonObject args) throws Exception
++	{
++		int archive = args.get("archive").getAsInt();
++		int group = args.get("group").getAsInt();
++		int file = optInt(args, "file", 0);
++		long until = System.currentTimeMillis() + Math.min(optInt(args, "timeoutMs", 10_000), 60_000);
++		JsonObject result = new JsonObject();
++		while (true)
++		{
++			byte[] data = onClientThread(() ->
++			{
++				net.runelite.api.IndexDataBase index = client.getIndex(archive);
++				int[] ids = index == null ? null : index.getFileIds(group);
++				result.addProperty("files", ids == null ? 0 : ids.length);
++				return ids == null ? null : index.loadData(group, file);
++			});
++			if (data != null || result.get("files").getAsInt() == 0 || System.currentTimeMillis() > until)
++			{
++				java.util.zip.CRC32 crc = new java.util.zip.CRC32();
++				crc.update(data == null ? new byte[0] : data);
++				result.addProperty("size", data == null ? -1 : data.length);
++				result.addProperty("crc32", String.format("%08x", crc.getValue()));
++				return result;
++			}
++			Thread.sleep(50);
++		}
++	}
++
+ 	private JsonObject animDef(JsonObject args) throws Exception
+ 	{
+ 		int id = args.get("id").getAsInt();

@@ -1,5 +1,6 @@
 """python3 tools/protmap/test_protmap.py: transforms and the C reader on small cases."""
 import os
+import re
 import sys
 import unittest
 
@@ -1192,6 +1193,47 @@ class NativeCheck(unittest.TestCase):
             self.assertEqual(len(lines), 1, lines)
             self.assertIn(' %s ' % name, lines[0])
         self.assertIn('0x3f9200', self.run_on(('game.cpp', 'g_base + 0x3f91fc', 'g_base + 0x3f9200'))[0])
+
+    def test_a_table_of_any_type(self):
+        """The js5 archives' slots in Client, as 242.3 had them, in a table no constant names: a port left it behind and
+        each archive was read as another."""
+        slots = """    static constexpr int16_t kSlot[26] = {0x2368, 0x2378, 0x2380, 0x2390, 0x2398, 0x23a0, 0x23a8, 0x23b0, 0x23c0,
+        0x23c8, 0x23d0, 0x23d8, 0x23e0, 0x23e8, 0x23f0, 0x23f8, 0, 0x2418, 0x2408, 0x2400, 0x2410, 0x2420,
+        0x2370, 0x2428, 0, 0x23b8};
+"""
+        at = 'uintptr_t archive_at(int id) {\n'
+        said = [line.split(' -> ')[0] for line in self.run_on(('game.cpp', at, at + slots))]
+        for v in set(re.findall('0x[0-9a-f]+', slots)) - {'0x23f0'}:  # which is a field of 243.3 too
+            self.assertEqual(sum(' uses %s, which the tables do not hold' % v in line for line in said), 1, (v, said))
+        self.assertEqual(len(said), 23)
+
+
+class ApplyNative(unittest.TestCase):
+    def test_a_line_whose_new_value_is_its_neighbours_old_one(self):
+        import contextlib
+        import io
+        import tempfile
+        import apply_native
+        with tempfile.TemporaryDirectory() as d:
+            src, rec = os.path.join(d, 'native', 'src'), os.path.join(d, 'protmap', 'new')
+            os.makedirs(src)
+            os.makedirs(rec)
+            open(os.path.join(src, 'game.cpp'), 'w').write('int kSlot[] = {0x2380, 0x2398, 0x10};\nconstexpr Build kBuilds[] = {\n    old\n};\n')
+            open(os.path.join(rec, 'native.inc'), 'w').write('    new\n')
+            row = 'game.cpp:1\t%s\tinline\t%s\t%s\tfields\t\n'
+            rows = [('0x2380', '0x2398'), ('0x2398', '0x23b0')]
+            def apply(rows):
+                open(os.path.join(rec, 'native.tsv'), 'w').write(''.join(row % (a, a, b) for a, b in rows))
+                repo, apply_native.REPO = apply_native.REPO, d
+                try:
+                    with contextlib.redirect_stdout(io.StringIO()):
+                        apply_native.main(['new'])
+                finally:
+                    apply_native.REPO = repo
+                return open(os.path.join(src, 'game.cpp')).read()
+            self.assertEqual(apply(rows).split('\n')[:3], ['int kSlot[] = {0x2398, 0x23b0, 0x10};', 'constexpr Build kBuilds[] = {', '    new'])
+            with self.assertRaisesRegex(SystemExit, 'game.cpp:1: 0x999 not on the line'):
+                apply([('0x999', '0x9a0')])
 
 
 if __name__ == '__main__':

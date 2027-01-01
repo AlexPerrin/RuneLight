@@ -142,12 +142,16 @@ def native_items():
     name, ids, vals = entries[-1]  # the newest build the sources hold
     assert len(vals) == len(fields), 'game.cpp: %d Layout fields, %d values in %s' % (len(fields), len(vals), name)
     items += [('game.cpp', n, k, v, c) for (n, k, c), v in zip(fields, vals)]
+    named_at = {}  # file -> where its text declares the named items, read no second time
     for f in sorted(os.listdir(os.path.join(REPO, 'native', 'src')), key=lambda f: (f != 'game.cpp', f)):
         if not f.endswith(('.cpp', '.h')):
             continue
         text = strip_comments(open(os.path.join(REPO, 'native', 'src', f)).read())
+        named_at[f] = [m.span() for m in re.finditer(r'constexpr Build kBuilds\[\] = \{.*?\n\};', text, re.S)]
         for m in re.finditer(r'\b(const|constexpr) (uintptr_t|uint32_t) ([^;()]+);', text):  # game.cpp: beside its Build entry
+            at = m.start(3)
             for d in re.split(r',(?![^{]*\})', m.group(3)):
+                span, at = (at, at + len(d)), at + len(d) + 1
                 mm = re.match(r'\s*(\w+)\s*(\[\d*\])?\s*(?:=\s*)?(\{\s*0x[^}]*\}|\{?\s*0x[0-9a-fA-F]+[uUlL]*\s*\}?)\s*$', d)
                 if not mm:
                     continue
@@ -155,22 +159,25 @@ def native_items():
                 v = v if arr else v.strip('{} \nuUlL')
                 if arr:
                     words = [int(x, 16) for x in re.findall(r'0x[0-9a-fA-F]+', v)]
-                    if m.group(1) == 'constexpr' or min(words) >= 0x10000:  # else offsets, read at their line below
-                        items.append((f, n, 'code', words, []))
+                    if m.group(1) != 'constexpr' and min(words) < 0x10000:  # offsets, read at their line below
+                        continue
+                    items.append((f, n, 'code', words, []))
                 else:
                     items.append((f, n, 'addr' if m.group(2) == 'uintptr_t' else 'off', int(v, 16), []))
+                named_at[f].append(span)
     known = {v for _, _, k, v, _ in items if k in ('addr', 'off')}  # an inline use of a named value: ported as it is
     for f in sorted(os.listdir(os.path.join(REPO, 'native', 'src'))):  # struct offsets written inline in code
         if not f.endswith('.cpp'):
             continue
-        for i, line in enumerate(open(os.path.join(REPO, 'native', 'src', f)), 1):
-            code = line.split('//')[0]
-            if 'constexpr' in code or re.match(r'\s*0x', code):
-                continue
+        text = strip_comments(open(os.path.join(REPO, 'native', 'src', f)).read())
+        for lo, hi in named_at[f]:
+            text = text[:lo] + re.sub(r'[^\n]', ' ', text[lo:hi]) + text[hi:]
+        for i, code in enumerate(text.split('\n'), 1):
             seen = set()
-            # after 'x + ', ') + ', '(', ', ', '? ', ': ', '{', 'case ' or '== ' (masks and bounds are not offsets)
+            # after 'x + ', ') + ', '(', ', ', '? ', ': ', '{', 'case ' or '== ' (masks and bounds are not offsets), or first on
+            # its line (a table's next one): a table that is no named item is read number by number, whatever its type
             # a decimal of four digits or more only after '+ ' (holder + 2000)
-            for base, x in re.findall(r'(?:\b(\w+(?:\(\))?) \+ |\) \+ |\(|, |\? |: |\{|\bcase |== )(0x[0-9a-f]{3,8}|(?<=\+ )[1-9]\d{3,})\b', code):
+            for base, x in re.findall(r'(?:\b(\w+(?:\(\))?) \+ |\) \+ |\(|, |\? |: |\{|\bcase |== |^\s*)(0x[0-9a-f]{3,8}|(?<=\+ )[1-9]\d{3,})\b', code):
                 if x in seen:
                     continue
                 seen.add(x)

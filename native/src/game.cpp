@@ -598,21 +598,25 @@ bool cache_reset(int which) {
 
 void release_shared_ptr(uintptr_t ctrl);
 
-// js5 archives (static RE client-api-cache-config; created at 0x434b80..0x4350c8 by the js5 manager
-// Client +0x2428, each slot a raw Archive*). Archive: +0x18 index crc (0 = index not loaded), +0x28
-// u64 group count (dense), +0x30 groups (0x70 each: +0x04 version, -1 = absent; +0x28/+0x30 packed
-// bytes {ctrl, Buffer*}; +0x40 u64 file count (dense); +0x48 files, 0x20 each: +0x08 i64 start, -1 =
-// absent; +0x10/+0x18 unpacked {ctrl, Buffer*}). getFile 0x6cc2fc(archive, out {ctrl, Buffer*}, group,
-// file, xtea keys, keep) returns a status value (OK = **GOT 0xa91898); Buffer +0x08 size, +0x10 data,
-// +0x18 pos: the file is data[pos, size).
+// js5 archives. Their manager hangs off the Client and keeps them by number, as its request 0x6db1d0 and its maker 0x69cf50
+// reach them: int count, then 0x10 each {ctrl, Archive*}. It is null, or has none yet, from a game's start until the game
+// opens its cache. Archive: +0x18 index crc (0 = index not loaded), +0x28 u64 group count (dense), +0x30 groups (0x70 each:
+// +0x04 version, -1 = absent; +0x28/+0x30 packed bytes {ctrl, Buffer*}; +0x40 u64 file count (dense); +0x48 files, 0x20 each:
+// +0x08 i64 start, -1 = absent; +0x10/+0x18 unpacked {ctrl, Buffer*}). getFile 0x6d9934(archive, out {ctrl, Buffer*}, group,
+// file, xtea keys, keep) returns a status value (OK = **GOT 0xa9f918); Buffer +0x08 size, +0x10 data, +0x18 pos: the file is
+// data[pos, size).
 namespace {
+constexpr uint32_t kClientJs5 = 0x2478;  // Client: the js5 manager
+constexpr uint32_t kJs5Count = 0x10, kJs5Archives = 0x18;
+constexpr int kMusicJingles = 11, kClientScripts = 12;
+
+uintptr_t archive_made(int id) {
+    uintptr_t c = client(), js5 = c ? read_at<uintptr_t>(c + kClientJs5) : 0;
+    if (!js5 || id < 0 || id >= read_at<int32_t>(js5 + kJs5Count)) return 0;
+    return read_at<uintptr_t>(read_at<uintptr_t>(js5 + kJs5Archives) + static_cast<uintptr_t>(id) * 0x10 + 8);
+}
 uintptr_t archive_at(int id) {
-    static constexpr int16_t kSlot[26] = {0x2368, 0x2378, 0x2380, 0x2390, 0x2398, 0x23a0, 0x23a8, 0x23b0, 0x23c0,
-        0x23c8, 0x23d0, 0x23d8, 0x23e0, 0x23e8, 0x23f0, 0x23f8, 0, 0x2418, 0x2408, 0x2400, 0x2410, 0x2420,
-        0x2370, 0x2428, 0, 0x23b8};
-    uintptr_t c = client();
-    if (!g_build || !c || id < 0 || id >= 26 || !kSlot[id] || game_state() < 10) return 0;
-    uintptr_t a = read_at<uintptr_t>(c + kSlot[id]);
+    uintptr_t a = game_state() < 10 ? 0 : archive_made(id);
     return a && read_at<uint32_t>(a + 0x18) ? a : 0;
 }
 uintptr_t archive_group(uintptr_t a, int group) {
@@ -2099,14 +2103,13 @@ bool set_minimap_raster(const int32_t* src, size_t n) {
 }
 
 // The music player's playing list (global vector 0x18f0e70 of {ctrl, MusicSong*}): song +0x08 group id
-// in its archive, +0x00 the archive (Client +0x23a0 = the jingle archive, +0x2370 = music).
+// in its archive, +0x00 the archive (jingles or music).
 bool midi_requests(std::vector<std::pair<int, bool>>& out) {
     out.clear();
-    uintptr_t c = client();
-    if (!g_build || !c) return false;
+    if (!g_build || !client()) return false;
     auto begin = read_at<uintptr_t>(g_base + 0x18ffff0), end = read_at<uintptr_t>(g_base + 0x18ffff8);
     if (end < begin || end - begin > 16 * 64) return false;
-    uintptr_t jingles = read_at<uintptr_t>(c + 0x23f0);
+    uintptr_t jingles = archive_made(kMusicJingles);
     for (uintptr_t e = begin; e < end; e += 16) {
         auto song = read_at<uintptr_t>(e + 8);
         if (song) out.emplace_back(read_at<int32_t>(song + 8), read_at<uintptr_t>(song) == jingles);
@@ -2745,17 +2748,15 @@ void write_string(uint8_t* dst, const std::string& s, std::vector<std::unique_pt
 }
 }  // namespace
 
-// Client: the js5 archive of the client scripts (12), null from a game's start until it opens its cache. The script lookup
-// 0x3fd4d4 loads from it unchecked.
-constexpr uint32_t kScriptArchive = 0x23f8;
-
 bool run_script(const std::vector<ScriptArg>& args, ScriptResult& out, std::string& error) {
     if (!g_build || !g_build->run_script_event) { error = "unsupported build"; return false; }
     if (args.empty() || args[0].is_string) { error = "first argument must be the script id"; return false; }
     uintptr_t vm = g_base + g_build->script_vm;
     if (read_at<uint8_t>(vm + 4)) { error = "script VM busy"; return false; }
-    uintptr_t c = client();
-    if (!c || !read_at<uintptr_t>(c + kScriptArchive)) { error = "the game has not opened its scripts yet"; return false; }
+    if (!archive_made(kClientScripts)) {  // the script lookup 0x3fd4d4 loads from it unchecked
+        error = "the game has not opened its scripts yet";
+        return false;
+    }
 
     std::vector<std::unique_ptr<char[]>> keep;
     std::vector<Variant> vars(args.size());

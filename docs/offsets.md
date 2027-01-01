@@ -15,6 +15,8 @@ project, `FUN_006916c4` starts there.
 
 - **Client**: the sprite array pointers moved +0x18 (crosses `+0x2560`, mapscenes `+0x2508`), the fields from the camera
   block `+0x894d8` up +0x10.
+- **js5 archives**: read from their manager, `*(Client+0x2478)`, which keeps them by number: int count `+0x10`, array `+0x18`
+  of 0x10 each {ctrl, `Archive*`}, as its request `0x6db1d0` and its maker `0x69cf50` reach them.
 - **MenuManager** (`*(Client+0x413300)`): the menu model moved to `+0x170` with its view (`+0x2c8`, scroll `+0x2e8`), the
   display to `+0x580`, shown to `+0x800`, the target state to `+0x810` (getter `0x469438`).
 - **Layouts changed**: the ambient sound vectors hold 8-byte owning pointers, the world list (`0xb0b810`) 16-byte entries
