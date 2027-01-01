@@ -1,0 +1,25 @@
+--- a/README.md
++++ b/README.md
+@@ -270,6 +270,7 @@
+ | `restart_screen` | Mobile: Android ends the game's activity and makes it again; says for which settings it would do so by itself |
+ | `screen_shape` | Mobile: the insets of a phone of another shape (rounded corners, cutout, gesture edges), and what of the client's own lies under them or over the game's buttons |
+ | `scene_layer` | Mobile: fill one of RuneLite's scene layers and read what the finished frame still shows over it: the chat's lines, the panels, overhead text |
++| `scene_mark` | Mobile: turn the camera and read whether a plugin's mark in one of RuneLite's layers stays where the game draws what it marks |
+ | `get_spawn_history` | NPC spawn/despawn/transform events — boss phase changes, respawn verification |
+ | `get_loot_history` | Ground-item spawned/despawned events — deterministic drop-table evidence |
+ | `get_overhead_history` | NPC/player overhead text events — phase-change announcements |
+--- a/src/main/java/com/openrune/devtools/McpTools.java
++++ b/src/main/java/com/openrune/devtools/McpTools.java
+@@ -270,6 +270,12 @@
+ 				"layer", "string", "ABOVE_SCENE, UNDER_WIDGETS, ABOVE_WIDGETS or ALWAYS_ON_TOP"), "layer"),
+ 			args -> textResult(devScreen("layer", args.get("layer").getAsString())));
+ 
++		register("scene_mark",
++			"Put a plugin's mark under the words of an npc near the player, in one of RuneLite's overlay layers, turn the camera with a finger and read the finished frames. offMark: of how many the mark does not lie by the words as it does at rest (worst: by how many pixels). missed: frames drawn with no picture of the layer made for them. turned: the turn took the mark across the scene. Mobile only.",
++			schema(props(
++				"layer", "string", "ABOVE_SCENE, UNDER_WIDGETS, ABOVE_WIDGETS or ALWAYS_ON_TOP"), "layer"),
++			args -> textResult(devScreen("mark", args.get("layer").getAsString())));
++
+ 		register("screenshot",
+ 			"Capture a PNG of the game canvas. No args = full canvas. Crop with componentId (single widget), interfaceId (whole interface, tight), or x/y/width/height (region).",
+ 			schema(props(

@@ -183,13 +183,11 @@ final class DevScreen {
         Host.invoke(read);
         Map<String, Rect> shown = read.get();
         Fill fill = new Fill(in);
-        java.util.concurrent.CompletableFuture<java.awt.Image> frame = new java.util.concurrent.CompletableFuture<>();
         Host.overlayManager().add(fill);
         java.awt.image.BufferedImage f;
         try {
             until("the layer is drawn", () -> fill.drawn >= 3);
-            Host.drawManager().requestNextFrameListener(frame::complete);
-            f = (java.awt.image.BufferedImage) frame.get(20, java.util.concurrent.TimeUnit.SECONDS);
+            f = frame();
         } finally {
             Host.overlayManager().remove(fill);
         }
@@ -214,6 +212,114 @@ final class DevScreen {
         }
         return new JSONObject().put("layer", name).put("chat", lines > 0).put("lines", lines).put("covered", covered.length()).put("under", covered)
             .put("behindChat", behind > 0).put("scene", fills > all * 0.8).put("overhead", yellow > 0).toString();
+    }
+
+    /** A plugin's mark under the words of an npc near the player, which it keeps saying them: the game draws the words, the plugin the mark. */
+    private static final class Mark extends Overlay {
+        static final int UNDER = 8, SIDE = 5;
+        private int index = -1;
+        volatile int drawn, missed;
+        private int last;
+
+        Mark(OverlayLayer in) {
+            setPosition(OverlayPosition.DYNAMIC);
+            setLayer(in);
+        }
+
+        @Override public Dimension render(Graphics2D g) {
+            net.runelite.api.Client c = Host.client();
+            net.runelite.api.coords.LocalPoint me = c.getLocalPlayer().getLocalLocation();
+            net.runelite.api.NPC npc = null;
+            int near = Integer.MAX_VALUE;
+            for (net.runelite.api.NPC n : c.getTopLevelWorldView().npcs()) {
+                int far = n.getLocalLocation().distanceTo(me);   // one beside the player stands still on the screen as the camera turns round it
+                if (n.getIndex() == index || index < 0 && n.getName() != null && far >= 2 * 128 && far < near) { npc = n; near = far; }
+                if (n.getIndex() == index) break;
+            }
+            if (npc == null) return null;
+            index = npc.getIndex();
+            npc.setOverheadText("O O");
+            npc.setOverheadCycle(100);
+            net.runelite.api.Point p = net.runelite.api.Perspective.localToCanvas(c, npc.getLocalLocation(), c.getTopLevelWorldView().getPlane(), npc.getLogicalHeight());
+            int frame = Native.frameCount();
+            if (drawn++ > 0) missed += Math.max(0, frame - last - 1);
+            last = frame;
+            if (p == null) return null;
+            g.setColor(Color.MAGENTA);
+            g.fillRect(p.getX() - SIDE / 2, p.getY() + UNDER - SIDE / 2, SIDE, SIDE);
+            return null;
+        }
+    }
+
+    /** From the mark to the middle of the words above it, in the canvas's pixels, and where the mark is: {dx, dy, x}; null where one of them is not in the clear part of the scene. */
+    private static double[] apart(java.awt.image.BufferedImage f) {
+        int w = f.getWidth(), h = f.getHeight(), n = 0;
+        double mx = 0, my = 0;
+        for (int y = h * 31 / 100; y < h * 8 / 10; y++) for (int x = w / 4; x < w * 3 / 4; x++) if (filled(f.getRGB(x, y), 200)) { mx += x; my += y; n++; }
+        if (n < 9) return null;
+        mx /= n;
+        my /= n;
+        int x0 = w, x1 = -1, y0 = h, y1 = -1;
+        for (int y = Math.max(0, (int) my - 40); y < Math.min(h, my + 40); y++) for (int x = Math.max(0, (int) mx - 80); x < Math.min(w, mx + 80); x++) {
+            int p = f.getRGB(x, y);
+            if ((p >> 16 & 255) < 170 || (p >> 8 & 255) < 170 || (p & 255) > 90) continue;
+            x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y);
+        }
+        return x1 < 0 ? null : new double[] {(x0 + x1) / 2.0 - mx, (y0 + y1) / 2.0 - my, mx};
+    }
+
+    /**
+     * The developer tools' scene_mark: a plugin's mark in that layer under what an npc says, and finished frames while a finger turns the camera.
+     * offMark: of how many of them the mark lies elsewhere by the words than it does at rest (worst: by how much). missed: how many frames the
+     * game drew with no picture of the layer made for them. turned: the turn took the mark across the scene. Any thread but the game's and the main one.
+     */
+    static String mark(String name) throws Exception {
+        Mark mark = new Mark(OverlayLayer.valueOf(name));
+        List<double[]> seen = new ArrayList<>();
+        double[] rest = null;
+        int frames = 0, drawn, missed;
+        Host.overlayManager().add(mark);
+        try {
+            until("an npc is marked", () -> mark.drawn >= 3);
+            for (int i = 0; i < 100 && rest == null; i++) rest = apart(frame());
+            if (rest == null) throw new IllegalStateException("the npc and its words are not in the clear part of the scene");
+            final View window = Sidebar.currentActivity().getWindow().getDecorView();
+            final int w = window.getWidth(), y = window.getHeight() * 6 / 10;
+            int before = mark.drawn, lost = mark.missed;
+            FutureTask<Void> turn = new FutureTask<>(() -> {
+                for (int i = 0; i < 3; i++) finger(w * (i % 2 == 0 ? 0.4f : 0.6f), y, w * (i % 2 == 0 ? 0.6f : 0.4f), y, 60);
+                return null;
+            });
+            new Thread(turn, "osrsrl-turn").start();
+            for (; !turn.isDone(); frames++) {
+                double[] at = apart(frame());
+                if (at != null) seen.add(at);
+            }
+            turn.get();
+            drawn = mark.drawn - before;
+            missed = mark.missed - lost;
+        } finally {
+            Host.overlayManager().remove(mark);
+        }
+        int off = 0;
+        double worst = 0, least = rest[2], most = rest[2];
+        for (double[] at : seen) {
+            double by = Math.max(Math.abs(at[0] - rest[0]), Math.abs(at[1] - rest[1]));
+            if (by > 3) off++;
+            worst = Math.max(worst, by);
+            least = Math.min(least, at[2]);
+            most = Math.max(most, at[2]);
+        }
+        return new JSONObject().put("layer", name).put("turned", seen.size() >= 8 && most - least >= 40).put("offMark", off).put("missed", missed)
+            .put("worst", Math.round(worst * 10) / 10.0).put("frames", frames).put("seen", seen.size()).put("drawn", drawn)
+            .put("across", Math.round(most - least)).put("rest", new JSONArray(new double[] {rest[0], rest[1]})).toString();
+    }
+
+    /** The next finished frame, at the canvas's size. */
+    private static java.awt.image.BufferedImage frame() throws Exception {
+        java.util.concurrent.CompletableFuture<java.awt.Image> frame = new java.util.concurrent.CompletableFuture<>();
+        Host.drawManager().requestNextFrameListener(frame::complete);
+        return (java.awt.image.BufferedImage) frame.get(20, java.util.concurrent.TimeUnit.SECONDS);
     }
 
     /** The settings whose change restarts an activity that does not take it itself: android:configChanges' names and ActivityInfo's bits. */
@@ -273,7 +379,7 @@ final class DevScreen {
                 v.getLocationInWindow(p);
                 return new float[] {p[0] + v.getWidth() / 2f, p[1] + v.getHeight() / 2f};
             });
-            finger(at[0], at[1], at[1]);
+            finger(at[0], at[1], at[0], at[1], 10);
         }
         if (!type.isEmpty()) main(() -> {
             View f = m.findFocus();
@@ -287,7 +393,7 @@ final class DevScreen {
             View of = part.equals("tabs") ? m.tabScroll : m.scroll;
             int[] r = main(() -> { int[] p = new int[2]; of.getLocationInWindow(p); return new int[] {p[0] + of.getWidth() / 2, p[1], of.getHeight()}; });
             float from = drag < 0 ? r[1] + r[2] - 10 : r[1] + 10;
-            finger(r[0], from, from + drag);
+            finger(r[0], from, r[0], from + drag, 10);
         }
         main(() -> null);   // the tap is a message after the touch
         settled();
@@ -324,12 +430,12 @@ final class DevScreen {
 
     private static android.view.Window.Callback window() throws Exception { return Sidebar.currentActivity().getWindow().getCallback(); }
 
-    private static void finger(float x, float from, float to) throws Exception {
+    private static void finger(float x0, float y0, float x1, float y1, int moves) throws Exception {
         final long down = SystemClock.uptimeMillis();
-        for (int i = 0; i <= 11; i++) {
-            final int action = i == 0 ? android.view.MotionEvent.ACTION_DOWN : i == 11 ? android.view.MotionEvent.ACTION_UP : android.view.MotionEvent.ACTION_MOVE;
-            final float y = from + (to - from) * Math.min(i, 10) / 10;
-            if (from != to || i == 0 || i == 11) main(() -> {
+        for (int i = 0; i <= moves + 1; i++) {
+            final int action = i == 0 ? android.view.MotionEvent.ACTION_DOWN : i > moves ? android.view.MotionEvent.ACTION_UP : android.view.MotionEvent.ACTION_MOVE;
+            final float part = Math.min(i, moves) / (float) moves, x = x0 + (x1 - x0) * part, y = y0 + (y1 - y0) * part;
+            if (x0 != x1 || y0 != y1 || i == 0 || i > moves) main(() -> {
                 android.view.MotionEvent e = android.view.MotionEvent.obtain(down, SystemClock.uptimeMillis(), action, x, y, 0);
                 e.setSource(android.view.InputDevice.SOURCE_TOUCHSCREEN);
                 window().dispatchTouchEvent(e);
