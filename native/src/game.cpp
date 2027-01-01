@@ -2936,14 +2936,20 @@ bool set_script_string(int index, const std::string& text) {
     return true;
 }
 
+// The game's font of an id (0x445508, which loads it on a miss), 0 when it has none. It reads the archive of the fonts (client +0x2400) without
+// asking whether there is one yet, so nothing is asked before the login screen, as archive_at. Game thread.
+static uintptr_t font_at(int font_id) {
+    uintptr_t c = client();
+    if (!c || font_id < 0 || game_state() < 10) return 0;
+    return reinterpret_cast<uintptr_t (*)(uintptr_t, int)>(g_base + 0x445508)(c, font_id);
+}
+
 // Text width in a game font, as CS2 PARAWIDTH (4109, case 0x100d of Ghidra 005ef2ec.c): font =
 // 0x443630(client, font id) (the font cache at Client +0x414fc8, loads on a miss), and the
 // per-line width 0x6932cc(font, string*, 1) that PARAWIDTH's 0x6871ec takes the max of over the
 // wrapped lines. -1 when the font isn't available. Game thread. Static RE (gen 22).
 int text_width(int font_id, const std::string& text) {
-    uintptr_t c = client();
-    if (!c || font_id < 0) return -1;
-    uintptr_t font = reinterpret_cast<uintptr_t (*)(uintptr_t, int)>(g_base + 0x445508)(c, font_id);
+    uintptr_t font = font_at(font_id);
     if (!font) return -1;
     GameString s(text);
     return reinterpret_cast<int (*)(uintptr_t, const void*, int)>(g_base + 0x69faf8)(font, s.bytes, 1);
@@ -2953,9 +2959,7 @@ int text_width(int font_id, const std::string& text) {
 // 0x6843dc (byte 256 of a 257-byte metrics file, else computed from the glyph metrics); -1 when the font isn't
 // available. Game thread. Static RE client-api-host-gaps-reach.
 int font_ascent(int font_id) {
-    uintptr_t c = client();
-    if (!c || font_id < 0) return -1;
-    uintptr_t font = reinterpret_cast<uintptr_t (*)(uintptr_t, int)>(g_base + 0x445508)(c, font_id);
+    uintptr_t font = font_at(font_id);
     return font ? read_at<int32_t>(font) : -1;
 }
 
@@ -2966,9 +2970,7 @@ constexpr uint32_t kFontGlyphArrays = 0x440;
 // per character whose +0x10 is its pixels, a byte each, 0 for none. The font of an id (0x445508) has its measures alone; those the game draws
 // with are four pointers from kDrawFonts on, 0x10 apart, and the id's is the one of the same advances. False when none is. Game thread.
 bool font_glyphs(int font_id, std::vector<int32_t>& out) {
-    uintptr_t c = client();
-    if (!c || font_id < 0) return false;
-    uintptr_t measures = reinterpret_cast<uintptr_t (*)(uintptr_t, int)>(g_base + 0x445508)(c, font_id), font = 0;
+    uintptr_t c = client(), measures = font_at(font_id), font = 0;
     for (int i = 0; measures && !font && i < 4; i++) {
         uintptr_t drawn = read_at<uintptr_t>(c + kDrawFonts + 0x10 * i);
         if (drawn && !memcmp(reinterpret_cast<void*>(drawn + 0x30), reinterpret_cast<void*>(measures + 0x30), 256 * 4)) font = drawn;
