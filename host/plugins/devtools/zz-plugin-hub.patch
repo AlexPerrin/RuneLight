@@ -5,14 +5,14 @@
  | `compare_screenshot` | Store a screenshot region as a labelled baseline, then diff later captures — `changedPixels`, `changedPct`, `diffBounds`, `thresholdPct` pass/fail |
  | `rl_menu` | Mobile: touch the RL menu as a finger does (tap, type, drag) and read what it shows |
 +| `hub_source` | Mobile: a Plugin Hub of the tools' own in place of RuneLite's in the RL menu, to install from, update and be refused by |
+ | `restart_screen` | Mobile: Android ends the game's activity and makes it again; says for which settings it would do so by itself |
  | `screen_shape` | Mobile: the insets of a phone of another shape (rounded corners, cutout, gesture edges), and what of the client's own lies under them or over the game's buttons |
  | `get_spawn_history` | NPC spawn/despawn/transform events — boss phase changes, respawn verification |
- | `get_loot_history` | Ground-item spawned/despawned events — deterministic drop-table evidence |
 --- a/src/main/java/com/openrune/devtools/McpTools.java
 +++ b/src/main/java/com/openrune/devtools/McpTools.java
-@@ -248,6 +248,14 @@
- 				"drag", "integer", "Drag the list (or the tabs) by this many pixels; negative is up")),
- 			args -> textResult(rlMenu(args)));
+@@ -254,6 +254,14 @@
+ 			schema(props()),
+ 			args -> textResult(devScreen("restart")));
  
 +		register("hub_source",
 +			"Put a little Plugin Hub of the developer tools' own in place of RuneLite's in the RL menu, signed by a key of its own: Hub Test Greeter, Socket and Reader. Or files of RuneLite's that were pushed to the phone. What is installed stays. Nothing is asked of RuneLite's server. Mobile only.",
@@ -25,7 +25,7 @@
  		register("screen_shape",
  			"Give the mobile's window the insets of a phone of another shape and read what of the client's own (buttons, menu, plugin overlays) then lies under a rounded corner, a cutout or a gesture edge. Pixels; no args = the phone's own shape. Mobile only.",
  			schema(props(
-@@ -1304,7 +1312,7 @@
+@@ -1310,7 +1318,7 @@
  		register("wait_for",
  			"Block until a game condition is met, checked every 100ms - returns the moment it happens. Use this after walk_to/interact/attack instead of taking screenshots or guessing delays. Counts from the last action, not from this call: an event from that action's start on, a change against the value at its start, so an answer that came before the call is not missed; readings in between change nothing. A wait that ended moves on: the next one counts events from just past the event that met it, and compares changes with the values at its end (or at that event). ticks counts from the call. Returns met:false with current state on timeout.",
  			schema(props(
@@ -34,7 +34,7 @@
  				"timeoutMs", "integer", "Give up after this long (default 10000, max 60000)",
  				"x", "integer", "at_tile: world x",
  				"y", "integer", "at_tile: world y",
-@@ -1326,7 +1334,7 @@
+@@ -1332,7 +1340,7 @@
  				"containerId", "integer", "container: item container id (default 93 inventory)",
  				"itemId", "integer", "container: item id whose count to wait for (value: that count, 0 for none; no value: any change)",
  				"filter", "string", "action: matches option/target/MenuAction type",
@@ -43,7 +43,7 @@
  				"objectId", "integer", "object_spawn/despawn: object id to match",
  				"objectName", "string", "object_spawn/despawn: object name substring",
  				"gfxId", "integer", "gfx: graphics object id to match",
-@@ -1387,6 +1395,25 @@
+@@ -1393,6 +1401,25 @@
  		return devScreen("menu", said[0], said[1], said[2], optInt(args, "drag", 0));
  	}
  
@@ -69,7 +69,7 @@
  	/** The Android host's own screen: its DevScreen does it, no class of RuneLite's. */
  	private JsonObject devScreen(String what, Object... given) throws Exception
  	{
-@@ -6962,6 +6987,21 @@
+@@ -6969,6 +6996,21 @@
  				}
  				break;
  			}
