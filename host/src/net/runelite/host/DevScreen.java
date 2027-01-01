@@ -221,6 +221,27 @@ final class DevScreen {
         });
     }
 
+    /** hub_source: the developer tools' own little Hub in RuneLite's place, files its files by name; null: RuneLite's. changed: "jar" or "list" is not as signed. */
+    static String hub(java.util.function.Function<String, byte[]> files, boolean newer, String changed) throws Exception {
+        Hub.source(files == null ? null : new Hub.Source() {
+            private byte[] get(String name, String as) {
+                byte[] b = files.apply(name);
+                if (b == null) throw new IllegalStateException("no " + name);
+                if (as.equals(changed)) b[b.length - 1] ^= 1;
+                return b;
+            }
+            @Override public byte[] list() { return get(newer ? "list-2.0.js" : "list-1.0.js", "list"); }
+            @Override public byte[] jar(HubList.Entry e) { return get(e.name() + "_" + e.jar.getJarHash() + ".jar", "jar"); }
+            @Override public java.security.cert.Certificate signer() throws java.security.GeneralSecurityException {
+                return java.security.cert.CertificateFactory.getInstance("X.509").generateCertificate(new java.io.ByteArrayInputStream(get("signer.crt", "")));
+            }
+        });
+        return new JSONObject().put("source", files == null ? "runelite" : "test").toString();
+    }
+
+    /** wait_for's hub. */
+    static String hubState() throws Exception { return new JSONObject().put("state", Hub.state().name().toLowerCase(java.util.Locale.ROOT)).toString(); }
+
     private static android.view.Window.Callback window() throws Exception { return Sidebar.currentActivity().getWindow().getCallback(); }
 
     private static void finger(float x, float from, float to) throws Exception {

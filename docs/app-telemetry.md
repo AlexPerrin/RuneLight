@@ -296,6 +296,8 @@ Always, even without QA: every build goes through `tools/repack.sh` (with `patch
    - `api.runelite.net`, `static.runelite.net`: the host's read-only GETs. On a mobile of the test stack their sockets go to
      `10.0.2.2:443`, the relay that lets only these hosts through; elsewhere to Cloudflare (e.g. 104.26.8.233 / 104.26.9.233 /
      172.67.74.139);
+   - `repo.runelite.net`, once the Plugin Hub's tab was opened: RuneLite's list and the jars installed from it; and the websites accepted
+     for an installed plugin. The relay of the test stack lets none of these through;
    - the devtools' `127.0.0.1:7780`, when that plugin is loaded;
    - a netd lookup of `dns.google` (**system, not app: Private DNS validation**). Android Pie's opportunistic Private DNS (DoT)
      validates the 8.8.8.8 resolver. Evidence: netd logs no uid; `dumpsys connectivity` shows `UsePrivateDns: true`,
@@ -351,11 +353,24 @@ on a build made for a test.
 | Loot Tracker, Grand Exchange | uploads, and only of a signed-in RuneLite account, which the app has not | no |
 | Wiki: search suggestions, the DPS calculator | `oldschool.runescape.wiki`, `tools.runescape.wiki` | no |
 
-The other built-in plugins ask for nothing. A Hub plugin that fetches from another host is refused too.
+| The Plugin Hub's tab, when it is first opened after a start, and at "Look for updates" | `repo.runelite.net` `plugins/manifest/<version>_full.js`, the same for everyone | yes, to the Hub alone |
+| The Plugin Hub's tab, at "Install" and "Update" | `repo.runelite.net` `plugins/jar/<plugin>_<checksum>.jar` | yes, to the Hub alone |
+| A plugin installed from the Hub | the websites its player accepted | as below |
+
+The other built-in plugins ask for nothing. The Hub asks for nothing unless its tab is used: no look for updates at the start, and no
+count of installs. A request of it has no account, name or identifier; like every website, RuneLite's server sees the phone's address
+and OkHttp's `User-Agent`.
 
 ### What a plugin may reach
 
-Two gates hold a plugin to the hosts above.
+Two gates hold a plugin to the hosts above, and one installed from the Hub to the websites its player accepted as well.
+
+**An accepted website** is read by the plugin it was accepted for and no other: each installed plugin is given an OkHttp client of its own
+(`CallersClient`, `Hub.client`), which carries a `NetGuard` with its websites. There too only a GET or HEAD over https without a query
+passes. A host of Jagex's is refused, and not offered, even if the plugin names it. So is an address or header that says the name of a
+character played on this phone, however its spaces are written and within a longer word, or, as whole words, of a player the client has met
+since its start. Limits: a name that is encoded or cut up is not recognised, nor one of a player not met. An accepted `github.com` takes in the hosts
+GitHub sends a download on to (`HubSites.reached`). The website sees the phone's address and what is read; the page that asks says so.
 
 **`NetGuard`, inside OkHttp.** host.jar carries OkHttp 3.14.9 with one class of our own in the library's place, `RealInterceptorChain`
 (`host/src/okhttp3`), which asks `NetGuard.check` before each step of every request. So the check holds
@@ -370,19 +385,23 @@ read from a `java.net.URL` (`ImageIO.read`, our shim) goes by `NetGuard` as well
 bytes checked are the bytes loaded. A jar is refused when a `classes*.dex` of it names a way to the network outside that OkHttp:
 - `java.net`'s connections, sockets, addresses and proxies, `java.net.http`, `javax.net`, or a call of `URL.openConnection`,
   `openStream` or `getContent` (a `java.net.URL` as a value is fine);
+- a program or a library of its own: `ProcessBuilder`, `Runtime.exec`, `System.load` and the like;
+- this host's own classes (`net.runelite.host`), which hold the gates;
 - a client of its own: `new OkHttpClient()`, its `Builder`, a subclass. `newBuilder()` of the injected client is fine;
 - `okhttp3.Dns` and `okhttp3.internal`; Guava's `Resources`, which opens any URL; Android's classes, `dalvik.system` among them.
 
 The host logs `W osrsrl-host: netscan: refused <jar>: reaches the network outside NetGuard: [...]`. Two things let such a jar load:
 - **It was looked at**: its SHA-256 is a row of `host/plugins/vetted-jars.txt`, which host.jar carries. Another file of the same name is refused,
   and so is the same plugin built again until it was looked at again. `hub-loot-lookup` is there: what it names is in its bundled jsoup, and the
-  plugin fetches with the injected client. `host/build.sh` adds the devtools jar it finds built (its server is on the phone's loopback,
+  plugin fetches with the injected client. The converter leaves jsoup's own connection
+  out, so a new build of it passes as any other. `host/build.sh` adds the devtools jar it finds built (its server is on the phone's loopback,
   reached over adb): build devtools before the host, as `./check` does, and push the two of one build.
 - **A test**: `setprop debug.osrsrl.netallow <name>[,<name>...]` (jar names without `.jar`), which takes adb. Clear it afterwards.
 
 The built-in plugins (`host/plugins/core.txt`) are not jars and are not scanned; none of them opens a connection of its own, and
-what they ask by OkHttp goes by `NetGuard`. A scan sees the names in a jar, not one that is put together at run time (reflection):
-a plugin is read before it is offered to anyone. The app's own Java SDKs (sign-in, payments) and the game's sockets go by neither gate.
+what they ask by OkHttp goes by `NetGuard`. A scan sees the names in a jar, also those written out as a text for reflection, but not one
+that is put together at run time. Nobody of ours reads a Hub plugin before the phone installs it: RuneLite's own review is what stands
+against one that hides a name so. The app's own Java SDKs (sign-in, payments) and the game's sockets go by neither gate.
 
 **`host/plugins/hub/net-check.sh [<dexed jar>...]`** runs both gates' own code off the device, against servers on loopback and jars made
 for it, then says `load` or `REFUSE <reason>` of each jar given. `host/build.sh` runs it, so `./check` refuses a tree whose gates

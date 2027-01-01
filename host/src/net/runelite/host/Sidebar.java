@@ -83,7 +83,7 @@ final class Sidebar {
     private static final MenuPages.Page PLUGINS = new MenuPages.Plugins();
     /** The menu's own tabs, above the plugins' panels, each with its icon in the game's cache. A further one is a page here. */
     private static final java.util.Map<MenuPages.Page, Integer> OWN = new java.util.LinkedHashMap<>();
-    static { OWN.put(PLUGINS, GameArt.WRENCH); }
+    static { OWN.put(PLUGINS, GameArt.WRENCH); OWN.put(new HubPage(), GameArt.PLUS); }
     private static volatile MenuView view;
     private static volatile boolean open, shift;
     private static volatile List<String> strip = new ArrayList<>();
@@ -112,7 +112,7 @@ final class Sidebar {
     /** Event thread: that page. */
     static void open(MenuPages.Page p) { page = p; }
 
-    static void back() { run(() -> { if (page.from != null) page = page.from; }); }
+    static void back() { run(() -> { if (page.from != null) { page.left(); page = page.from; } }); }
 
     /** Any thread: a tap's work, on the event thread as Swing's own; the page is made again after it. */
     static void run(Runnable r) {
@@ -171,6 +171,7 @@ final class Sidebar {
             try {
                 List<NavigationButton> buttons = toolbar.getButtons();
                 if (page instanceof PanelPage && !buttons.contains(((PanelPage) page).button)) page = PLUGINS;
+                page = page.now();
                 MenuPages.Page top = page;
                 while (top.from != null) top = top.from;
                 for (java.util.Map.Entry<MenuPages.Page, Integer> own : OWN.entrySet())

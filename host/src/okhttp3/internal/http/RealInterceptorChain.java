@@ -125,7 +125,7 @@ public final class RealInterceptorChain implements Interceptor.Chain {
       throws IOException {
     if (index >= interceptors.size()) throw new AssertionError();
 
-    net.runelite.host.NetGuard.check(request);
+    net.runelite.host.NetGuard.check(request, interceptors);
 
     calls++;
 

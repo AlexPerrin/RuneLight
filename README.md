@@ -46,7 +46,7 @@ The app never uses 13 of the 263 packets, so 249 of the 250 that matter are iden
 Each square is one packet or one API method. The map is generated from the code and covers the 14 main API interfaces; the
 table's first row covers all of them. More detail: [progress](docs/progress.md) and [every plugin's status](docs/plugin-host.md).
 
-**Next:** the remaining API methods, more Plugin Hub plugins, a touch-friendly plugin panel, and the GPU and 117 HD plugins.
+**Next:** the remaining API methods, more Plugin Hub plugins, and the GPU and 117 HD plugins.
 
 ## Get started
 
@@ -140,7 +140,7 @@ RuneLight does not emulate or rewrite the game. The official app runs as it is, 
 |---|---|---|
 | **Native library** | Hooks the game's own thread, so it sees every client cycle. Reads the game's state from memory, carries out actions, and draws the overlays just before each frame is shown | [`native/`](native/src) |
 | **Plugin host** | Implements the RuneLite API on that state. Gives plugins their events, settings and overlays, and stands in for the desktop Java classes that Android lacks | [`host/`](host) |
-| **Plugins** | Core plugins come from RuneLite's own client. Plugin Hub plugins are built from their source and converted for Android | [`host/plugins/`](host/plugins) |
+| **Plugins** | Core plugins come from RuneLite's own client. Plugin Hub plugins are installed from RuneLite's own Hub in the app's menu and converted on the phone | [`host/plugins/`](host/plugins) |
 | **Repack** | Patches the official app: makes it an app of its own, loads the native library, sets the server and turns telemetry off | [`tools/repack.sh`](tools/repack.sh) |
 
 ## Protocol mapping

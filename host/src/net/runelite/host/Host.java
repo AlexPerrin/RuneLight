@@ -203,14 +203,15 @@ public final class Host {
                 // "User-Agent: RuneLite/<version>-<commit>[+]" and nothing else that identifies the player.
                 final String userAgent = "RuneLite/" + net.runelite.client.RuneLiteProperties.getVersion() + "-"
                         + net.runelite.client.RuneLiteProperties.getCommit() + (net.runelite.client.RuneLiteProperties.isDirty() ? "+" : "");
-                bind(okhttp3.OkHttpClient.class).toInstance(new okhttp3.OkHttpClient.Builder()
+                // Each plugin of the Hub is given a client of its own by it (Hub.client).
+                bind(okhttp3.OkHttpClient.class).toInstance(Hub.client(new okhttp3.OkHttpClient.Builder()
                         .addNetworkInterceptor(chain -> {
                             okhttp3.Request r = chain.request().newBuilder().header("User-Agent", userAgent).build();
                             if ("1".equals(Native.property("debug.osrsrl.netlog")))
                                 Log.i(NetGuard.TAG, "sent " + r.method() + " " + r.url() + " " + r.headers().toString().replace('\n', ';'));
                             return chain.proceed(r);
                         })
-                        .addInterceptor(new NetGuard()).build());
+                        .addInterceptor(new NetGuard())));
                 bind(okhttp3.HttpUrl.class).annotatedWith(com.google.inject.name.Names.named("runelite.static.base"))
                         .toInstance(okhttp3.HttpUrl.get("https://static.runelite.net"));
                 bind(okhttp3.HttpUrl.class).annotatedWith(com.google.inject.name.Names.named("runelite.ws"))
@@ -273,6 +274,7 @@ public final class Host {
         scheduler = injector.getInstance(net.runelite.client.task.Scheduler.class);
         infoBoxes = injector.getInstance(net.runelite.client.ui.overlay.infobox.InfoBoxManager.class);
         plugins.startPlugins();
+        Hub.start(new File(new File(cacheDir).getParentFile().getParentFile(), "files"), plugins);
         syncConfig(bus, injector.getInstance(java.util.concurrent.ScheduledExecutorService.class));
         loader = jar -> {
             loadJar(plugins, new File(pluginDir, jar), cacheDir);
@@ -342,8 +344,14 @@ public final class Host {
     }
 
     /** A jar's own classes before the host's of the same name, so that it can bring a plugin the app also has built in. */
-    private static final class JarLoader extends DexClassLoader {
+    static final class JarLoader extends DexClassLoader {
         JarLoader(File jar, String cacheDir) { super(jar.getPath(), cacheDir, null, Host.class.getClassLoader()); }
+
+        /** Whether a class of that name came from this jar. */
+        boolean has(String name) {
+            Class<?> c = findLoadedClass(name);
+            return c != null && c.getClassLoader() == this;
+        }
 
         @Override
         protected Class<?> loadClass(String name, boolean resolve) throws ClassNotFoundException {
@@ -373,31 +381,30 @@ public final class Host {
                 copy.delete();
                 return;
             }
-            ClassLoader loader = new JarLoader(copy, cacheDir);
-            // Plugin classes are found by scanning the jar's class list (kept beside the dex
-            // by tools/dex-plugin.sh) for @PluginDescriptor.
-            try (ZipFile zip = new ZipFile(copy)) {
-                ZipEntry list = zip.getEntry("plugin-classes.txt");
-                if (list == null) {
-                    Log.e(TAG, jar + ": no plugin-classes.txt");
-                    return;
-                }
-                String[] names = new String(readAll(zip.getInputStream(list)), "UTF-8").split("\n");
-                for (String name : names) {
-                    name = name.trim();
-                    if (name.isEmpty()) continue;
-                    Class<?> c = loader.loadClass(name);
-                    if (Plugin.class.isAssignableFrom(c) && c.isAnnotationPresent(PluginDescriptor.class)) {
-                        plugins.addFromJar(c.asSubclass(Plugin.class));
-                    }
-                }
-            }
+            pluginsOf(new JarLoader(copy, cacheDir), copy, plugins);
         } catch (Throwable t) {
             Log.e(TAG, "failed to load " + jar, t);
         }
     }
 
-    private static byte[] readAll(java.io.InputStream in) throws java.io.IOException {
+    /** The plugins of a jar, now among the manager's: of the classes it lists (plugin-classes.txt, the converter's), those with a @PluginDescriptor. */
+    static List<Plugin> pluginsOf(ClassLoader loader, File jar, PluginManager plugins) throws Exception {
+        List<Plugin> out = new java.util.ArrayList<>();
+        try (ZipFile zip = new ZipFile(jar)) {
+            ZipEntry list = zip.getEntry("plugin-classes.txt");
+            if (list == null) throw new java.io.IOException("no plugin-classes.txt");
+            for (String name : new String(readAll(zip.getInputStream(list)), "UTF-8").split("\n")) {
+                if (name.trim().isEmpty()) continue;
+                Class<?> c = loader.loadClass(name.trim());
+                if (!Plugin.class.isAssignableFrom(c) || !c.isAnnotationPresent(PluginDescriptor.class)) continue;
+                Plugin p = plugins.addFromJar(c.asSubclass(Plugin.class));
+                if (p != null) out.add(p);
+            }
+        }
+        return out;
+    }
+
+    static byte[] readAll(java.io.InputStream in) throws java.io.IOException {
         java.io.ByteArrayOutputStream out = new java.io.ByteArrayOutputStream();
         byte[] buf = new byte[8192];
         for (int n; (n = in.read(buf)) > 0; ) out.write(buf, 0, n);
@@ -781,6 +788,9 @@ public final class Host {
                 } catch (RuntimeException ex) {
                     Log.e(TAG, "chat channel events", ex);
                 }
+                List<String> met = new java.util.ArrayList<>();
+                for (AndroidPlayer p : playerCache.all()) met.add(p.getName());
+                Hub.onGameTick(localPlayer().getName(), met);
                 bus.post(gameTick);
                 clientThread.runTickEnd();
                 Probe.onGameTick();
@@ -860,6 +870,7 @@ public final class Host {
                 if (node != null) node.bind(a, m[2]);
                 else node = new AndroidMessageNode(a, chatType, m[0], m[1], m[2], now);
                 AndroidClient.rememberMessage(node);
+                Hub.met(m[0]);
                 if (node.postEvent) bus.post(new ChatMessage(node, chatType, node.getName(), node.getValue(), node.getSender(), node.getTimestamp()));
                 // RuneLite's ChatMessageManager applies a node's RuneLite-format message (colour
                 // placeholders such as <colHIGHLIGHT>, set by Chat Notifications) when the chat

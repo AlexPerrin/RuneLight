@@ -152,7 +152,7 @@ undo() {  # the set-up undone while the mobile plays, each step tried whether or
   if [ -z "$bad" ]; then echo "api-probe: the set-up is undone"; else echo "api-probe: not all of the set-up is undone" >&2; fi
 }
 clear_device() {  # the probe's jar, reports and props off the device
-  adb shell rm -f $F/plugins/api-probe.jar $F/api-probe.tsv $F/api-probe.tsv.part; adb shell setprop debug.osrsrl.set "''"; adb shell setprop debug.osrsrl.probewait "''"; }
+  adb shell rm -f $F/plugins/api-probe.jar $F/api-probe.tsv $F/api-probe.tsv.part; adb shell setprop debug.osrsrl.set "''"; adb shell setprop debug.osrsrl.probewait "''"; adb shell setprop debug.osrsrl.netallow "''"; }
 fresh_start() {  # the app started again, signed out, with the preferences it had before the run: it must reach its login screen
   local started reads=0
   adb shell am force-stop $PKG
@@ -212,6 +212,7 @@ shown 595 || dt click_component "{\"componentId\":$MAP_ORB}" >/dev/null; within 
 mark=$(adb shell date +%s.000 | tr -d '\r')
 adb push "$(wslpath -w "$ROOT/re/host/plugins-extra/api-probe.jar")" $F/plugins/api-probe.jar >/dev/null 2>&1
 adb shell setprop debug.osrsrl.probewait $WAIT
+adb shell setprop debug.osrsrl.netallow api-probe   # NetScan refuses a jar that names the host's own classes, as the probe does
 adb shell setprop debug.osrsrl.set "'load api-probe.jar $(date +%s%N)'"
 waited=; modal=; line=; since=; out=0
 until adb shell ls $F/api-probe.tsv >/dev/null 2>&1; do

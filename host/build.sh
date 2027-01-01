@@ -86,9 +86,9 @@ for f in config/ConfigManager config/ConfigInvocationHandler callback/ClientThre
 done
 (cd "$OUT/client-classes" && jar cf ../client-subset.raw.jar .)
 # Java 9+ calls in the client classes (Moonlight potion's toArray(IntFunction), Fairy Ring's
-# Collectors.toUnmodifiableMap) -> JdkCompat, as tools/dex-plugin.sh does for plugin jars.
+# Collectors.toUnmodifiableMap) -> JdkCompat, as the converter does for plugin jars.
 ASM=$ROOT/re/tools/asm-9.7.jar
-java -cp "$ASM" "$ROOT/host/gen/CompatRewrite.java" "$OUT/client-subset.raw.jar" "$OUT/client-subset.jar"
+java -cp "$("$ROOT/host/convert/build.sh" --classpath)" net.runelite.host.convert.CompatRewrite "$OUT/client-subset.raw.jar" "$OUT/client-subset.jar"
 # Resources (fonts, runelite.properties, icons, ...) go into host.jar beside the dex files.
 mkdir -p "$OUT/resources"
 (cd "$OUT/client-classes" && find . -type f ! -name '*.class' -exec cp --parents {} "$OUT/resources/" \;)
@@ -97,6 +97,8 @@ cp "$ROOT/host/plugins/core.txt" "$OUT/resources/core-plugins.txt"   # the plugi
 cp "$ROOT/host/plugins/vetted-jars.txt" "$OUT/resources/"
 DEVTOOLS=$OUT/plugins-extra/devtools.jar
 [[ ! -f $DEVTOOLS ]] || echo "$(sha256sum < "$DEVTOOLS" | cut -d' ' -f1)  devtools  its server on the phone's loopback, reached over adb alone" >> "$OUT/resources/vetted-jars.txt"
+# The Plugin Hub's converter, which the app runs as a process of its own, and what is known of its plugins here (Hub).
+cp "$OUT/convert/converter.jar" "$ROOT/host/plugins/hub/tried.txt" "$OUT/resources/"
 # For tools/api-probe.sh: the commit this host was built from, and the host methods that reach native hooks.
 git -C "$ROOT" describe --always --dirty --abbrev=12 > "$OUT/resources/osrsrl-build.txt" 2>/dev/null || echo unknown > "$OUT/resources/osrsrl-build.txt"
 java -cp "$ASM" "$ROOT/host/gen/NativeCalls.java" "$OUT/classes" > "$OUT/resources/api-native.txt"
@@ -120,4 +122,6 @@ python3 "$ROOT/host/tools/check_awt.py" "$OUT/classes" "$OUT/client-subset.jar" 
 
 # 6. The network gates do what docs/app-telemetry.md says.
 "$ROOT/host/plugins/hub/net-check.sh"
+# 7. And the Plugin Hub takes only what RuneLite signed.
+"$ROOT/host/plugins/hub/hub-check.sh"
 ls -la "$OUT/host.jar"

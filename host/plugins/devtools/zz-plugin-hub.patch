@@ -1,0 +1,91 @@
+--- a/README.md
++++ b/README.md
+@@ -266,6 +266,7 @@
+ | `run_batch` | Execute an ordered list of tool calls in one request, per-step ok/error |
+ | `compare_screenshot` | Store a screenshot region as a labelled baseline, then diff later captures — `changedPixels`, `changedPct`, `diffBounds`, `thresholdPct` pass/fail |
+ | `rl_menu` | Mobile: touch the RL menu as a finger does (tap, type, drag) and read what it shows |
++| `hub_source` | Mobile: a Plugin Hub of the tools' own in place of RuneLite's in the RL menu, to install from, update and be refused by |
+ | `screen_shape` | Mobile: the insets of a phone of another shape (rounded corners, cutout, gesture edges), and what of the client's own lies under them or over the game's buttons |
+ | `get_spawn_history` | NPC spawn/despawn/transform events — boss phase changes, respawn verification |
+ | `get_loot_history` | Ground-item spawned/despawned events — deterministic drop-table evidence |
+--- a/src/main/java/com/openrune/devtools/McpTools.java
++++ b/src/main/java/com/openrune/devtools/McpTools.java
+@@ -248,6 +248,14 @@
+ 				"drag", "integer", "Drag the list (or the tabs) by this many pixels; negative is up")),
+ 			args -> textResult(rlMenu(args)));
+ 
++		register("hub_source",
++			"Put a little Plugin Hub of the developer tools' own in place of RuneLite's in the RL menu, signed by a key of its own: Hub Test Greeter, Socket and Reader. What is installed stays. No page of RuneLite's is asked. Mobile only.",
++			schema(props(
++				"of", "string", "test (default), or runelite for RuneLite's own again",
++				"newer", "boolean", "The Greeter's author has put out version 2.0",
++				"changed", "string", "jar or list: that file is not as it was signed")),
++			args -> textResult(hubSource(args)));
++
+ 		register("screen_shape",
+ 			"Give the mobile's window the insets of a phone of another shape and read what of the client's own (buttons, menu, plugin overlays) then lies under a rounded corner, a cutout or a gesture edge. Pixels; no args = the phone's own shape. Mobile only.",
+ 			schema(props(
+@@ -1304,7 +1312,7 @@
+ 		register("wait_for",
+ 			"Block until a game condition is met, checked every 100ms - returns the moment it happens. Use this after walk_to/interact/attack instead of taking screenshots or guessing delays. Counts from the last action, not from this call: an event from that action's start on, a change against the value at its start, so an answer that came before the call is not missed; readings in between change nothing. A wait that ended moves on: the next one counts events from just past the event that met it, and compares changes with the values at its end (or at that event). ticks counts from the call. Returns met:false with current state on timeout.",
+ 			schema(props(
+-				"condition", "string", "What to wait for: idle, at_tile, npc_dead, dialogue, interface_open / interface_closed, chat_message, hitsplat, projectile, animation, spotanim, var, in_combat / out_of_combat, prayer, ticks, spawn / despawn / transform, loot, overhead, xp, container, action, world, stat, menu, game_state, object_spawn / object_despawn, interacting, gfx, hintarrow",
++				"condition", "string", "What to wait for: idle, at_tile, npc_dead, dialogue, interface_open / interface_closed, chat_message, hitsplat, projectile, animation, spotanim, var, in_combat / out_of_combat, prayer, ticks, spawn / despawn / transform, loot, overhead, xp, container, action, world, stat, menu, game_state, object_spawn / object_despawn, interacting, gfx, hintarrow, hub",
+ 				"timeoutMs", "integer", "Give up after this long (default 10000, max 60000)",
+ 				"x", "integer", "at_tile: world x",
+ 				"y", "integer", "at_tile: world y",
+@@ -1326,7 +1334,7 @@
+ 				"containerId", "integer", "container: item container id (default 93 inventory)",
+ 				"itemId", "integer", "container: item id whose count to wait for (value: that count, 0 for none; no value: any change)",
+ 				"filter", "string", "action: matches option/target/MenuAction type",
+-				"state", "string", "game_state: GameState name substring (default LOGGED_IN)",
++				"state", "string", "game_state: GameState name substring (default LOGGED_IN); hub: what the RL menu's Plugin Hub does, idle (default), busy or asks (the player, about websites)",
+ 				"objectId", "integer", "object_spawn/despawn: object id to match",
+ 				"objectName", "string", "object_spawn/despawn: object name substring",
+ 				"gfxId", "integer", "gfx: graphics object id to match",
+@@ -1387,6 +1395,23 @@
+ 		return devScreen("menu", said[0], said[1], said[2], optInt(args, "drag", 0));
+ 	}
+ 
++	private JsonObject hubSource(JsonObject args) throws Exception
++	{
++		java.util.function.Function<String, byte[]> files = name ->
++		{
++			try (java.io.InputStream in = McpTools.class.getResourceAsStream("/hub-test/" + name))
++			{
++				return in == null ? null : com.google.common.io.ByteStreams.toByteArray(in);
++			}
++			catch (java.io.IOException e)
++			{
++				throw new java.io.UncheckedIOException(e);
++			}
++		};
++		return devScreen("hub", args.has("of") && args.get("of").getAsString().equals("runelite") ? null : files,
++			args.has("newer") && args.get("newer").getAsBoolean(), args.has("changed") ? args.get("changed").getAsString() : "");
++	}
++
+ 	/** The Android host's own screen: its DevScreen does it, no class of RuneLite's. */
+ 	private JsonObject devScreen(String what, Object... given) throws Exception
+ 	{
+@@ -6962,6 +6987,21 @@
+ 				}
+ 				break;
+ 			}
++			case "hub":
++			{
++				String now;
++				try
++				{
++					now = devScreen("hubState").get("state").getAsString();
++				}
++				catch (Exception e)
++				{
++					throw new IllegalStateException(e.getMessage(), e);
++				}
++				met = now.equals(args.has("state") ? args.get("state").getAsString() : "idle");
++				o.addProperty("state", now);
++				break;
++			}
+ 			case "dialogue":
+ 			{
+ 				JsonObject dialogue = readDialogue();
