@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# One-time setup of a clean clone: checks the toolchain, fetches the jars the plugin host is built from and with
+# One-time setup of a clean clone: checks the toolchain, fetches the jars the plugin host and the plugins are built from and with
 # (tools/deps.txt: SHA-256, URL, and the directory of re/ it goes in where that is not runelite; each is verified) and
 # configures the native build in re/build.
 #   tools/setup.sh
