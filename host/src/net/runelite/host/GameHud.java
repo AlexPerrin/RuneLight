@@ -7,15 +7,15 @@ import java.util.List;
 
 /**
  * Where the game's own interface on the play screen is, read from its components: its columns of stones, the minimap's block, an open side
- * panel, the chat's tabs. What plugins draw in the scene goes under it, and the RL menu with its stones stands beside it.
+ * panel, the chat's tabs. The RL menu with its stones stands beside it, and the developer tools tap the scene clear of it.
  */
 final class GameHud {
     private GameHud() {}
 
     /** Android root (601) children that are opaque panels: side tab stones, minimap block, side panel (inventory etc.), and the left button
      *  column (41: logout / chat toggle / chat buttons, 40: the button below them). */
-    private static final int ROOT = 601;
-    private static final int[] PANELS = {50, 36, 111, 41, 40};
+    static final int ROOT = 601;
+    static final int[] PANELS = {50, 36, 111, 41, 40};
 
     /** As shares of the canvas, which fills the window: x0, y0, x1, y1 each. */
     private static volatile float[][] shares = new float[0][];
@@ -70,6 +70,29 @@ final class GameHud {
             out.add(rect(w));
         }
         return out;
+    }
+
+    private static int readAt = Integer.MIN_VALUE;
+    private static List<Rect> read = new ArrayList<>();
+
+    /** Game thread: whether that point of the canvas lies on it, or on a window opened over it (IF_OPENSUB mode 0), as of half a second ago at most. */
+    static boolean covers(int x, int y) {
+        int cycle = Native.gameCycle();
+        if (readAt == Integer.MIN_VALUE || cycle < readAt || cycle - readAt >= 25) {
+            readAt = cycle;
+            read = components(OverlayRenderer.canvasSize());
+            int[] subs = Native.subInterfaces();
+            for (int i = 0; i + 2 < subs.length; i += 3) if (subs[i + 2] == 0) for (int child = 0; child < 1024; child++) {
+                int id = subs[i + 1] << 16 | child;
+                if (!Native.widgetExists(id)) break;
+                AndroidWidget w = new AndroidWidget(id);
+                int t = w.getType();
+                // its root has the window's extent (the quest scroll's background is a child made by script); then graphics and fills
+                if ((child == 0 || t == 5 || t == 3 && w.isFilled()) && w.getWidth() > 0 && !w.isHidden()) read.add(rect(w));
+            }
+        }
+        for (Rect r : read) if (r.contains(x, y)) return true;
+        return false;
     }
 
     /** Game thread: the game's buttons, what of its play screen does something when tapped, but for its lines of text. */

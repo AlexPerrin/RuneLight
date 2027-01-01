@@ -411,7 +411,7 @@ final class DevMenu {
                     grid.add(new java.awt.Point(b.x + b.width * gx / 4, b.y + b.height * gy / 4));
             for (int pass = 0; pass < 2; pass++)
                 for (java.awt.Point p : grid) {
-                    boolean good = hull.contains(p) && !OverlayRenderer.overUi(p.x, p.y);
+                    boolean good = hull.contains(p) && !GameHud.covers(p.x, p.y);
                     if (good == (pass == 0)) add(out, clip(p));
                 }
         }

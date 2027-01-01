@@ -23,6 +23,7 @@
 #include "got_hook.h"
 #include "inline_hook.h"
 #include "log.h"
+#include "overlay.h"
 
 namespace game {
 void install_message_hook();
@@ -31,6 +32,7 @@ void install_minimap_hook();
 void install_minimap_click_hook();
 void install_fire_hook();
 void install_wheel_hook();
+void install_scene_layer_hooks();
 void install_spot_anim_hook();
 void install_state_write_hooks();
 namespace {
@@ -201,6 +203,7 @@ bool init() {
             install_minimap_click_hook();
             install_fire_hook();
             install_wheel_hook();
+            install_scene_layer_hooks();
             install_spot_anim_hook();
             install_state_write_hooks();
             return true;
@@ -4866,6 +4869,50 @@ void install_wheel_hook() {
     g_after_wheel_reset = reinterpret_cast<AfterWheelResetFn>(
         inline_hook(g_base + kAfterWheelReset, kAfterWheelResetCode, reinterpret_cast<void*>(hook_after_wheel_reset)));
     LOGI("game: wheel hook %s", g_after_wheel_reset ? "installed" : "FAILED");
+}
+
+// Where RuneLite's Hooks.drawScene and drawAboveOverheads are called on desktop. The interface pass draws the viewport component
+// with kDrawViewport(client, x, y, w, h, component), its only caller: the scene on the GPU, then with kDrawOverheads(client, WorldView,
+// top) and what follows it the health bars, chat and arrows over the heads. All that is not the scene goes into one software
+// buffer (docs/offsets.md "Interface buffer"), which every later component is drawn over.
+namespace {
+constexpr uintptr_t kDrawViewport = 0x45a748, kDrawOverheads = 0x45e1a8;
+constexpr uint32_t kDrawViewportCode[4] = {0x6db63bef, 0x6d0133ed, 0x6d022beb, 0x6d0323e9};
+constexpr uint32_t kDrawOverheadsCode[4] = {0xd101c3ff, 0xa9027bfd, 0xa90367fa, 0xa9045ff8};
+using DrawViewportFn = void (*)(uintptr_t, int, int, int, int, int);
+using DrawOverheadsFn = void (*)(uintptr_t, uintptr_t, int);
+DrawViewportFn g_draw_viewport = nullptr;
+DrawOverheadsFn g_draw_overheads = nullptr;
+bool g_scene_drawn = false;  // the drawing thread's: the scene is, what is over the heads is not yet
+
+void draw_layer(uintptr_t c, int layer) {
+    uintptr_t display = read_at<uintptr_t>(c + 0x90), r = display + 0xc0;  // its vtable slot 0 (0x6decb0)
+    if (!display) return;
+    int w = read_at<int32_t>(r + 8), h = read_at<int32_t>(r + 0xc);
+    auto* pixels = read_at<uint32_t*>(r + 0x30);
+    if (pixels && w > 0 && h > 0 && read_at<uint64_t>(r + 0x20) >= static_cast<uint64_t>(w) * h) overlay_draw(layer, pixels, w, h);
+}
+
+void hook_draw_overheads(uintptr_t c, uintptr_t view, int top) {
+    if (g_scene_drawn) draw_layer(c, kAboveScene);  // once: each other world view has its own call
+    g_scene_drawn = false;
+    g_draw_overheads(c, view, top);
+}
+
+void hook_draw_viewport(uintptr_t c, int x, int y, int w, int h, int component) {
+    g_scene_drawn = true;
+    g_draw_viewport(c, x, y, w, h, component);
+    g_scene_drawn = false;
+    draw_layer(c, kUnderWidgets);
+}
+}  // namespace
+
+void install_scene_layer_hooks() {
+    g_draw_overheads = reinterpret_cast<DrawOverheadsFn>(
+        inline_hook(g_base + kDrawOverheads, kDrawOverheadsCode, reinterpret_cast<void*>(hook_draw_overheads)));
+    if (g_draw_overheads) g_draw_viewport = reinterpret_cast<DrawViewportFn>(
+        inline_hook(g_base + kDrawViewport, kDrawViewportCode, reinterpret_cast<void*>(hook_draw_viewport)));
+    LOGI("game: scene layer hooks %s", g_draw_viewport ? "installed" : "FAILED");
 }
 
 void install_scene_load_hook() {

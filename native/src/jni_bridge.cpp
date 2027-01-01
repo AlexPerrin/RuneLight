@@ -1705,7 +1705,7 @@ jobject n_overlay_buffer(JNIEnv* env, jclass, jint w, jint h) {
     return p ? env->NewDirectByteBuffer(p, static_cast<jlong>(w) * h * 4) : nullptr;
 }
 
-void n_overlay_publish(JNIEnv*, jclass, jint w, jint h) { overlay_publish(w, h); }
+void n_overlay_publish(JNIEnv*, jclass, jint layer, jint w, jint h) { overlay_publish(layer, w, h); }
 
 jintArray n_camera(JNIEnv* env, jclass) {
     game::Camera c = game::camera();
@@ -2200,7 +2200,7 @@ const JNINativeMethod kNatives[] = {
     {"sceneRemoveTile", "(IIIZ)Z", reinterpret_cast<void*>(n_scene_remove_tile)},
     {"typeParam", "(III)Ljava/lang/Object;", reinterpret_cast<void*>(n_type_param)},
     {"overlayBuffer", "(II)Ljava/nio/ByteBuffer;", reinterpret_cast<void*>(n_overlay_buffer)},
-    {"overlayPublish", "(II)V", reinterpret_cast<void*>(n_overlay_publish)},
+    {"overlayPublish", "(III)V", reinterpret_cast<void*>(n_overlay_publish)},
     {"message", "(I)[Ljava/lang/String;", reinterpret_cast<void*>(n_message)},
     {"npcs", "()[Ljava/lang/Object;", reinterpret_cast<void*>(n_npcs)},
     {"menuEntries", "()[Ljava/lang/Object;", reinterpret_cast<void*>(n_menu_entries)},

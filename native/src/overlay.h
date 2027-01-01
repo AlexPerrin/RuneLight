@@ -12,5 +12,10 @@ void overlay_context_gone(EGLContext context);
 void overlay_screen_size(int* width, int* height);
 // Back buffer of width*height RGBA (premultiplied) pixels for the producer to fill.
 uint8_t* overlay_back_buffer(int width, int height);
-// Swaps the back buffer in as the displayed frame; width 0 hides plugin overlays.
-void overlay_publish(int width, int height);
+// The layers plugins draw in, by where the game's own drawing leaves room for them: after the scene, after what is over the
+// heads (the two lie in the game's interface buffer, so every interface is drawn over them), and over the finished frame.
+enum OverlayLayer { kAboveScene, kUnderWidgets, kOverGame, kOverlayLayers };
+// Makes the back buffer that layer's picture; width 0 empties the layer.
+void overlay_publish(int layer, int width, int height);
+// Blends kAboveScene or kUnderWidgets into the game's interface buffer (ARGB, not premultiplied, 0 where nothing is drawn).
+void overlay_draw(int layer, uint32_t* pixels, int width, int height);

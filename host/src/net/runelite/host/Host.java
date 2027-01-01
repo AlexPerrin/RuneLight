@@ -46,6 +46,7 @@ public final class Host {
     public static Client client() { return client; }
     static EventBus eventBus() { return eventBus; }
     static net.runelite.client.ui.overlay.OverlayManager overlayManager() { return overlayManager; }
+    static HostDrawManager drawManager() { return drawManager; }
     private static final NpcCache npcCache = new NpcCache();
     private static final PlayerCache playerCache = new PlayerCache();
     static AndroidNPC npc(int index) { return npcCache.get(index); }
