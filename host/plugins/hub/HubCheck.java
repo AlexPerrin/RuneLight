@@ -96,7 +96,7 @@ public final class HubCheck {
         start.setAccessible(true);
         start.invoke(plugin);
         if (to != null) to[0] = own;
-        if (forget) Hub.forget(loader, Collections.singleton(own), host);
+        if (forget) Hub.forget(loader, host);
         return new WeakReference<>(loader);
     }
 

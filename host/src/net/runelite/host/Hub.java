@@ -212,7 +212,6 @@ final class Hub {
     }
 
     private static void stop(Installed p) {
-        List<com.google.inject.Injector> made = new ArrayList<>();
         for (Plugin one : p.plugins) {
             try {
                 manager.stopPlugin(one);
@@ -220,11 +219,10 @@ final class Hub {
                 Log.e(TAG, "hub: " + p.name + " did not stop", t);
             }
             manager.remove(one);
-            if (one.getInjector() != null) made.add(one.getInjector());   // none: it did not start
         }
         p.plugins = Collections.emptyList();
         if (p.loader != null) try {
-            forget(p.loader, made, net.runelite.client.RuneLite.getInjector());
+            forget(p.loader, net.runelite.client.RuneLite.getInjector());
         } catch (ReflectiveOperationException | RuntimeException e) {
             Log.e(TAG, "hub: " + p.name + " stays in memory", e);
         }
@@ -232,10 +230,10 @@ final class Hub {
         running.remove(p.name);
     }
 
-    /** Nothing of the host's holds that jar any more. made: the injectors of its plugins, which are stopped. */
-    static void forget(ClassLoader jar, Collection<com.google.inject.Injector> made, com.google.inject.Injector host) throws ReflectiveOperationException {
+    /** Nothing of the host's holds that jar any more; its plugins are stopped. */
+    static void forget(ClassLoader jar, com.google.inject.Injector host) throws ReflectiveOperationException {
         host.getInstance(net.runelite.client.eventbus.EventBus.class).unregisterAll(jar);
-        com.google.inject.internal.Forget.jar(jar, made, host);
+        com.google.inject.internal.Forget.jar(jar, host);
         com.google.inject.internal.Forget.jar(jar, net.runelite.http.api.RuneLiteAPI.GSON);
     }
 

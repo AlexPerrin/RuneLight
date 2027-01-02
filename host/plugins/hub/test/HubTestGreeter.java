@@ -28,7 +28,7 @@ public class HubTestGreeter extends Plugin {
     @Provides Place place() { return new Place("version VERSION"); }
 
     @Override protected void startUp() {
-        kept = injector;
+        kept = injector.createChildInjector(b -> b.bind(Voice.class).toInstance(new Voice() {}));
         events.register(GameTick.class, t -> words.hello = "hello", 0);   // and never taken back
         words.hello = gson.fromJson("{\"hello\":\"hello\"}", Words.class).hello;
         org.slf4j.LoggerFactory.getLogger(getClass()).info("{} from {}", words.hello, injector.getInstance(Speaker.class).from.name);

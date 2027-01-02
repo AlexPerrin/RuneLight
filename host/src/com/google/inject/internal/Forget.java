@@ -22,8 +22,8 @@ import java.util.Set;
 public final class Forget {
     private Forget() {}
 
-    /** Nothing of that jar stays in the host's injector. plugins: the injectors of its plugins, which are stopped. */
-    public static void jar(ClassLoader jar, Collection<Injector> plugins, Injector host) throws ReflectiveOperationException {
+    /** Nothing of that jar stays in the host's injector; its plugins are stopped. */
+    public static void jar(ClassLoader jar, Injector host) throws ReflectiveOperationException {
         InjectorImpl in = (InjectorImpl) host;
         synchronized (in.state.lock()) {
             in.jitBindings.keySet().removeIf(k -> of(k, jar));
@@ -34,15 +34,17 @@ public final class Forget {
             Set<?> heard = ((Cache<?, ?>) field(in.provisionListenerStore, "cache")).asMap().keySet();
             for (Object k : new ArrayList<>(heard)) if (of((Key<?>) field(k, "key"), jar)) heard.remove(k);
             in.failedJitBindings.removeIf(k -> of(k, jar));
-            // What the plugins' injectors bound (WeakKeySet): Guice drops that once their state is collected, which it may hold itself.
+            // What a plugin's injector bound, and those the plugin made of it (Quest Helper's, one for each quest): WeakKeySet drops that once
+            // their state is collected, which it may hold itself.
             Object names = field(in.state, "blacklistedKeys");
             Method drop = names.getClass().getDeclaredMethod("cleanUpForCollectedState", Set.class);
             drop.setAccessible(true);
-            for (Injector p : plugins) {
-                Set<?> its = (Set<?>) ((Cache<?, ?>) field(names, "evictionCache")).getIfPresent(((InjectorImpl) p).state);
-                if (its == null) continue;
-                drop.invoke(names, its);
-                its.clear();
+            for (Object of : new ArrayList<>(((Cache<?, ?>) field(names, "evictionCache")).asMap().values())) {
+                boolean its = false;
+                for (Object bound : (Set<?>) of) its |= of((Key<?>) field(bound, "key"), jar);
+                if (!its) continue;
+                drop.invoke(names, of);
+                ((Set<?>) of).clear();
             }
         }
     }
