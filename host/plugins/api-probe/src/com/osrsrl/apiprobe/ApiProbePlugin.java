@@ -1811,20 +1811,20 @@ public class ApiProbePlugin extends Plugin {
         // there and the game's slot is empty. The changeMemoryMode row's reload builds it again.
         SPECIAL.put("Scene.removeTile1", (p, row, inst) -> {
             Scene s = (Scene) inst;
-            Class<?>[] t4 = {int.class, int.class, int.class, boolean.class};
+            Class<?>[] t4 = {int.class, int.class, int.class, int.class, boolean.class};
             int z = p.client.getTopLevelWorldView().getPlane();
             Tile pick = null;
             for (int x = 1; x < 12 && pick == null; x++)
                 for (int y = 1; y < 12 && pick == null; y++) {
                     Tile t = s.getTiles()[z][x][y];
                     if (t != null && t.getGameObjects().length == 0 && t.getWallObject() == null && t.getGroundObject() == null && t.getDecorativeObject() == null
-                        && t.getGroundItems() == null && (Boolean) host("Native", "sceneRemoveTile", t4, z, x, y, false)) pick = t;
+                        && t.getGroundItems() == null && (Boolean) host("Native", "sceneRemoveTile", t4, 0, z, x, y, false)) pick = t;
                 }
             if (pick == null) { p.set(row, "mismatch", "no bare game tile near the scene's corner to remove"); return; }
             int x = pick.getSceneLocation().getX(), y = pick.getSceneLocation().getY();
             s.removeTile(pick);
             boolean hostNull = s.getTiles()[z][x][y] == null;
-            boolean gameEmpty = !(Boolean) host("Native", "sceneRemoveTile", t4, z, x, y, false);
+            boolean gameEmpty = !(Boolean) host("Native", "sceneRemoveTile", t4, 0, z, x, y, false);
             p.set(row, hostNull && gameEmpty ? "pass" : "mismatch", "tile " + x + "," + y + "," + z + ": getTiles() null " + hostNull + ", the game's slot empty " + gameEmpty);
         });
         // The appearance's model hash with the composition's first colour changed, then restored.
