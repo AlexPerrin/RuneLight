@@ -19,7 +19,7 @@ import java.util.zip.ZipFile;
  * `debug.osrsrl.netallow` lists its file name without .jar (comma-separated). Nothing process-wide changes: the app's own Java
  * SDKs and the game's native sockets are untouched.
  */
-final class NetScan {
+public final class NetScan {
     private NetScan() {}
 
     /** Types, or the start of their names, that no plugin may name. */
@@ -31,13 +31,25 @@ final class NetScan {
         "Ljava/net/URLStreamHandler;", "Ljava/net/SocketImpl;", "Ljava/net/http/", "Ljavax/net/",
         "Lokhttp3/Dns;", "Lokhttp3/internal/",
         "Lcom/google/common/io/Resources;",   // Guava's, which opens any java.net.URL
-        "Landroid/", "Ldalvik/system/",
+        "Landroid/", "Ldalvik/system/", "Ljava/lang/ProcessBuilder;",
+        "Lnet/runelite/host/",   // the gates themselves; JdkCompat, which the converter puts in a plugin, is the one that is fine
     };
+    private static final String COMPAT = "Lnet/runelite/host/compat/JdkCompat;";
 
     /** Methods no plugin may call. The types themselves are fine: the injected client, and a java.net.URL as a value. */
     private static final List<String> METHODS = java.util.Arrays.asList(
         "Lokhttp3/OkHttpClient;.<init>", "Lokhttp3/OkHttpClient$Builder;.<init>",
-        "Ljava/net/URL;.openConnection", "Ljava/net/URL;.openStream", "Ljava/net/URL;.getContent");
+        "Ljava/net/URL;.openConnection", "Ljava/net/URL;.openStream", "Ljava/net/URL;.getContent",
+        "Ljava/lang/Runtime;.exec", "Ljava/lang/Runtime;.load", "Ljava/lang/Runtime;.loadLibrary", "Ljava/lang/System;.load", "Ljava/lang/System;.loadLibrary");
+
+    /** Whether that type descriptor is one no plugin may name. */
+    public static boolean names(String descriptor) {
+        for (String t : TYPES) if (descriptor.contains(t) && !descriptor.contains(COMPAT)) return true;
+        return false;
+    }
+
+    /** Whether `<class descriptor>.<name>` is a method no plugin may call. */
+    public static boolean calls(String method) { return METHODS.contains(method); }
 
     /** null if the jar may load, else the reason it may not. */
     static String refusal(java.io.File jar) {
@@ -64,7 +76,12 @@ final class NetScan {
                 ZipEntry e = en.nextElement();
                 if (!e.getName().matches("classes\\d*\\.dex")) continue;
                 byte[] dex = readAll(zip.getInputStream(e));
-                for (String d : TYPES) if (indexOf(dex, d) >= 0) hits.add(readable(d));
+                for (String d : strings(dex)) {
+                    for (String t : TYPES) if (d.contains(t) && !d.contains(COMPAT)) hits.add(readable(t));
+                    // the same as a name to look up at run time
+                    String said = d.startsWith("java") || d.startsWith("okhttp3") || d.startsWith("android") || d.startsWith("dalvik") || d.startsWith("net") ? "L" + d.replace('.', '/') + ";" : "";
+                    if (!said.isEmpty() && names(said)) hits.add("\"" + d + "\"");
+                }
                 for (String m : methods(dex)) if (METHODS.contains(m)) hits.add(m.endsWith("<init>") ? "new " + readable(m.substring(0, m.indexOf('.'))) : readable(m));
             }
             if (hits.isEmpty() || vetted.contains(sha256(java.nio.file.Files.readAllBytes(jar.toPath())))) return null;
@@ -117,22 +134,20 @@ final class NetScan {
         return new String(dex, from, to - from, StandardCharsets.UTF_8);
     }
 
-    private static int indexOf(byte[] hay, String needle) {
-        byte[] n = needle.getBytes(StandardCharsets.US_ASCII);
-        outer:
-        for (int i = 0; i + n.length <= hay.length; i++) {
-            if (hay[i] != n[0]) continue;
-            for (int k = 1; k < n.length; k++) if (hay[i + k] != n[k]) continue outer;
-            return i;
-        }
-        return -1;
+    /** Every string of the dex: names of types and what the code says alike. */
+    private static List<String> strings(byte[] dex) {
+        ByteBuffer b = ByteBuffer.wrap(dex).order(ByteOrder.LITTLE_ENDIAN);
+        int n = b.getInt(0x38), strings = b.getInt(0x3c);
+        List<String> out = new ArrayList<>(n);
+        for (int i = 0; i < n; i++) out.add(string(dex, b, strings, i));
+        return out;
     }
 
-    private static byte[] readAll(java.io.InputStream in) throws java.io.IOException {
+    /** Does not close it: it may be a zip with more to come. */
+    static byte[] readAll(java.io.InputStream in) throws java.io.IOException {
         java.io.ByteArrayOutputStream out = new java.io.ByteArrayOutputStream();
         byte[] buf = new byte[65536];
         for (int r; (r = in.read(buf)) > 0; ) out.write(buf, 0, r);
-        in.close();
         return out.toByteArray();
     }
 }

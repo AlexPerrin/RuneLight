@@ -21,7 +21,7 @@
 +			"Touch the mobile's RL menu as a finger does and read what it then shows: open, title, rows, how many targets are under 48 dp (small), whether the keyboard covers the field, and how many touches of this call went to the game. No args = only read. Mobile only.",
 +			schema(props(
 +				"tap", "string", "What to tap: what a stone, a button or a line says, or a field asks (RL, Shift, Plugins, Close, Back, ...)",
-+				"part", "string", "Of that line: switch, field, + or -; with drag: tabs, for the column of tabs",
++				"part", "string", "Of that line: switch, field, picture, + or -; with drag: tabs, for the column of tabs",
 +				"type", "string", "Typed in place of what the field with the keyboard holds",
 +				"drag", "integer", "Drag the list (or the tabs) by this many pixels; negative is up")),
 +			args -> textResult(rlMenu(args)));

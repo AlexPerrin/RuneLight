@@ -7,8 +7,8 @@ import java.io.OutputStream;
 import java.time.Duration;
 
 /**
- * Java 9+ library methods that Android 9 (API 28) lacks and d8 doesn't backport. tools/dex-plugin.sh
- * (plugins) and host/build.sh (the RuneLite client classes) rewrite call sites to these static versions (host/gen/CompatRewrite.java has the table).
+ * Java 9+ library methods that Android 9 (API 28) lacks and d8 doesn't backport. host/convert
+ * (plugins) and host/build.sh (the RuneLite client classes) rewrite call sites to these static versions (host/convert/.../CompatRewrite.java has the table).
  */
 public final class JdkCompat {
     private JdkCompat() {}

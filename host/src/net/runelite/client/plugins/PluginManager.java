@@ -34,7 +34,7 @@ public class PluginManager {
     private final EventBus eventBus;
     private final List<Plugin> plugins = new CopyOnWriteArrayList<>();
     private final List<Plugin> active = new CopyOnWriteArrayList<>();
-    /** On by themselves, whatever their descriptor says: someone put their jar in the plugins folder. */
+    /** On by themselves, whatever their descriptor says: someone put their jar there. */
     private final Set<Plugin> added = Collections.newSetFromMap(new ConcurrentHashMap<>());
     /** Off by themselves, whatever their descriptor says (host/plugins/core.txt gives the reason of each). */
     private final Set<Plugin> held = Collections.newSetFromMap(new ConcurrentHashMap<>());
@@ -46,10 +46,17 @@ public class PluginManager {
         this.eventBus = eventBus;
     }
 
-    /** Host: a plugin of a jar in the plugins folder. */
-    public void addFromJar(Class<? extends Plugin> type) throws PluginInstantiationException {
+    /** Host: a plugin of a jar, in the plugins folder or of the Hub; null when one of that class name is there already. */
+    public Plugin addFromJar(Class<? extends Plugin> type) throws PluginInstantiationException {
         Plugin p = load(type);
         if (p != null) added.add(p);
+        return p;
+    }
+
+    /** Host: a plugin of a jar that is taken away, stopped before. */
+    public void remove(Plugin plugin) {
+        plugins.remove(plugin);
+        added.remove(plugin);
     }
 
     /** Host: one that comes with the app, unless a jar brought a plugin of that class. offByDefault: although RuneLite has it on. */

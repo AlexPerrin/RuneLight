@@ -1,3 +1,5 @@
+package net.runelite.host.convert;
+
 import java.io.*;
 import java.util.*;
 import java.util.zip.*;
@@ -5,9 +7,9 @@ import org.objectweb.asm.*;
 
 /**
  * Rewrites calls to Java 9+ library methods that Android 9 lacks (and d8 doesn't backport) into
- * static calls to net.runelite.host.compat.JdkCompat, before d8 (tools/dex-plugin.sh for plugins,
+ * static calls to net.runelite.host.compat.JdkCompat, before d8 (Convert for plugins,
  * host/build.sh for the RuneLite client classes in host.jar). host/tools/api_gaps.py finds new ones.
- * usage: java -cp asm-9.7.jar CompatRewrite.java in.jar out.jar
+ * usage: java -cp <host/convert/build.sh's classes>:<the ASM jar> net.runelite.host.convert.CompatRewrite in.jar out.jar
  */
 public class CompatRewrite {
     // owner.name+desc of an instance method -> JdkCompat static method (receiver becomes arg 0)
@@ -41,13 +43,13 @@ public class CompatRewrite {
             : owner.startsWith("java/util/") ? owner.substring(10) : null;
         return rest != null && rest.indexOf('/') < 0;
     }
-    static int rewritten;
+    private static int rewritten;
 
     public static void main(String[] a) throws Exception {
         try (ZipInputStream in = new ZipInputStream(new FileInputStream(a[0]));
              ZipOutputStream out = new ZipOutputStream(new FileOutputStream(a[1]))) {
             for (ZipEntry e; (e = in.getNextEntry()) != null; ) {
-                byte[] b = in.readAllBytes();
+                byte[] b = Convert.read(in);
                 if (e.getName().endsWith(".class")) b = rewrite(b);
                 out.putNextEntry(new ZipEntry(e.getName()));
                 out.write(b);

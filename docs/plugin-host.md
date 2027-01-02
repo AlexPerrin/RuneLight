@@ -40,7 +40,7 @@ methods host.jar calls that API 28 lacks; for a converted plugin jar add `--own 
 shim classes aren't reported. Calls resolve through the superclass/interface graph, so inherited
 Java 9+ default methods (`ArrayList.toArray(IntFunction)` -> Collection, API 33) show up too.
 RuneLite's `Text` and `WildcardMatcher` are replaced for that reason (Java 9 `Matcher` methods);
-`host/gen/CompatRewrite.java` rewrites the rest into `JdkCompat` calls, for plugin jars
+`CompatRewrite` (`host/convert`) rewrites the rest into `JdkCompat` calls, for plugin jars
 (dex-plugin.sh) and since 2026-10-16 for the client classes in host.jar too (Moonlight potion's
 `toArray(IntFunction)`, Fairy Ring's `Collectors.toUnmodifiableMap`). Left: `Files.readString/writeString`,
 `privateLookupIn`, `Runtime.Version`, guava's `ClassValue` use, java.lang.management /
@@ -275,6 +275,34 @@ ones. Same status words as the core table. 2026-10-16: all 17 built ones start t
 | Idle Alarm | starts | `idle-alarm` (ranking). Pinned hub-batch-next; clean. **Device hub-batch-next (2026-10-20):** started with 25 others on one login, no `failed to start`. Its ClientTick throws NPEs until the player first animates (null `lastAnimating`, and a null local player on the login screen); plugin code, desktop does the same |
 | Dynamic Inventory Tags | starts (host gap: item stats) | `dynamic-inventory-tags` (ranking). Pinned hub-batch-next; clean. **Device hub-batch-next (2026-10-20):** started with 25 others on one login, no `failed to start`, but `onItemContainerChanged` throws: the host's `ItemManager.getItemStats` returns null (desktop downloads `static.runelite.net/item/stats.ids.min.json`; adding it is a new fetch, Network QA) |
 
+## The Plugin Hub
+
+The RL menu's tab "Plugin Hub" (`HubPage`, `Hub`) has RuneLite's own list, with search, and installs, updates and removes its plugins.
+Nothing of other people's code is in the app or on a server of ours: the jar comes from RuneLite, and the phone converts it.
+
+An install, in order; each step that fails leaves what was installed before as it was, and the plugin's page says why:
+1. **The list**: `<plugin hub version>_full.js`, used only if RuneLite's certificate (`externalplugins.crt`, in the client's jar) signed
+   it (`HubList`). It is asked for when the tab is first opened and by "Look for updates".
+2. **The jar**, whose SHA-256 is the one the list names.
+3. **The websites it reads** (`HubSites`): the hosts its classes that use OkHttp name as a text. The player accepts them or there is no
+   install; what was accepted is kept with the plugin. Which of them pass: docs/app-telemetry.md, "What a plugin may reach".
+4. **The conversion** (`host/convert`: `CompatRewrite`, then D8), by `/system/bin/app_process` as a process of its own, so that
+   neither its memory nor its end is the game's. `tools/dex-plugin.sh` runs the same code on the PC, with the same output. On an emulator
+   with the game beside it Quest Helper (the largest) took 13 s and 357 MB, others 1 to 4 s.
+5. **`NetScan`** on what came out, again at each start.
+6. The plugin is loaded by a class loader of its own and started. `files/hub/` keeps it over an update of the app.
+
+**A plugin that ends the app**: `files/hub/starting` names the plugin that is being started. If it is still there when the app starts,
+that plugin is off, and its page says so with a button to turn it on. An exception that a plugin's thread does not catch ends that
+thread alone, as on desktop; on the app's main thread the app ends and the plugin is off when it is back.
+
+`host/plugins/hub/tried.txt` has the Hub plugins that were tried in this app (the table above); the page says of every other that it was not.
+A plugin that needs API the host lacks says "it does not run". The list is that of the RuneLite version the host is built from.
+
+`host/plugins/hub/hub-check.sh`, run by `host/build.sh`, holds the list, the checksum and the start that did not end to this. The devtools
+carry a little Hub of our own (`host/plugins/hub/test`, signed by a key made in the build), which `hub_source` puts in RuneLite's place. It takes a directory of the phone too, with RuneLite's
+list and jars pushed there, which RuneLite's certificate must have signed: a mobile of the test stack does not reach RuneLite's server.
+
 ## Build and run
 
 ```
@@ -489,13 +517,15 @@ An "RL" stone at the left edge opens it, with the Shift stone beside it. It is A
 scrolls and flings by a drag, a field brings up the keyboard and the window moves clear of it, and `SafeArea` keeps all of it out of corners,
 cutout and gesture edges. `GameHud` reads where the game's own columns, orbs and tabs are, whenever what the game shows has changed (`Native.interfacePrint`, each cycle), and the stones and the menu stand clear of them;
 only where the keyboard leaves no such place does the menu lie over the chat's tabs while one types. Whatever can be tapped is 48 dp or more each way. Its frame, stones, scrollbar, switches and font are sprites and
-fonts of the game's cache, read through the client at run time (`GameArt`, `Native.fontGlyphs`): none is in this repo.
+fonts of the game's cache, read through the client at run time (`GameArt`, `Native.fontGlyphs`): none is in this repo. A character the
+game's fonts lack (▾, ✓, →) is drawn from Android's.
 
 What it shows is pages of rows (`Row`), made on the EDT (`Sidebar.rebuild`, when a tap or a plugin may have changed them) and drawn on the
 main thread, which changes only the rows that differ:
 - `MenuPages.Plugins`: every plugin with its switch (RuneLite's `PluginManager`), searched by name, description and tags.
 - `MenuPages.Settings`: a plugin's `ConfigDescriptor` in its sections, each item as its type: switch, number, choice, colour, text. `Choice`
   and `Colour` are pages too. A `Keybind` is only shown: a phone has no key to press.
+- `HubPage`: RuneLite's Plugin Hub; see "The Plugin Hub" below.
 - a further page of our own is a `MenuPages.Page` and a line in `Sidebar.OWN`, with a sprite that `GameArt` loads for its tab.
 - one tab per `NavigationButton`: its panel's Swing tree as rows (`Sidebar.Walk`). Buttons fire their ActionListeners (toggles flip first),
   panels and labels with mouse listeners get pressed/released/clicked, a field tells its DocumentListeners as it is typed in and its
@@ -551,7 +581,7 @@ in the host so agents can drive device tests. Off by default and never in the de
   The random per-process token is only written to logcat ("httpserver token ... port ..."), which the
   bridge reads through adb.
 - Host pieces it needed: the httpserver subset, `Client.get3dZoom`, `InputEvent.getMaskForButton`,
-  and call-site rewrites in `tools/dex-plugin.sh` (`host/gen/CompatRewrite.java`, ASM) that send
+  and call-site rewrites in `CompatRewrite` (`host/convert`, ASM) that send
   Java 9+ calls Android 9 lacks to `net.runelite.host.compat.JdkCompat`: `InputStream.readAllBytes/
   transferTo`, and `Package.getImplementationVersion`, where ART's "0.0" for dex-loaded classes
   becomes null as on desktop. Converted jars keep `META-INF/MANIFEST.MF`.

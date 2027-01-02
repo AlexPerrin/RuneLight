@@ -28,6 +28,7 @@ rm -rf "$OUT/classes" "$OUT/jar" && mkdir -p "$OUT/classes" "$OUT/jar"
 javac --release 11 -nowarn -proc:full -cp "$CP" -processorpath "$LOMBOK" -d "$OUT/classes" $(find "$SRC/src/main/java" -name '*.java')
 cp -r "$OUT/classes/." "$SRC/src/main/resources/." "$OUT/jar/"
 cp "$SRC/LICENSE" "$OUT/jar/LICENSE-OpenRune-Developer-Tools.txt"
+"$ROOT/host/plugins/hub/test/build.sh" "$OUT/jar/hub-test"   # what its tool hub_source serves
 printf 'Manifest-Version: 1.0\nImplementation-Title: OpenRune-Developer-Tools\nImplementation-Version: 0.1.0-local\n' > "$OUT/MANIFEST.MF"
 rm -f "$OUT/devtools.jar" "$OUT/devtools-unpatched.jar"
 jar cfm "$OUT/devtools-unpatched.jar" "$OUT/MANIFEST.MF" -C "$OUT/jar" .

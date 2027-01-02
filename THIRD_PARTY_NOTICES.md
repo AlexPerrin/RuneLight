@@ -55,6 +55,9 @@ Versions are the exact inputs of `host/build.sh` and `native/CMakeLists.txt`. Ru
 | SLF4J API | 1.7.25 | host.jar | MIT | QOS.ch |
 | JOpt Simple | 5.0.1 | host.jar | MIT | Copyright (c) 2004-2015 Paul R. Holser, Jr. |
 | AOP Alliance | 1.0 | host.jar | Public domain | AOP Alliance |
+| D8 (R8), trimmed | build-tools 36.0.0 (8.10.9) | host.jar, its `converter.jar` | BSD-3-Clause | Copyright (c) 2016, the R8 project authors |
+| Guava, Gson, fastutil, Kotlin standard and metadata libraries, as D8 carries them | - | host.jar, its `converter.jar` | Apache-2.0 | The Guava Authors; Google Inc.; Sebastiano Vigna; JetBrains s.r.o. |
+| ASM | 9.7, and the one D8 carries | host.jar, its `converter.jar` | BSD-3-Clause | Copyright (c) 2000-2011 INRIA, France Telecom |
 
 Where each licence text below comes from: the jars' own `META-INF` files where they carry one (Apache-2.0, the
 NOTICE files), the shipped source files' headers (RuneLite's BSD-2-Clause and the shaders, Dear ImGui and stb), and
@@ -62,9 +65,8 @@ otherwise the same project's licence as distributed with another copy of it on t
 Android SDK build-tools NOTICE; SLF4J: the `META-INF/LICENSE.txt` of a later SLF4J release; JOpt Simple: the JDK's
 `legal/` notice for it). Most of the jars bundled here carry no licence file of their own.
 
-Not in the APK, so not listed: Plugin Hub jars (pushed separately to the app's `files/plugins/`
-folder; each keeps its own LICENSE), ASM (used only at build time to rewrite bytecode),
-FlatLaf and the other `re/hub-deps` jars (compile-only), OkHttp's public suffix data file (d8 drops jar resources;
+Not in the APK, so not listed: Plugin Hub jars (the phone fetches them from RuneLite when the
+player installs one), FlatLaf and the other `re/hub-deps` jars (compile-only), OkHttp's public suffix data file (d8 drops jar resources;
 only the classes are dexed), and Dear ImGui's demo window (not compiled).
 
 ## libosrsrl.so
@@ -832,6 +834,71 @@ OTHER DEALINGS IN THE SOFTWARE.
 ### AOP Alliance 1.0
 
 The AOP Alliance interfaces (`org.aopalliance.*`) are in the public domain.
+
+### D8 (R8), build-tools 36.0.0
+
+`converter.jar`, which makes a Plugin Hub jar run on the phone (`host/convert`), is D8 and ASM trimmed to what it uses.
+
+```text
+Copyright (c) 2016, the R8 project authors.
+All rights reserved.
+
+Redistribution and use in source and binary forms, with or without
+modification, are permitted provided that the following conditions are met:
+
+* Redistributions of source code must retain the above copyright notice, this
+  list of conditions and the following disclaimer.
+
+* Redistributions in binary form must reproduce the above copyright notice,
+  this list of conditions and the following disclaimer in the documentation
+  and/or other materials provided with the distribution.
+
+* Neither the name of Google Inc. nor the names of its
+  contributors may be used to endorse or promote products derived from
+  this software without specific prior written permission.
+
+THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS"
+AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE
+IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE ARE
+DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT HOLDER OR CONTRIBUTORS BE LIABLE
+FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL
+DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR
+SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER
+CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY,
+OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
+OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+```
+
+### ASM 9.7
+
+```text
+Copyright (c) 2000-2011 INRIA, France Telecom
+All rights reserved.
+
+Redistribution and use in source and binary forms, with or without
+modification, are permitted provided that the following conditions
+are met:
+1. Redistributions of source code must retain the above copyright
+   notice, this list of conditions and the following disclaimer.
+2. Redistributions in binary form must reproduce the above copyright
+   notice, this list of conditions and the following disclaimer in the
+   documentation and/or other materials provided with the distribution.
+3. Neither the name of the copyright holders nor the names of its
+   contributors may be used to endorse or promote products derived from
+   this software without specific prior written permission.
+
+THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS"
+AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE
+IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE
+ARE DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT OWNER OR CONTRIBUTORS BE
+LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR
+CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF
+SUBSTITUTE GOODS OR SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS
+INTERRUPTION) HOWEVER CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN
+CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE)
+ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF
+THE POSSIBILITY OF SUCH DAMAGE.
+```
 
 ## NOTICE files
 

@@ -34,6 +34,8 @@ final class MenuPages {
         Page(String title, Page from) { this.title = title; this.from = from; }
         List<Row> pinned() { return Collections.emptyList(); }   // stays above the list
         abstract List<Row> rows();
+        Page now() { return this; }        // another in its place, when what it was for has changed
+        void left() {}                     // by its back arrow
     }
 
     /** Every plugin, by name; its switch beside it, its settings behind its name. */

@@ -33,6 +33,7 @@ public final class NetCheck {
         File dir = new File(args[0]);
         guard(dir);
         scan(dir);
+        sites(dir);
         System.out.println(failed == 0 ? "network gates ok" : "network gates FAILED: " + failed);
         if (failed != 0) System.exit(1);
         int refused = 0;
@@ -78,6 +79,7 @@ public final class NetCheck {
             x.sendResponseHeaders(to == null ? 200 : 302, -1);
             x.close();
         });
+        server.setExecutor(java.util.concurrent.Executors.newCachedThreadPool(t -> { Thread d = new Thread(t); d.setDaemon(true); return d; }));
         server.start();
 
         // as Host binds it, with the test's names and certificate
@@ -118,11 +120,37 @@ public final class NetCheck {
         refused("a network interceptor that adds a query", host.newBuilder().addNetworkInterceptor(
                 x -> x.proceed(x.request().newBuilder().url(passed + "/ok?name=Zezima").build())).build(), ok, "query");
 
+        // a plugin of the Hub whose player accepted elsewhere.test, and one of Jagex's by mistake
+        java.util.Set<String> accepted = java.util.concurrent.ConcurrentHashMap.newKeySet();
+        Collections.addAll(accepted, "elsewhere.test", "secure.runescape.com");
+        OkHttpClient.Builder its = host.newBuilder();
+        its.interceptors().clear();
+        OkHttpClient reader = its.addInterceptor(new NetGuard(accepted)).build();
+        Request site = get(other + "/wiki/Goblin");
+        NetGuard.own.add("Iron Zezima");
+        NetGuard.others.add("Some_Body");
+        passes("an accepted website", reader, site, "GET /wiki/Goblin");
+        passes("an accepted website, by a client made of the plugin's", reader.newBuilder().build(), site, "GET /wiki/Goblin");
+        passes("a redirect to an accepted website without a name", reader, get(passed + "/here"), "GET /here", "GET /ok");
+        refused("another plugin's request to that website", host, site, "host");
+        refused("Jagex's, although it is in the list", reader, get("https://secure.runescape.com:" + port + "/"), "host");
+        refused("a website that was not accepted", reader, get("https://third.test:" + port + "/"), "host");
+        refused("a query to an accepted website", reader, get(other + "/w?search=x"), "query");
+        refused("an upload to an accepted website", reader, site.newBuilder().post(okhttp3.RequestBody.create(null, "x")).build(), "upload POST");
+        for (String n : new String[] {"iron_zezima", "Iron%20Zezima", "IronZezima", "iron-zezima.json", "xironzezimax"})
+            refused("the character's name in the address as " + n, reader, get(other + "/players/" + n), "player's name");
+        refused("another player's name in the address", reader, get(other + "/players/some%20body"), "player's name");
+        refused("the character's name in a header", reader, site.newBuilder().header("X-Who", "iron zezima").build(), "player's name");
+        accepted.remove("elsewhere.test");
+        refused("a website of a plugin that was removed", reader, site, "host");
+        for (String h : new String[] {"runescape.com", "services.runescape.com", "www.jagex.com", "SECURE.RUNESCAPE.COM", "account.jagex.com."}) check(h + " is Jagex's", NetGuard.jagex(h));
+        for (String h : new String[] {"oldschool.runescape.wiki", "myrunescape.com", "runescape.com.example.org"}) check(h + " is not Jagex's", !NetGuard.jagex(h));
+
         for (String u : new String[] {"https://elsewhere.test/a.png", "ftp://elsewhere.test/a", "file://elsewhere.test/a", "jar:file://elsewhere.test/a.jar!/b",
                 "jar:https://elsewhere.test/a.jar!/b"}) check("java.net.URL " + u + " is refused", thrown(u) != null);
         for (String u : new String[] {"file:/data/a.png", "file:///data/a.png", "jar:file:/data/a.jar!/b.png"}) check("java.net.URL " + u + " is read", thrown(u) == null);
         server.stop(0);
-        for (OkHttpClient c : new OkHttpClient[] {host, stripped}) c.dispatcher().executorService().shutdown();
+        for (OkHttpClient c : new OkHttpClient[] {host, stripped, reader}) c.dispatcher().executorService().shutdown();
     }
 
     private static String thrown(String url) throws IOException {
@@ -170,7 +198,7 @@ public final class NetCheck {
     private static void logged(String what, String why) {
         List<String> l = android.util.Log.LINES;
         check(what + " is logged once, with its reason and no name: " + l,
-                l.size() == 1 && l.get(0).startsWith("osrsrl-net: blocked (" + why + "): ") && !l.get(0).contains("Zezima"));
+                l.size() == 1 && l.get(0).startsWith("osrsrl-net: blocked (" + why + "): ") && !l.get(0).toLowerCase().contains("zezima"));
     }
 
     // --- NetScan ---
@@ -192,6 +220,11 @@ public final class NetCheck {
         refuses(dir, "open", "Object f(java.net.URL u) throws Exception { return u.openStream(); }", "java.net.URL.openStream");
         refuses(dir, "content", "Object f(java.net.URL u) throws Exception { return u.getContent(); }", "java.net.URL.getContent");
         refuses(dir, "guava", "Object f(java.net.URL u) throws Exception { return com.google.common.io.Resources.toByteArray(u); }", "com.google.common.io.Resources");
+        refuses(dir, "program", "Object f() throws Exception { return Runtime.getRuntime().exec(\"id\"); }", "java.lang.Runtime.exec");
+        refuses(dir, "library", "void f() { System.load(\"/a.so\"); }", "java.lang.System.load");
+        refuses(dir, "reflection", "Object f() throws Exception { return Class.forName(\"java.net.Socket\").newInstance(); }", "java.net.Socket");
+        refuses(dir, "host", "Object f() throws Exception { return Class.forName(\"net.runelite.host.Hub\"); }", "net.runelite.host.Hub");
+        loads(dir, "words", "String f() { return \"no java.net.Socket here\"; }");
         refuses(dir, "loader", "Object f() { return new java.net.URLClassLoader(new java.net.URL[0]); }", "java.net.URLClassLoader");
 
         File socket = new File(dir, "socket.jar");
@@ -217,6 +250,31 @@ public final class NetCheck {
         }
         Files.write(new File(dir, "broken.jar").toPath(), "no zip".getBytes(StandardCharsets.US_ASCII));
         check("what is no jar is refused", NetScan.refusal(new File(dir, "broken.jar"), "") != null);
+    }
+
+    // --- HubSites ---
+
+    private static void sites(File dir) throws Exception {
+        String ask = "okhttp3.Request f(String p) { return new okhttp3.Request.Builder().url(";
+        names(dir, "site", ask + "\"https://raw.githubusercontent.com/a/b/\" + p).build(); }", "raw.githubusercontent.com");
+        names(dir, "sites", ask + "\"https://oldschool.runescape.wiki/w/\" + p + \" https://A.example.org:8080/ http://plain.example.org/\").build(); }", "a.example.org", "oldschool.runescape.wiki");
+        names(dir, "jagexs", ask + "\"https://secure.runescape.com/m=hiscore\" + p).build(); }");
+        names(dir, "runelites", ask + "\"https://static.runelite.net/\" + p).build(); }");
+        names(dir, "madeup", ask + "\"https://\" + p + \".example.org/\").build(); }");
+        names(dir, "parts", "Object f() { return new okhttp3.HttpUrl.Builder().scheme(\"https\").host(\"api.example.org\").build(); }", "api.example.org");
+        names(dir, "link", "String f() { return \"https://discord.gg/abc\"; }");   // for the browser: nothing in that class asks
+        check("GitHub sends a download on", HubSites.reached(Collections.singleton("github.com")).contains("codeload.github.com"));
+    }
+
+    private static void names(File dir, String name, String body, String... sites) throws Exception {
+        jar(dir, name, body);
+        java.io.ByteArrayOutputStream b = new java.io.ByteArrayOutputStream();
+        try (java.util.zip.ZipOutputStream z = new java.util.zip.ZipOutputStream(b)) {
+            z.putNextEntry(new java.util.zip.ZipEntry("P.class"));
+            z.write(Files.readAllBytes(new File(dir, "jar-" + name + "/P.class").toPath()));
+        }
+        java.util.Collection<String> got = HubSites.of(b.toByteArray());
+        check(name + ": the websites found are " + got, new ArrayList<>(got).equals(Arrays.asList(sites)));
     }
 
     private static void loads(File dir, String name, String body) throws Exception {

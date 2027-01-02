@@ -387,7 +387,7 @@ final class DevScreen {
 
     /**
      * The developer tools' rl_menu: a finger on the menu, by the window's own touch and key events, and what it then shows. tap: what a stone, a
-     * button or a line says; part: what of that line, "switch", "field", "+" or "-"; type: in place of what the field holds; drag: pixels down.
+     * button or a line says; part: what of that line, "switch", "field", "picture", "+" or "-"; type: in place of what the field holds; drag: pixels down.
      */
     static String menu(String tap, String part, String type, int drag) throws Exception {
         if (Sidebar.view() == null) settled();
@@ -451,6 +451,31 @@ final class DevScreen {
         });
     }
 
+    /**
+     * hub_source: a Hub in RuneLite's place, files its files by name; null: RuneLite's. One with no signer.crt must be signed by RuneLite.
+     * changed: "jar" or "list" is not as signed.
+     */
+    static String hub(java.util.function.Function<String, byte[]> files, boolean newer, String changed) throws Exception {
+        Hub.source(files == null ? null : new Hub.Source() {
+            private byte[] get(String name, String as) {
+                byte[] b = files.apply(name);
+                if (b == null) throw new IllegalStateException("no " + name);
+                if (as.equals(changed)) b[b.length - 1] ^= 1;
+                return b;
+            }
+            @Override public byte[] list() { return get(newer ? "list-2.0.js" : "list-1.0.js", "list"); }
+            @Override public byte[] jar(HubList.Entry e) { return get(e.name() + "_" + e.jar.getJarHash() + ".jar", "jar"); }
+            @Override public java.security.cert.Certificate signer() throws java.io.IOException, java.security.GeneralSecurityException {
+                if (files.apply("signer.crt") == null) return Hub.RUNELITE.signer();
+                return java.security.cert.CertificateFactory.getInstance("X.509").generateCertificate(new java.io.ByteArrayInputStream(get("signer.crt", "")));
+            }
+        });
+        return new JSONObject().put("source", files == null ? "runelite" : "test").toString();
+    }
+
+    /** wait_for's hub. */
+    static String hubState() throws Exception { return new JSONObject().put("state", Hub.state().name().toLowerCase(java.util.Locale.ROOT)).toString(); }
+
     private static android.view.Window.Callback window() throws Exception { return Sidebar.currentActivity().getWindow().getCallback(); }
 
     private static void finger(float x0, float y0, float x1, float y1, int moves) throws Exception {
@@ -484,7 +509,7 @@ final class DevScreen {
                 }
                 for (View at : new View[] {l, in.getChildAt(i + 1)}) for (int n = 0; at instanceof MenuView.Line && n < ((MenuView.Line) at).getChildCount(); n++) {
                     Row.Cell c = ((MenuView.Line) at).row.cells.get(n);
-                    if (part.equals("switch") ? c.kind == Row.Kind.CHECK : part.equals("field") ? c.kind == Row.Kind.FIELD : part.equals(c.text)) return ((MenuView.Line) at).getChildAt(n);
+                    if (part.equals("switch") ? c.kind == Row.Kind.CHECK : part.equals("field") ? c.kind == Row.Kind.FIELD : part.equals("picture") ? c.kind == Row.Kind.IMAGE : part.equals(c.text)) return ((MenuView.Line) at).getChildAt(n);
                 }
             } else if (tap.contentEquals(v.getContentDescription() == null ? "" : v.getContentDescription()) && v.isClickable()) {
                 return v;
