@@ -101,130 +101,134 @@ public abstract class Path2D implements Shape, Cloneable {
     }
     @Override public Rectangle getBounds() { return getBounds2D().getBounds(); }
 
-    /** Even-odd / non-zero test: the turns of the outline, its curves as they bend, about the point. */
-    @Override public boolean contains(double px, double py) {
+    @Override public boolean contains(double x, double y) { return contains(getPathIterator(null), x, y); }
+
+    /**
+     * The turns of the outline about the point, its curves as they bend, by the path's rule. Every edge here and in a rectangle is asked,
+     * compared and halved in desktop's order, so that what rounding leaves of a point or a side that an edge goes through is desktop's too.
+     */
+    public static boolean contains(PathIterator it, double px, double py) {
+        if (!(px * 0 + py * 0 == 0)) return false;   // a number that is none, or has no end
         int winding = 0;
-        double sx = 0, sy = 0, lx = 0, ly = 0;
-        int ci = 0;
-        for (int i = 0; i < ntypes; i++) {
-            int t = types[i];
-            double x = lx, y = ly;
-            switch (t) {
-                case PathIterator.SEG_MOVETO:
-                    winding += cross(lx, ly, sx, sy, px, py);
-                    sx = lx = coords[ci]; sy = ly = coords[ci + 1]; ci += 2; continue;
-                case PathIterator.SEG_LINETO: x = coords[ci]; y = coords[ci + 1]; ci += 2; break;
-                case PathIterator.SEG_QUADTO: case PathIterator.SEG_CUBICTO:
-                    int n = t == PathIterator.SEG_QUADTO ? 4 : 6;
-                    winding += curve(lx, ly, coords, ci, n, px, py);
-                    ci += n; lx = coords[ci - 2]; ly = coords[ci - 1]; continue;
-                case PathIterator.SEG_CLOSE: x = sx; y = sy; break;
-            }
-            winding += cross(lx, ly, x, y, px, py);
-            lx = x; ly = y;
-        }
-        winding += cross(lx, ly, sx, sy, px, py);
-        return windingRule == PathIterator.WIND_EVEN_ODD ? (winding & 1) != 0 : winding != 0;
-    }
-
-    private static int cross(double x0, double y0, double x1, double y1, double px, double py) {
-        if (y0 <= py) {
-            if (y1 > py && (x1 - x0) * (py - y0) - (px - x0) * (y1 - y0) > 0) return 1;
-        } else if (y1 <= py && (x1 - x0) * (py - y0) - (px - x0) * (y1 - y0) < 0) {
-            return -1;
-        }
-        return 0;
-    }
-
-    /** What cross says of a curve: where each of its rising and falling parts is level with the point, and whether that is beside it. */
-    private static int curve(double x0, double y0, double[] c, int at, int n, double px, double py) {
-        double[] x = polynomial(x0, c, at, n), y = polynomial(y0, c, at + 1, n), turns = turns(y);
-        int winding = 0;
-        for (int i = 1; i < turns.length; i++) {
-            boolean from = value(y, turns[i - 1]) <= py, to = value(y, turns[i]) <= py;
-            if (from != to && value(x, where(y, py, turns[i - 1], turns[i])) > px) winding += from ? 1 : -1;
-        }
-        return winding;
-    }
-
-    /** Whether a curve passes inside the rectangle: cut where it meets the lines of the four sides, 12 times at most, each part is all inside or all outside. */
-    private static boolean curveCrosses(double x0, double y0, double[] c, int n, double x1, double y1, double x2, double y2) {
-        double[] x = polynomial(x0, c, 0, n), y = polynomial(y0, c, 1, n), cuts = new double[14];   // both ends, and at most three for each side
-        cuts[1] = 1;
-        int count = cuts(y, y2, cuts, cuts(y, y1, cuts, cuts(x, x2, cuts, cuts(x, x1, cuts, 2))));
-        Arrays.sort(cuts, 0, count);
-        for (int i = 1; i < count; i++) {
-            double t = (cuts[i - 1] + cuts[i]) / 2, px = value(x, t), py = value(y, t);
-            if (px > x1 && px < x2 && py > y1 && py < y2) return true;
-        }
-        return false;
-    }
-
-    private static int cuts(double[] p, double v, double[] out, int count) {
-        double[] turns = turns(p);
-        for (int i = 1; i < turns.length; i++)
-            if (value(p, turns[i - 1]) <= v != value(p, turns[i]) <= v) out[count++] = where(p, v, turns[i - 1], turns[i]);
-        return count;
-    }
-
-    /** One coordinate of a curve of n / 2 points after its start, by powers of t from 0 to 1, and its value at 1. */
-    private static double[] polynomial(double a, double[] c, int at, int n) {
-        double b = c[at], d = c[at + 2];
-        if (n == 4) return new double[] {a, 2 * (b - a), a - 2 * b + d, 0, d};
-        double e = c[at + 4];
-        return new double[] {a, 3 * (b - a), 3 * (a - 2 * b + d), e - a + 3 * (b - d), e};
-    }
-    private static double value(double[] p, double t) { return t == 1 ? p[4] : ((p[3] * t + p[2]) * t + p[1]) * t + p[0]; }
-
-    /** 0, where the polynomial turns (its derivative's roots, two at most), and 1: between two of them it only rises or only falls. */
-    private static double[] turns(double[] p) {
-        double a = 3 * p[3], b = 2 * p[2], root = Math.sqrt(b * b - 4 * a * p[1]), q = -(b + Math.copySign(root, b)) / 2, s = q / a, t = p[1] / q;
-        boolean one = s > 0 && s < 1, two = t > 0 && t < 1;
-        return one && two ? new double[] {0, Math.min(s, t), Math.max(s, t), 1} : one || two ? new double[] {0, one ? s : t, 1} : new double[] {0, 1};
-    }
-
-    /** Where the polynomial passes v between two turns: at one of them, or by sixty halvings, which leave less than a double tells apart near 1. */
-    private static double where(double[] p, double v, double from, double to) {
-        if (value(p, from) == v) return from;
-        if (value(p, to) == v) return to;
-        boolean below = value(p, from) <= v;
-        for (int i = 0; i < 60; i++) {
-            double mid = (from + to) / 2;
-            if (value(p, mid) <= v == below) from = mid; else to = mid;
-        }
-        return to;
-    }
-
-    /** Whether an edge of the shape (a line, or a curve as it bends) passes inside the rectangle: touching its edge is not inside. */
-    public static boolean crosses(Shape s, double x, double y, double w, double h) {
-        double[] c = new double[6];
-        double sx = 0, sy = 0, lx = 0, ly = 0;
-        for (PathIterator it = s.getPathIterator(null); !it.isDone(); it.next()) {
-            int t = it.currentSegment(c);
-            if (t == PathIterator.SEG_MOVETO) {
-                if (crosses(lx, ly, sx, sy, x, y, x + w, y + h)) return true;
-                sx = lx = c[0]; sy = ly = c[1];
+        double[] c = new double[8];   // the edge's start, then what the iterator gives of it
+        double sx = 0, sy = 0;
+        for (; !it.isDone(); it.next()) {
+            int n = next(it, c);
+            if (n == 0) {
+                winding += turn(c[0], c[1], sx, sy, px, py);
+                if (it.currentSegment(c) == PathIterator.SEG_MOVETO) { sx = c[0]; sy = c[1]; } else { c[0] = sx; c[1] = sy; }
                 continue;
             }
-            if (t == PathIterator.SEG_QUADTO || t == PathIterator.SEG_CUBICTO) {
-                int n = t == PathIterator.SEG_QUADTO ? 4 : 6;
-                if (curveCrosses(lx, ly, c, n, x, y, x + w, y + h)) return true;
-                lx = c[n - 2]; ly = c[n - 1];
-                continue;
-            }
-            double ex = t == PathIterator.SEG_CLOSE ? sx : c[0], ey = t == PathIterator.SEG_CLOSE ? sy : c[1];
-            if (crosses(lx, ly, ex, ey, x, y, x + w, y + h)) return true;
-            lx = ex; ly = ey;
+            winding += turn(c, n, px, py, 0);
+            c[0] = c[n]; c[1] = c[n + 1];
         }
-        return crosses(lx, ly, sx, sy, x, y, x + w, y + h);
+        winding += turn(c[0], c[1], sx, sy, px, py);
+        return it.getWindingRule() == PathIterator.WIND_EVEN_ODD ? (winding & 1) != 0 : winding != 0;
+    }
+    public static boolean contains(PathIterator it, double x, double y, double w, double h) {
+        int sides = sides(it, x, y, w, h);
+        return sides != INSIDE && sides != 0;
+    }
+    public static boolean intersects(PathIterator it, double x, double y, double w, double h) { return sides(it, x, y, w, h) != 0; }
+
+    /** Puts an edge that the path draws after its start in c, and says how many numbers follow the start: none for a move or a close. */
+    private static int next(PathIterator it, double[] c) {
+        double x = c[0], y = c[1];
+        int t = it.currentSegment(c);
+        int n = t == PathIterator.SEG_MOVETO ? 0 : size(t);
+        if (n > 0) System.arraycopy(c, 0, c, 2, n);
+        c[0] = x; c[1] = y;
+        return n;
     }
 
-    /** The line's box overlaps the rectangle's inside, and corners of the rectangle lie on both sides of the line. */
-    private static boolean crosses(double ax, double ay, double bx, double by, double x1, double y1, double x2, double y2) {
-        if (Math.max(ax, bx) <= x1 || Math.min(ax, bx) >= x2 || Math.max(ay, by) <= y1 || Math.min(ay, by) >= y2) return false;
-        double dx = bx - ax, dy = by - ay;
-        double a = dx * (y1 - ay), b = dx * (y2 - ay), c = dy * (x1 - ax), d = dy * (x2 - ax);
-        return Math.min(a, b) < Math.max(c, d) && Math.max(a, b) > Math.min(c, d);
+    /** An edge passes inside the rectangle. */
+    private static final int INSIDE = Integer.MIN_VALUE;
+
+    /**
+     * INSIDE, or how often the outline goes up past the top and the bottom of the rectangle on its right, by the path's rule: 0 where the
+     * rectangle lies outside. A line drawn to where it starts is an edge, and INSIDE when that point is; the line that closes a part is one
+     * only where the part does not end at its start.
+     */
+    private static int sides(PathIterator it, double x, double y, double w, double h) {
+        if (!(w > 0 && h > 0) || x + w != x + w || y + h != y + h) return 0;
+        int sides = 0;
+        double[] c = new double[8], r = {x, y, x + w, y + h};
+        double sx = 0, sy = 0;
+        for (; sides != INSIDE && !it.isDone(); it.next()) {
+            int n = next(it, c);
+            if (n == 0) {
+                if (c[0] != sx || c[1] != sy) sides = side(c[0], c[1], sx, sy, r, sides);
+                if (it.currentSegment(c) == PathIterator.SEG_MOVETO) { sx = c[0]; sy = c[1]; } else { c[0] = sx; c[1] = sy; }
+                continue;
+            }
+            sides = side(c, n, r, sides, 0);
+            c[0] = c[n]; c[1] = c[n + 1];
+        }
+        if (sides != INSIDE && (c[0] != sx || c[1] != sy)) sides = side(c[0], c[1], sx, sy, r, sides);
+        return sides == INSIDE || it.getWindingRule() == PathIterator.WIND_NON_ZERO ? sides : sides & 2;
+    }
+
+    /** 1 or -1 where the edge of n numbers after its start passes the point's level on its right, up or down. A curve is halved until its points say. */
+    private static int turn(double[] c, int n, double px, double py, int halved) {
+        if (n == 2 || halved > 52) return turn(c[0], c[1], c[n], c[n + 1], px, py);
+        boolean above = true, below = true, left = true, right = true;
+        for (int i = 0; i <= n; i += 2) {
+            above &= c[i + 1] > py; below &= c[i + 1] <= py;
+            left &= c[i] <= px; right &= c[i] > px;
+        }
+        if (above || below || left) return 0;
+        if (right) return (c[1] <= py ? 1 : 0) - (c[n + 1] <= py ? 1 : 0);
+        double[] end = halve(c = c.clone(), n);
+        return end == null ? 0 : turn(c, n, px, py, halved + 1) + turn(end, n, px, py, halved + 1);
+    }
+    private static int turn(double ax, double ay, double bx, double by, double px, double py) {
+        if (ay <= py == by <= py || ax <= px && bx <= px) return 0;
+        if (!(ax > px && bx > px) && px >= ax + (py - ay) * (bx - ax) / (by - ay)) return 0;
+        return ay <= py ? 1 : -1;
+    }
+
+    /** What sides says after this edge too. */
+    private static int side(double[] c, int n, double[] r, int sides, int halved) {
+        if (n == 2 || halved > 52) return side(c[0], c[1], c[n], c[n + 1], r, sides);
+        boolean above = true, below = true, left = true, right = true;
+        for (int i = 0; i <= n; i += 2) {
+            above &= c[i + 1] >= r[3]; below &= c[i + 1] <= r[1];
+            left &= c[i] <= r[0]; right &= c[i] >= r[2];
+        }
+        if (above || below || left) return sides;
+        if (right) return sides + passed(c[1], c[n + 1], r);
+        if (inside(c[0], c[1], r) || inside(c[n], c[n + 1], r)) return INSIDE;
+        double[] end = halve(c = c.clone(), n);
+        if (end == null) return 0;
+        sides = side(c, n, r, sides, halved + 1);
+        return sides == INSIDE ? INSIDE : side(end, n, r, sides, halved + 1);
+    }
+    private static int side(double ax, double ay, double bx, double by, double[] r, int sides) {
+        if (ay >= r[3] && by >= r[3] || ay <= r[1] && by <= r[1] || ax <= r[0] && bx <= r[0]) return sides;
+        if (ax >= r[2] && bx >= r[2]) return sides + passed(ay, by, r);
+        if (inside(ax, ay, r) || inside(bx, by, r)) return INSIDE;
+        double from = level(ax, ay, bx, by, ax, ay, r), to = level(ax, ay, bx, by, bx, by, r);
+        if (from <= r[0] && to <= r[0]) return sides;
+        return from >= r[2] && to >= r[2] ? sides + passed(ay, by, r) : INSIDE;
+    }
+    private static boolean inside(double x, double y, double[] r) { return x > r[0] && x < r[2] && y > r[1] && y < r[3]; }
+    private static int passed(double from, double to, double[] r) {
+        return (to > r[1] ? 1 : 0) - (from > r[1] ? 1 : 0) + (to >= r[3] ? 1 : 0) - (from >= r[3] ? 1 : 0);
+    }
+    /** Where the line from a to b is when it comes level with the rectangle from its end x, y. */
+    private static double level(double ax, double ay, double bx, double by, double x, double y, double[] r) {
+        double side = y < r[1] ? r[1] : y > r[3] ? r[3] : y;
+        return side == y ? x : x + (side - y) * (bx - ax) / (by - ay);
+    }
+
+    /** Leaves the curve's first half in c and returns its second; null where its numbers are too large to halve. */
+    private static double[] halve(double[] c, int n) {
+        double[] end = new double[n + 2];
+        for (int left = n; left >= 0; left -= 2) {
+            end[left] = c[n]; end[left + 1] = c[n + 1];
+            for (int i = n + 1; i > n + 1 - left; i--) c[i] = (c[i - 2] + c[i]) / 2;
+        }
+        return c[n] != c[n] || c[n + 1] != c[n + 1] ? null : end;
     }
 
     @Override public PathIterator getPathIterator(AffineTransform at) {
