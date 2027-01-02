@@ -41,6 +41,7 @@ final class Edt {
         thread = t;
         javax.swing.SwingUtilities.__edt = t;
         javax.swing.SwingUtilities.__invokeAndWait = Edt::invokeAndWait;
+        HostClipboard.install();
         t.start();
         Log.i(TAG, "EDT started");
     }

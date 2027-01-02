@@ -399,6 +399,7 @@ final class MenuView extends FrameLayout {
             setWillNotDraw(false);
             for (int i = 0; i < r.cells.size(); i++) addView(view(c, i));
             if (r.tap != null) setOnClickListener(v -> Sidebar.run(row.tap));
+            if (r.hold != null) setOnLongClickListener(v -> { Sidebar.run(row.hold); return true; });
             setMinimumHeight(r.tap != null ? target : 0);
             setPadding(gap + Math.min(4, r.depth) * 4 * k, 0, gap, 0);
         }
@@ -447,7 +448,12 @@ final class MenuView extends FrameLayout {
                     v = w;
                 }
             }
-            if (cell.tap != null) v.setOnClickListener(x -> Sidebar.run(row.cells.get(i).tap));
+            if (cell.tap != null) v.setOnClickListener(x -> {
+                View f = MenuView.this.findFocus();
+                if (f instanceof Field && ((Field) f).cell.max == NUMBER) typingEnds();   // a number typed is taken before what is tapped: "+" goes on from it
+                Sidebar.run(row.cells.get(i).tap);
+            });
+            if (cell.hold != null) v.setOnLongClickListener(x -> { Sidebar.run(row.cells.get(i).hold); return true; });
             return v;
         }
 

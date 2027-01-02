@@ -260,86 +260,62 @@ final class Sidebar {
 
     /** Combo box: a tap opens the list of its items. */
     private static void promptChoice(JComboBox box) {
-        final java.util.List<Object> items = new java.util.ArrayList<Object>(box.__items);
-        if (items.isEmpty()) return;
+        final List<Object> items = new ArrayList<>();
         List<String> labels = new ArrayList<>();
-        for (int i = 0; i < items.size(); i++) labels.add(comboLabel(box, items.get(i), i));
-        open(new MenuPages.Choice(page.title, labels, items.indexOf(box.getSelectedItem()), which -> select(box, items.get(which)), page));
+        for (int i = 0; i < box.getItemCount(); i++) {
+            items.add(box.getItemAt(i));
+            labels.add(comboLabel(box, items.get(i), i));
+        }
+        if (items.isEmpty()) return;
+        open(new MenuPages.Choice(page.title, labels, box.getSelectedIndex(), which -> {
+            Log.i(TAG, "combo box '" + box.getSelectedItem() + "' -> '" + items.get(which) + "'");
+            box.setSelectedItem(items.get(which));
+        }, page));
     }
 
-    /** Selects a combo box item and fires ItemListeners as Swing does (DESELECTED, then SELECTED). EDT only. */
-    static void select(JComboBox box, Object item) {
-        Object old = box.getSelectedItem();
-        if (item == old) return;
-        box.setSelectedItem(item);
-        Log.i(TAG, "combo box '" + old + "' -> '" + item + "'");
-        for (java.awt.event.ItemListener l : box.getItemListeners()) {
-            try {
-                if (old != null) {
-                    java.awt.event.ItemEvent e = new java.awt.event.ItemEvent();
-                    e.__item = old;
-                    e.__state = 2;  // ItemEvent.DESELECTED
-                    l.itemStateChanged(e);
-                }
-                java.awt.event.ItemEvent e = new java.awt.event.ItemEvent();
-                e.__item = item;
-                e.__state = 1;  // ItemEvent.SELECTED
-                l.itemStateChanged(e);
-            } catch (Throwable t) {
-                Log.e(TAG, "ItemListener threw", t);
-            }
+    /** What is typed in a spinner's field, in the kind of number it has: of none, or one past its limits, it keeps its own, as desktop's does. */
+    @SuppressWarnings({"unchecked", "rawtypes"})
+    private static void spin(javax.swing.JSpinner spinner, String typed) {
+        Object now = spinner.getValue(), v;
+        try {
+            java.math.BigDecimal d = new java.math.BigDecimal(typed.trim());
+            v = now instanceof Integer ? (Object) d.intValueExact() : now instanceof Long ? (Object) d.longValueExact() : now instanceof Float ? (Object) d.floatValue() : (Object) d.doubleValue();
+        } catch (ArithmeticException | NumberFormatException e) {
+            return;
         }
+        if (v.getClass() != now.getClass()) return;
+        if (spinner.getModel() instanceof javax.swing.SpinnerNumberModel) {
+            javax.swing.SpinnerNumberModel m = (javax.swing.SpinnerNumberModel) spinner.getModel();
+            if (m.getMinimum() != null && m.getMinimum().compareTo(v) > 0 || m.getMaximum() != null && m.getMaximum().compareTo(v) < 0) return;
+        }
+        spinner.setValue(v);
     }
 
     /**
-     * Sets a text field's text and tells its listeners, as typing would: DocumentListeners
-     * (removeUpdate then insertUpdate) and, when `enter`, ActionListeners. EDT only.
+     * Sets a text field's text as typing would, its document telling the listeners of it, between a key's press and its release: which key is not
+     * known, but Enter as it is done, when `enter`, which ActionListeners hear too. EDT only.
      */
     static void setFieldText(JTextComponent field, String text, boolean enter) {
         String old = field.getText();
-        field.setText(text);
-        Log.i(TAG, "text field '" + old + "' -> '" + text + "'");
-        javax.swing.text.Document doc = field.getDocument();
-        List<javax.swing.event.DocumentListener> listeners = documentListeners(doc);
-        javax.swing.event.DocumentEvent ev = (javax.swing.event.DocumentEvent) java.lang.reflect.Proxy.newProxyInstance(
-            Sidebar.class.getClassLoader(), new Class<?>[] {javax.swing.event.DocumentEvent.class}, (proxy, m, args) -> {
-                switch (m.getName()) {
-                    case "getDocument": return doc;
-                    case "getLength": return text.length();
-                    case "getOffset": return 0;
-                    case "hashCode": return System.identityHashCode(proxy);
-                    case "equals": return proxy == args[0];
-                    case "toString": return "DocumentEvent";
-                    default: return null;
-                }
-            });
-        for (javax.swing.event.DocumentListener l : listeners) {
-            try {
-                if (!old.isEmpty()) l.removeUpdate(ev);
-                if (!text.isEmpty()) l.insertUpdate(ev);
-            } catch (Throwable t) {
-                Log.e(TAG, "DocumentListener threw", t);
-            }
+        if (!old.equals(text)) {
+            Log.i(TAG, "text field '" + old + "' -> '" + text + "'");
+            key(field, java.awt.event.KeyEvent.VK_UNDEFINED, () -> field.setText(text));
         }
-        if (enter && field instanceof javax.swing.JTextField)
-            for (java.awt.event.ActionListener l : ((javax.swing.JTextField) field).getActionListeners())
-                l.actionPerformed(new java.awt.event.ActionEvent());
+        if (enter && field instanceof javax.swing.JTextField) key(field, java.awt.event.KeyEvent.VK_ENTER, () -> {
+            for (java.awt.event.ActionListener l : ((javax.swing.JTextField) field).getActionListeners()) l.actionPerformed(action(field, text));
+        });
     }
 
-    @SuppressWarnings("unchecked")
-    private static List<javax.swing.event.DocumentListener> documentListeners(javax.swing.text.Document doc) {
-        for (Class<?> k = doc.getClass(); k != null; k = k.getSuperclass()) {
-            try {
-                java.lang.reflect.Field f = k.getDeclaredField("__DocumentListeners");
-                f.setAccessible(true);
-                return new java.util.ArrayList<>((List<javax.swing.event.DocumentListener>) f.get(doc));
-            } catch (NoSuchFieldException e) {
-                // keep looking
-            } catch (Throwable t) {
-                break;
-            }
-        }
-        return java.util.Collections.emptyList();
+    private static void key(Component c, int code, Runnable does) {
+        char said = code == java.awt.event.KeyEvent.VK_ENTER ? '\n' : java.awt.event.KeyEvent.CHAR_UNDEFINED;
+        long now = System.currentTimeMillis();
+        for (java.awt.event.KeyListener l : c.getKeyListeners()) l.keyPressed(new java.awt.event.KeyEvent(c, java.awt.event.KeyEvent.KEY_PRESSED, now, 0, code, said));
+        does.run();
+        for (java.awt.event.KeyListener l : c.getKeyListeners()) l.keyReleased(new java.awt.event.KeyEvent(c, java.awt.event.KeyEvent.KEY_RELEASED, now, 0, code, said));
+    }
+
+    private static java.awt.event.ActionEvent action(Component of, String command) {
+        return new java.awt.event.ActionEvent(of, java.awt.event.ActionEvent.ACTION_PERFORMED, command, System.currentTimeMillis(), 0);
     }
 
     /** EDT: a tap on what stands for that component. */
@@ -357,49 +333,115 @@ final class Sidebar {
         }
         if (c instanceof AbstractButton) {
             AbstractButton b = (AbstractButton) c;
-            if (b instanceof JToggleButton) b.setSelected(!b.isSelected());
-            java.awt.event.ActionListener[] al = b.getActionListeners();
-            for (java.awt.event.ActionListener l : al) l.actionPerformed(new java.awt.event.ActionEvent());
+            javax.swing.JPopupMenu.__shown = null;
+            press(b);
             // Buttons driven by mouse listeners only (ConfigPanel's colour button) fall through.
-            if (al.length > 0 || b.getMouseListeners().length == 0) return;
+            if (b.getActionListeners().length > 0 || b.getMouseListeners().length == 0) {
+                shown();   // one that opens a menu (Loot Lookup's filter)
+                return;
+            }
         }
         if (c instanceof JComboBox) {
-            promptChoice((JComboBox) c);
+            if (c.isEnabled()) promptChoice((JComboBox) c);
             return;
         }
+        click(c, 1);
+        shown();
+    }
+
+    /** A toggle changes over, unless it is the one chosen of its group, and the listeners are told; one that is off does nothing. */
+    private static void press(AbstractButton b) {
+        if (!b.isEnabled()) return;
+        if (toggles(b)) b.setSelected(!b.isSelected());
+        for (java.awt.event.ActionListener l : b.getActionListeners()) l.actionPerformed(action(b, b.getActionCommand()));
+    }
+
+    private static boolean toggles(AbstractButton b) { return b instanceof JToggleButton || b instanceof javax.swing.JCheckBoxMenuItem; }
+
+    /** EDT: a hold on what stands for that component, which is desktop's right click: its listeners', or the menu set on it or on what it is in. */
+    private static void held(Component c) {
+        Log.i(TAG, "menu hold on " + c.getClass().getName() + " '" + text(c) + "'");
+        if (c instanceof ListRow) {
+            ((ListRow) c).list.setSelectedIndex(((ListRow) c).index);
+            c = ((ListRow) c).list;
+        }
+        click(c, 3);
+        if (javax.swing.JPopupMenu.__shown == null) javax.swing.JPopupMenu.__shown = menuOf(c);
+        shown();
+    }
+
+    /** The nearest menu set by setComponentPopupMenu that a right click there would open; null: none. */
+    private static javax.swing.JPopupMenu menuOf(Component c) {
+        for (Component p = c instanceof ListRow ? ((ListRow) c).list : c; p != null; p = p.getParent()) {
+            javax.swing.JPopupMenu m = p instanceof javax.swing.JComponent ? ((javax.swing.JComponent) p).getComponentPopupMenu() : null;
+            if (m != null && m.getComponentCount() > 0) return m;
+            if (p.getMouseListeners().length > 0) return null;   // the click is its own
+        }
+        return null;
+    }
+
+    private static void click(Component c, int button) {
         long now = System.currentTimeMillis();
         javax.swing.JPopupMenu.__shown = null;
         for (java.awt.event.MouseListener l : c.getMouseListeners()) {
             try {
-                l.mousePressed(new java.awt.event.MouseEvent(c, 501, now, 0, 1, 1, 1, false, 1));
-                l.mouseReleased(new java.awt.event.MouseEvent(c, 502, now, 0, 1, 1, 1, false, 1));
-                l.mouseClicked(new java.awt.event.MouseEvent(c, 500, now, 0, 1, 1, 1, false, 1));
+                l.mousePressed(new java.awt.event.MouseEvent(c, 501, now, 0, 1, 1, 1, false, button));
+                l.mouseReleased(new java.awt.event.MouseEvent(c, 502, now, 0, 1, 1, 1, button == 3, button));
+                l.mouseClicked(new java.awt.event.MouseEvent(c, 500, now, 0, 1, 1, 1, false, button));
             } catch (Throwable t) {
                 Log.e(TAG, "MouseListener threw", t);
             }
         }
-        // A listener that opened a JPopupMenu (Inventory Setups' "+"): offer its items in a picker.
-        javax.swing.JPopupMenu popup = javax.swing.JPopupMenu.__shown;
-        javax.swing.JPopupMenu.__shown = null;
-        if (popup != null) promptPopup(popup);
     }
 
-    /** A popup menu's enabled JMenuItems as a list; the pick fires the item's ActionListeners. */
-    private static void promptPopup(javax.swing.JPopupMenu popup) {
-        final java.util.List<javax.swing.JMenuItem> items = new java.util.ArrayList<>();
+    /** A JPopupMenu that a listener opened (Inventory Setups' "+"): its items in a picker. */
+    private static void shown() {
+        javax.swing.JPopupMenu popup = javax.swing.JPopupMenu.__shown;
+        javax.swing.JPopupMenu.__shown = null;
+        if (popup == null) return;
+        javax.swing.event.PopupMenuEvent e = new javax.swing.event.PopupMenuEvent(popup);
+        for (javax.swing.event.PopupMenuListener l : popup.getPopupMenuListeners()) l.popupMenuWillBecomeVisible(e);
+        promptItems(popup);
+        for (javax.swing.event.PopupMenuListener l : popup.getPopupMenuListeners()) l.popupMenuWillBecomeInvisible(e);   // the list is the app's own
+    }
+
+    /** A menu's items that are on, as a list; one that is a menu itself opens its own, any other is pressed. */
+    private static void promptItems(Container menu) {
+        final List<javax.swing.JMenuItem> items = new ArrayList<>();
         List<String> labels = new ArrayList<>();
-        for (Component k : popup.getComponents())
-            if (k instanceof javax.swing.JMenuItem && k.isVisible()) {
-                items.add((javax.swing.JMenuItem) k);
-                labels.add(clean(((javax.swing.JMenuItem) k).getText()));
+        for (Component k : menu.getComponents())
+            if (k instanceof javax.swing.JMenuItem && k.isVisible() && k.isEnabled()) {
+                javax.swing.JMenuItem i = (javax.swing.JMenuItem) k;
+                items.add(i);
+                labels.add(clean(i.getText()) + (toggles(i) ? i.isSelected() ? ": on" : ": off" : ""));
             }
         if (items.isEmpty()) return;
         open(new MenuPages.Choice(page.title, labels, -1, which -> {
-            for (java.awt.event.ActionListener l : items.get(which).getActionListeners()) l.actionPerformed(new java.awt.event.ActionEvent());
+            if (items.get(which) instanceof javax.swing.JMenu) promptItems(items.get(which));
+            else press(items.get(which));
         }, page));
     }
 
     private static net.runelite.client.ui.PluginPanel active;
+
+    /** As desktop, whose panels learn of it by a HierarchyListener (Shortest Path's refreshes itself only while it shows). */
+    private static void show(net.runelite.client.ui.PluginPanel p, boolean on) {
+        if (p == null) return;
+        p.__showing = on;
+        told(p, new java.awt.event.HierarchyEvent(p, java.awt.event.HierarchyEvent.HIERARCHY_CHANGED, p, p.getParent(), java.awt.event.HierarchyEvent.SHOWING_CHANGED));
+    }
+
+    private static void told(Component c, java.awt.event.HierarchyEvent e) {
+        e.setSource(c);
+        for (java.awt.event.HierarchyListener l : c.getHierarchyListeners()) {
+            try {
+                l.hierarchyChanged(e);
+            } catch (Throwable t) {
+                Log.e(TAG, "HierarchyListener threw", t);
+            }
+        }
+        if (c instanceof java.awt.Container) for (Component k : ((java.awt.Container) c).getComponents()) told(k, e);
+    }
 
     /**
      * Desktop's ClientUI calls onActivate/onDeactivate when a panel is shown/hidden; panels gate their
@@ -412,7 +454,9 @@ final class Sidebar {
         } catch (Throwable t) {
             Log.e(TAG, "panel onDeactivate threw", t);
         }
+        show(active, false);
         active = p;
+        show(p, true);
         try {
             if (p != null) p.onActivate();
         } catch (Throwable t) {
@@ -472,9 +516,24 @@ final class Sidebar {
             Row r = row(depth);
             Row.Cell i = picture(icon);
             if (i != null) r.add(i);
-            r.add(Row.text(text, colour(c))).tap(tap);
+            r.add(Row.text(text, c.isEnabled() ? colour(c) : MenuView.GREY)).tap(tap);
+            hold(r, c);
             last = r;
             lastOf = c;
+        }
+
+        /** A hold where a right click would do something, and a tap too where a tap has nothing else to do. */
+        private void hold(Row r, Component c) {
+            boolean menu = menuOf(c) != null;
+            if (menu || (c instanceof ListRow ? ((ListRow) c).list : c).getMouseListeners().length > 0) r.hold = () -> held(c);
+            if (menu && r.tap == null) r.tap = r.hold;
+        }
+
+        private Row.Cell hold(Row.Cell i, Component c) {
+            boolean menu = menuOf(c) != null;
+            if (menu || c.getMouseListeners().length > 0) i.hold = () -> held(c);
+            if (menu && i.tap == null) i.tap = i.hold;
+            return i;
         }
 
         /** Beside what comes before it in the same container, or on the line of the container it is in; on a line of its own otherwise. */
@@ -489,7 +548,8 @@ final class Sidebar {
         private void button(int depth, Component c, String text, boolean on) {
             Row.Cell b = Row.button(text, () -> tapped(c));
             b.on = on;
-            beside(depth, c).add(b);
+            if (!c.isEnabled()) b.colour = MenuView.GREY;
+            beside(depth, c).add(hold(b, c));
         }
 
         private boolean icon(int depth, Component c, java.awt.Image image, boolean taps) {
@@ -501,7 +561,7 @@ final class Sidebar {
             } catch (ReflectiveOperationException none) {
             }
             own.colour = iconBackground(c);
-            beside(depth, c).add(own);
+            beside(depth, c).add(hold(own, c));
             return true;
         }
 
@@ -516,20 +576,23 @@ final class Sidebar {
                 return;
             }
             if (c instanceof JCheckBox) {
-                row(depth).add(Row.text(text(c), colour(c))).add(Row.check(((JCheckBox) c).isSelected(), null)).tap(() -> tapped(c));
+                Row r = row(depth).add(Row.text(text(c), c.isEnabled() ? colour(c) : MenuView.GREY)).add(Row.check(((JCheckBox) c).isSelected(), null)).tap(() -> tapped(c));
+                hold(r, c);
                 return;
             }
             if (c instanceof AbstractButton) {
-                if (text(c).equals(">") && icon(depth, c, image(((AbstractButton) c).getIcon()), true)) return;
-                button(depth, c, text(c), false);
+                AbstractButton b = (AbstractButton) c;
+                javax.swing.Icon now = b.isSelected() && b.getSelectedIcon() != null ? b.getSelectedIcon() : b.getIcon();
+                if (text(c).equals(">") && icon(depth, c, image(now), true)) return;
+                button(depth, c, text(c), b.isSelected());
                 return;
             }
-            if (c instanceof javax.swing.JTextField) {
+            if (c instanceof javax.swing.JTextField && ((JTextComponent) c).isEditable() && c.isEnabled()) {
                 JTextComponent f = (JTextComponent) c;
                 row(depth).add(Row.field(clean(f.getText()), "Search...", s -> setFieldText(f, s, false), s -> setFieldText(f, s, true)));
                 return;
             }
-            if (c instanceof JTextComponent && ((JTextComponent) c).isEditable()) {  // a text area (Notes), which saves as it is left
+            if (c instanceof JTextComponent && ((JTextComponent) c).isEditable() && c.isEnabled()) {  // a text area (Notes), which saves as it is left
                 JTextComponent f = (JTextComponent) c;
                 Row.Cell cell = Row.field(f.getText(), "Tap to write", null, s -> { setFieldText(f, s, true); focusLost(f); });
                 cell.lines = true;
@@ -554,6 +617,19 @@ final class Sidebar {
             if (c instanceof JComboBox) {
                 Object sel = ((JComboBox) c).getSelectedItem();
                 button(depth, c, sel != null ? comboLabel((JComboBox) c, sel, ((JComboBox) c).getSelectedIndex()) : "...", false);
+                return;
+            }
+            if (c instanceof javax.swing.JSpinner) {  // its value between a step down and one up
+                javax.swing.JSpinner n = (javax.swing.JSpinner) c;
+                boolean on = n.isEnabled();
+                Row r = beside(depth, c);
+                if (on) r.add(step(n, "-"));
+                if (on && n.getValue() instanceof Number) {
+                    Row.Cell f = Row.field(String.valueOf(n.getValue()), "", null, s -> spin(n, s));
+                    f.max = MenuView.NUMBER;
+                    r.add(f);
+                } else r.add(Row.text(clean(String.valueOf(n.getValue())), on ? colour(c) : MenuView.GREY));
+                if (on) r.add(step(n, "+"));
                 return;
             }
             if (c instanceof JScrollPane) {
@@ -584,6 +660,13 @@ final class Sidebar {
                 }
             }
             inside(c, depth);
+        }
+
+        private Row.Cell step(javax.swing.JSpinner n, String way) {
+            return Row.button(way, () -> {
+                Object to = way.equals("+") ? n.getNextValue() : n.getPreviousValue();
+                if (to != null) n.setValue(to);   // at its limit it has none
+            });
         }
 
         private void inside(Component c, int depth) {
@@ -650,7 +733,7 @@ final class Sidebar {
             if (sel >= 0 && sel < n) walk((Component) pane.__tabComps.get(sel), depth + 1);
         }
 
-        /** JTable: a header line of column names, then one text line per model row (cells joined). */
+        /** JTable: a header line of column names, then one text line per model row: its cells as their renderers say them, in the first one's colour. */
         private void walkTable(javax.swing.JTable table, int depth) {
             javax.swing.table.TableModel m = table.getModel();
             if (m == null) return;
@@ -660,11 +743,22 @@ final class Sidebar {
             if (h.length() > 0) line(depth, table, h.toString(), null, null);
             for (int i = 0; i < rows && i < MAX_LIST_ROWS && out.size() <= 3000; i++) {
                 StringBuilder r = new StringBuilder();
+                JLabel line = new JLabel();
                 for (int j = 0; j < cols; j++) {
                     Object v = m.getValueAt(i, j);
-                    r.append(j > 0 ? "  |  " : "").append(v == null ? "" : clean(String.valueOf(v)));
+                    String t = v == null ? "" : clean(String.valueOf(v));
+                    try {
+                        Component k = j < table.getColumnModel().getColumnCount() ? table.getCellRenderer(i, j).getTableCellRendererComponent(table, v, false, false, i, j) : null;
+                        if (k instanceof JLabel) {
+                            t = clean(((JLabel) k).getText());
+                            if (j == 0) line.setForeground(k.getForeground());
+                        }
+                    } catch (Throwable e) {
+                        Log.w(TAG, "table cell renderer threw: " + e);
+                    }
+                    r.append(j > 0 ? "  |  " : "").append(t);
                 }
-                line(depth, table, r.toString(), null, null);
+                line(depth, line, r.toString(), null, null);
             }
         }
     }

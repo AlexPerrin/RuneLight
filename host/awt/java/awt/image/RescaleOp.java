@@ -3,7 +3,7 @@ package java.awt.image;
 import java.awt.RenderingHints;
 
 /** Android shim of java.awt.image.RescaleOp for ARGB images: c' = c * scale + offset per channel. */
-public class RescaleOp {
+public class RescaleOp implements BufferedImageOp {
     private final float[] scale, offset;
 
     public RescaleOp(float[] scale, float[] offset, RenderingHints hints) { this.scale = scale.clone(); this.offset = offset.clone(); }

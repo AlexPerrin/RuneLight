@@ -106,6 +106,7 @@ final class Hub {
         private Host.JarLoader loader;
         private List<Plugin> plugins = Collections.emptyList();
         volatile String why;   // it does not run although it is on: why, in a player's words
+        private volatile List<String> lacks;
 
         Installed(String name, Properties kept) { this.name = name; this.kept = kept; }
         String title() { return kept.getProperty("title", name); }
@@ -120,6 +121,20 @@ final class Hub {
         boolean on() {
             for (Plugin p : plugins) if (manager.isPluginActive(p)) return true;
             return false;
+        }
+        /** What it asks for that this app does not have, in the page's words (LinkScan); read once, when it is first asked for. */
+        List<String> lacks() {
+            if (lacks == null) try {
+                List<String> missing = LinkScan.missing(jar(), Hub.class.getClassLoader(), Arrays.asList(new String(resource("api-missing.txt"), StandardCharsets.UTF_8).split("\n")));
+                if (!missing.isEmpty()) Log.w(TAG, "hub: " + name + " asks for what the app lacks: " + missing);
+                Set<String> said = new java.util.LinkedHashSet<>();
+                for (String m : missing) said.add(LinkScan.said(m));
+                lacks = new ArrayList<>(said);
+            } catch (IOException | RuntimeException e) {
+                Log.e(TAG, "hub: " + name + " was not read", e);
+                return null;
+            }
+            return lacks;
         }
         private File jar() { return new File(dir, name + "-" + hash() + ".jar"); }
     }
@@ -205,10 +220,16 @@ final class Hub {
             for (Plugin one : p.plugins) Host.runAsEdtAtStartup(() -> { manager.startPlugin(one); return null; });
         } catch (Throwable t) {
             Log.e(TAG, "hub: " + p.name + " did not start", t);
-            p.why = "it asks for something of RuneLite that this app does not have";
+            p.why = lacking(t) ? "it asks for something that this app does not have" : "it failed as it started";
         } finally {
             starting().delete();
         }
+    }
+
+    /** Whether that came of code or a class that the app lacks, or of a method the host has and does not do. */
+    private static boolean lacking(Throwable t) {
+        for (; t != null; t = t.getCause()) if (t instanceof LinkageError || t instanceof ClassNotFoundException || t instanceof UnsupportedOperationException) return true;
+        return false;
     }
 
     private static void stop(Installed p) {
@@ -422,6 +443,7 @@ final class Hub {
                 run(now);
                 return null;
             });
+            now.lacks();   // here, and not by the page on the event thread
         } finally {
             in.delete();
             out.delete();

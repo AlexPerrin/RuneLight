@@ -4,6 +4,10 @@ import java.awt.Color;
 import java.awt.Component;
 import java.awt.Dialog;
 import java.awt.Window;
+import java.awt.event.WindowEvent;
+import java.awt.event.WindowListener;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.function.Consumer;
 import javax.swing.JDialog;
 import net.runelite.client.config.ConfigManager;
@@ -11,7 +15,7 @@ import net.runelite.client.config.ConfigManager;
 /**
  * Same-name replacement: RuneLite's Swing colour picker has no window on Android, so
  * setVisible(true) opens an Android colour dialog (net.runelite.host.ColorPrompt) instead.
- * Picking a colour calls onColorChange then onClose on the game thread, as closing the
+ * Picking a colour calls onColorChange, onClose and the window's listeners (windowClosing: Inventory Setups saves the colour there) on the game thread, as closing the
  * desktop picker does; Cancel calls nothing.
  */
 public class RuneliteColorPicker extends JDialog {
@@ -22,6 +26,7 @@ public class RuneliteColorPicker extends JDialog {
     private Color selectedColor;
     private Consumer<Color> onColorChange;
     private Consumer<Color> onClose;
+    private final List<WindowListener> listeners = new ArrayList<>();
 
     RuneliteColorPicker(Window parent, Color previousColor, String title, boolean alphaHidden,
                         ConfigManager configManager, ColorPickerManager colorPickerManager) {
@@ -43,6 +48,11 @@ public class RuneliteColorPicker extends JDialog {
     }
 
     @Override
+    public void addWindowListener(WindowListener l) {
+        if (l != null) listeners.add(l);
+    }
+
+    @Override
     public void setLocationRelativeTo(Component c) {
     }
 
@@ -53,6 +63,7 @@ public class RuneliteColorPicker extends JDialog {
             selectedColor = c;
             if (onColorChange != null) onColorChange.accept(c);
             if (onClose != null) onClose.accept(c);
+            for (WindowListener l : listeners) l.windowClosing(new WindowEvent(this, 201 /* WINDOW_CLOSING */));
         });
     }
 

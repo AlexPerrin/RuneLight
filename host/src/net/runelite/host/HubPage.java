@@ -7,6 +7,7 @@ import java.util.Locale;
 
 /** The menu's tab of the Plugin Hub: the plugins to search, and one's own page to install, update or remove it from. All of it on the event thread. */
 final class HubPage extends MenuPages.Page {
+    private static final int NAMED = 5;   // of what a plugin lacks, those the page names; the log has all
     private static final int SOME = 40;   // lines at a time: each is a view of its own
 
     private String query = "";
@@ -44,7 +45,7 @@ final class HubPage extends MenuPages.Page {
             Row r = new Row().add(Row.text(e.title(), mine ? MenuView.ORANGE : MenuView.WHITE));
             if (Hub.doing(e.name()) != null) r.add(hint("..."));
             else if (mine) r.add(hint("Installed"));
-            else if (works) r.add(hint("Works here"));
+            else if (works) r.add(hint("Worked here"));
             out.add(r.tap(() -> Sidebar.open(new One(e.name(), e.title(), this))));
         }
         if (left == shown) out.add(line("No plugin is called that.", MenuView.GREY));
@@ -94,8 +95,10 @@ final class HubPage extends MenuPages.Page {
             }
 
             String tried = Hub.tried(name);
-            out.add(line("works".equals(tried) ? "Works in this app" : tried != null ? "Starts in this app; what it does was not tried" : "Not tried in this app yet",
+            out.add(line("works".equals(tried) ? "Worked in this app when it was tried" : tried != null ? "Started in this app when it was tried; what it does was not" : "Not tried in this app yet",
                 "works".equals(tried) ? MenuView.ORANGE : MenuView.GREY));
+            if (p == null) out.add(line("What it needs of this app is looked at as it is installed", MenuView.GREY));
+            else if (doing == null) lacks(p.lacks(), out);
             if (e != null && e.about.getDescription() != null) out.add(line(e.about.getDescription(), MenuView.WHITE));
             if (e != null && e.about.getWarning() != null) out.add(line("RuneLite's warning: " + e.about.getWarning(), MenuView.YELLOW));
             if (p != null && !p.sites().isEmpty()) out.add(line("Reads " + String.join(", ", p.sites()), MenuView.GREY));
@@ -103,6 +106,16 @@ final class HubPage extends MenuPages.Page {
             if (p != null) out.add(line("Version " + p.version(), MenuView.GREY));
             if (e != null && (p == null || Hub.newer(p))) out.add(line((p == null ? "Version " : "Newest version ") + e.about.getVersion(), MenuView.GREY));
             return out;
+        }
+    }
+
+    private static void lacks(List<String> lacks, List<Row> out) {
+        if (lacks == null) out.add(line("What it needs of this app could not be read", MenuView.GREY));
+        else if (lacks.isEmpty()) out.add(line("This app has all it asks for", MenuView.GREY));
+        else {
+            out.add(line("This app lacks something it asks for, so not all of it works here:", MenuView.YELLOW));
+            for (String s : lacks.subList(0, Math.min(NAMED, lacks.size()))) out.add(line(s, MenuView.GREY));
+            if (lacks.size() > NAMED) out.add(line("and " + (lacks.size() - NAMED) + " more", MenuView.GREY));
         }
     }
 

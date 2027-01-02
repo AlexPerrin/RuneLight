@@ -328,10 +328,37 @@ its subscribers. What else the plugin registered in RuneLite's services and does
 highlighter of NpcOverlayService (Hunter Rumours), a layout of LayoutManager (Bank Tag Layouts). The devtools' `app_memory` counts the plugins
 that are held though they do not run.
 
-`host/plugins/hub/tried.txt` has the Hub plugins that were tried in this app (the table above); the page says of every other that it was not.
-A plugin that needs API the host lacks says "it does not run". The list is that of the RuneLite version the host is built from.
+**What a plugin lacks here**: RuneLite's list does not say what a plugin asks for; its jar does. So before an install the page says only whether a version
+of it was tried (`host/plugins/hub/tried.txt`, the table above), and that the rest is looked at as it is installed. Then `LinkScan` looks up in the host each class,
+method and field that the converted jar names, and the page says that the app has all of them or names those it has not. Having one is not enough:
+`api-missing.txt`, made by `host/build.sh`, has the methods of RuneLite's API that the host does not do (`StubCheck`) and the members of java.awt and javax.swing that
+`GenHeadless` makes to do nothing (a getter that gives null where the JDK's own new object gives something and an `addXListener` nobody tells among them), less those a phone has no need of (`host/gen/awt-needless.txt`: sizes, borders, layouts, repaints). What is asked for by
+reflection is not seen, nor what a hand-written class of `host/awt` leaves out of a method it has. What the page cannot know it says nothing of: below, "has no effect here". Such a plugin is not refused: most run, and lack what the page names. One that fails as it starts says "it does not run", and why.
 
-`host/plugins/hub/hub-check.sh`, run by `host/build.sh`, holds the list, the checksum, the start that did not end and the removal to this. The devtools
+`host/plugins/hub/stubcheck.sh <jar>...` reads jars so on the PC. Of the 60 most installed on 2027-01-01 (api.runelite.net's counts, 480,670 to 95,686 installs;
+the jars of RuneLite's list for RUNELITE_VERSION) 49 lack nothing. 117 HD is not for a phone: it draws by OpenGL of the desktop's (LWJGL), and opens windows of its own. Of the others:
+
+| Missing | Asked for by | Why |
+|---|---|---|
+| `WorldEntity`, `WorldEntityConfig`: boats | 6: Sailing, Barracuda Trials Pathfinder, Port Tasks, Shortest Path, Quest Helper, Tile Packs | the game's are not read yet, and the test server sends none; `worldEntities()` is empty, so none of these is called |
+| `MouseInfo.getPointerInfo`, `PointerInfo.getLocation` | 2: Better Teleport Menu, Inventory Setups | where to put a window or a popup menu beside the pointer: a phone has no pointer, and the menu opens a popup as a list of its own |
+| `SwingUtilities.convertPointFromScreen`, `addMouseMotionListener`, `Component.getLocationOnScreen` | 2: Inventory Setups, Quest Helper | where a press or a drag is over a panel, or a window goes: the menu scrolls by a drag and has none of its parts, so Quest Helper's steps are not put in another order |
+| `JDialog`, its window's listeners and root pane | 2: Tile Packs, Better Teleport Menu | a window of the plugin's own is not shown: the app has one window, with the game in it |
+| `JFileChooser`, `FileNameExtensionFilter` | 1: Inventory Setups | all its setups at once to and from a file chosen on the PC's disk: an app sees no such disk. One setup or section goes by the clipboard |
+| `new JOptionPane`, `createDialog` | 1: Inventory Setups | its list of setups to choose from, in a window it lays out itself; the dialogs of `JOptionPane.show...` are shown |
+| `UndoManager`, `UndoableEditEvent` | 1: Inventory Setups | undo in its notes by Ctrl+Z, which a phone's keyboard has not |
+| `DocumentFilter` | 1: Inventory Setups | keeps a name to its length as it is typed; a longer one is taken |
+| `GradientPaint` | 1: Hunter Rumours | in a list it paints itself, which the menu draws its own way |
+| `new DataFlavor(String)` | 1: TOB QoL | copies a picture; the phone's clipboard takes text |
+
+Of what the 60 ask for, these are there, so the page does not name them, and have no effect here: where a scroll bar stands (the menu keeps its own place); `KeyListener` on what
+is not a text field (Better Teleport Menu, Tile Packs: a hotkey, and a phone has no keys); which letter was typed in a text field, whose listeners are told that a key was and Enter as it is
+done (RuneProfile completes a name by it); the pointer's shape, and what shows as it hovers or as a part has the focus.
+
+The menu shows Swing's parts by what they hold: a tap is the left button and a hold the right one, with the popup menu that it opens; of a `ButtonGroup` the chosen one is lit; a `JSpinner` is its value between "-" and "+".
+`host/plugins/hub/SwingCheck.java` says what those parts answer and whom they tell, on the JDK's own and on the app's, and a tree where the two differ is refused.
+
+`host/plugins/hub/hub-check.sh`, run by `host/build.sh`, holds the list, the checksum, the start that did not end, the removal and Swing's parts to this. The devtools
 carry a little Hub of our own (`host/plugins/hub/test`, signed by a key made in the build), which `hub_source` puts in RuneLite's place. It takes a directory of the phone too, with RuneLite's
 list and jars pushed there, which RuneLite's certificate must have signed: a mobile of the test stack does not reach RuneLite's server.
 

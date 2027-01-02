@@ -1,55 +1,70 @@
-import java.io.*;
-import java.lang.reflect.*;
-import java.nio.file.*;
-import java.util.*;
+import java.io.File;
+import java.lang.reflect.Method;
+import java.lang.reflect.Modifier;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.file.Paths;
+import java.util.ArrayList;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Set;
+import java.util.TreeSet;
+import java.util.stream.Collectors;
+import java.util.stream.Stream;
+import java.util.zip.ZipFile;
+import org.objectweb.asm.ClassReader;
+import org.objectweb.asm.ClassVisitor;
+import org.objectweb.asm.Handle;
+import org.objectweb.asm.MethodVisitor;
+import org.objectweb.asm.Opcodes;
+import org.objectweb.asm.Type;
 
-/** stdin: lines "owner name desc" (javap InterfaceMethod/Method refs into net/runelite/api).
- *  args[0]: re/host/classes dir. Prints refs whose every host implementation is a *Stub/*Bag or missing. */
+/**
+ * The methods of RuneLite's API that a plugin can call and nothing of the host does: every class of it that has one leaves it to a generated
+ * *Stub (which throws) or *Bag (which does nothing), or no class has it. host/build.sh puts them in host.jar, in api-missing.txt, which
+ * LinkScan reads: `Lnet/runelite/api/Client;.setCameraSpeed(F)V`, under each interface that has it.
+ *   stubcheck.sh --api
+ */
 public class StubCheck {
     public static void main(String[] a) throws Exception {
-        ClassLoader cl = StubCheck.class.getClassLoader();
+        ClassLoader loader = StubCheck.class.getClassLoader();
         List<Class<?>> host = new ArrayList<>();
+        Set<String> lambdas = new HashSet<>();   // the interfaces that code of the host makes a lambda of
         Path root = Paths.get(a[0]);
-        try (var s = Files.walk(root.resolve("net/runelite/host"))) {
-            for (Path p : (Iterable<Path>) s::iterator) {
-                String f = root.relativize(p).toString();
-                if (!f.endsWith(".class")) continue;
-                try { host.add(Class.forName(f.replace('/', '.').replace(".class", ""), false, cl)); } catch (Throwable t) {}
+        List<Path> files;
+        try (Stream<Path> s = Files.walk(root.resolve("net/runelite"))) {
+            files = s.filter(f -> f.toString().endsWith(".class")).collect(Collectors.toList());
+        }
+        for (Path f : files) {
+            host.add(Class.forName(name(root.relativize(f).toString()), false, loader));
+            new ClassReader(Files.readAllBytes(f)).accept(new ClassVisitor(Opcodes.ASM9) {
+                @Override public MethodVisitor visitMethod(int acc, String name, String desc, String sig, String[] ex) {
+                    return new MethodVisitor(Opcodes.ASM9) {
+                        @Override public void visitInvokeDynamicInsn(String n, String d, Handle with, Object... args) { lambdas.add(Type.getReturnType(d).getClassName()); }
+                    };
+                }
+            }, ClassReader.SKIP_DEBUG);
+        }
+        List<Class<?>> api = new ArrayList<>();
+        try (ZipFile zip = new ZipFile(new File(a[1]))) {
+            for (String n : zip.stream().map(e -> e.getName()).filter(n -> n.endsWith(".class")).collect(Collectors.toList())) api.add(Class.forName(name(n), false, loader));
+        }
+        for (Class<?> c : api) if (!c.isInterface()) host.add(c);   // some are classes of RuneLite's own
+        Set<String> out = new TreeSet<>();
+        for (Class<?> face : api) {
+            if (!face.isInterface() || face.isAnnotation() || lambdas.contains(face.getName())) continue;
+            List<Class<?>> have = host.stream().filter(h -> face.isAssignableFrom(h) && !h.isInterface() && !Modifier.isAbstract(h.getModifiers())
+                && !stub(h)).collect(Collectors.toList());
+            for (Method m : face.getMethods()) {
+                if (!Modifier.isAbstract(m.getModifiers())) continue;
+                boolean done = false;
+                for (Class<?> h : have) done |= !stub(h.getMethod(m.getName(), m.getParameterTypes()).getDeclaringClass());
+                if (!done) out.add(Type.getDescriptor(face) + "." + m.getName() + Type.getMethodDescriptor(m));
             }
         }
-        BufferedReader r = new BufferedReader(new InputStreamReader(System.in));
-        String line; Set<String> seen = new TreeSet<>();
-        while ((line = r.readLine()) != null) {
-            String[] p = line.trim().split(" ");
-            if (p.length < 3 || !seen.add(line)) continue;
-            Class<?> iface;
-            try { iface = Class.forName(p[0].replace('/', '.'), false, cl); } catch (Throwable t) { continue; }
-            if (!iface.isInterface()) continue;
-            Method im = null;
-            for (Method m : iface.getMethods()) if (m.getName().equals(p[1]) && desc(m).equals(p[2])) im = m;
-            if (im == null || !Modifier.isAbstract(im.getModifiers())) continue;
-            List<String> impls = new ArrayList<>(); boolean ok = false;
-            for (Class<?> h : host) {
-                if (!iface.isAssignableFrom(h) || h.isInterface() || Modifier.isAbstract(h.getModifiers())) continue;
-                String own;
-                try { own = h.getMethod(im.getName(), im.getParameterTypes()).getDeclaringClass().getSimpleName(); } catch (Throwable t) { own = "?"; }
-                boolean stub = own.endsWith("Stub") || own.endsWith("Bag");
-                if (!stub) ok = true;
-                impls.add(h.getSimpleName() + (stub ? "(stub)" : ""));
-            }
-            if (!ok) System.out.println("GAP " + iface.getSimpleName() + "." + im.getName() + " impls=" + impls);
-        }
+        out.forEach(System.out::println);
     }
-    static String desc(Method m) {
-        StringBuilder b = new StringBuilder("(");
-        for (Class<?> c : m.getParameterTypes()) b.append(d(c));
-        return b.append(')').append(d(m.getReturnType())).toString();
-    }
-    static String d(Class<?> c) {
-        if (c.isArray()) return "[" + d(c.getComponentType());
-        if (c == int.class) return "I"; if (c == void.class) return "V"; if (c == boolean.class) return "Z";
-        if (c == long.class) return "J"; if (c == byte.class) return "B"; if (c == short.class) return "S";
-        if (c == char.class) return "C"; if (c == float.class) return "F"; if (c == double.class) return "D";
-        return "L" + c.getName().replace('.', '/') + ";";
-    }
+
+    private static String name(String file) { return file.substring(0, file.length() - ".class".length()).replace('/', '.'); }
+    private static boolean stub(Class<?> c) { return c.getSimpleName().endsWith("Stub") || c.getSimpleName().endsWith("Bag"); }
 }

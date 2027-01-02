@@ -58,6 +58,7 @@ java/awt/Color orange Ljava/awt/Color;
 java/awt/Color red Ljava/awt/Color;
 java/awt/Color white Ljava/awt/Color;
 java/awt/Color yellow Ljava/awt/Color;
+java/awt/Component addHierarchyListener (Ljava/awt/event/HierarchyListener;)V
 java/awt/Component addMouseListener (Ljava/awt/event/MouseListener;)V
 java/awt/Component contains (II)Z
 java/awt/Component contains (Ljava/awt/Point;)Z
@@ -75,6 +76,7 @@ java/awt/Component getWidth ()I
 java/awt/Component getX ()I
 java/awt/Component getY ()I
 java/awt/Component isEnabled ()Z
+java/awt/Component isShowing ()Z
 java/awt/Component isVisible ()Z
 java/awt/Component removeNotify ()V
 java/awt/Component requestFocusInWindow ()Z
@@ -94,9 +96,11 @@ java/awt/ComponentOrientation isLeftToRight ()Z
 java/awt/Container "<init>" ()V
 java/awt/Container add (Ljava/awt/Component;)Ljava/awt/Component;
 java/awt/Container add (Ljava/awt/Component;Ljava/lang/Object;)V
+java/awt/Container addPropertyChangeListener (Ljava/lang/String;Ljava/beans/PropertyChangeListener;)V
 java/awt/Container getComponent (I)Ljava/awt/Component;
 java/awt/Container getComponentCount ()I
 java/awt/Container getComponentOrientation ()Ljava/awt/ComponentOrientation;
+java/awt/Container getComponentZOrder (Ljava/awt/Component;)I
 java/awt/Container getComponents ()[Ljava/awt/Component;
 java/awt/Container getHeight ()I
 java/awt/Container getInsets ()Ljava/awt/Insets;
@@ -828,6 +832,7 @@ javax/swing/AbstractButton getRolloverSelectedIcon ()Ljavax/swing/Icon;
 javax/swing/AbstractButton isRolloverEnabled ()Z
 javax/swing/AbstractButton isSelected ()Z
 javax/swing/AbstractButton putClientProperty (Ljava/lang/Object;Ljava/lang/Object;)V
+javax/swing/AbstractButton setActionCommand (Ljava/lang/String;)V
 javax/swing/AbstractButton setToolTipText (Ljava/lang/String;)V
 javax/swing/ActionMap put (Ljava/lang/Object;Ljavax/swing/Action;)V
 javax/swing/BorderFactory createCompoundBorder (Ljavax/swing/border/Border;Ljavax/swing/border/Border;)Ljavax/swing/border/CompoundBorder;
@@ -839,6 +844,7 @@ javax/swing/BorderFactory createLineBorder (Ljava/awt/Color;I)Ljavax/swing/borde
 javax/swing/BorderFactory createMatteBorder (IIIILjava/awt/Color;)Ljavax/swing/border/MatteBorder;
 javax/swing/BoundedRangeModel getExtent ()I
 javax/swing/Box createGlue ()Ljava/awt/Component;
+javax/swing/Box createHorizontalBox ()Ljavax/swing/Box;
 javax/swing/Box createHorizontalGlue ()Ljava/awt/Component;
 javax/swing/Box createHorizontalStrut (I)Ljava/awt/Component;
 javax/swing/Box createRigidArea (Ljava/awt/Dimension;)Ljava/awt/Component;
@@ -1051,6 +1057,7 @@ javax/swing/JComponent add (Ljava/awt/Component;)Ljava/awt/Component;
 javax/swing/JComponent addMouseListener (Ljava/awt/event/MouseListener;)V
 javax/swing/JComponent formatter Lcom/bankmemory/bankview/ValueFormatter;
 javax/swing/JComponent geValue J
+javax/swing/JComponent getClientProperty (Ljava/lang/Object;)Ljava/lang/Object;
 javax/swing/JComponent getForeground ()Ljava/awt/Color;
 javax/swing/JComponent getGraphics ()Ljava/awt/Graphics;
 javax/swing/JComponent getHeight ()I
@@ -1060,6 +1067,7 @@ javax/swing/JComponent getWidth ()I
 javax/swing/JComponent haValue J
 javax/swing/JComponent paintComponent (Ljava/awt/Graphics;)V
 javax/swing/JComponent paintValue (Ljava/awt/Graphics;Ljava/lang/String;J)V
+javax/swing/JComponent putClientProperty (Ljava/lang/Object;Ljava/lang/Object;)V
 javax/swing/JComponent remove (Ljava/awt/Component;)V
 javax/swing/JComponent repaint ()V
 javax/swing/JComponent revalidate ()V
@@ -4129,6 +4137,7 @@ javax/swing/JProgressBar setStringPainted (Z)V
 javax/swing/JProgressBar setUI (Ljavax/swing/plaf/ProgressBarUI;)V
 javax/swing/JProgressBar setValue (I)V
 javax/swing/JRadioButton "<init>" ()V
+javax/swing/JRadioButton "<init>" (Ljava/lang/String;)V
 javax/swing/JRadioButton addActionListener (Ljava/awt/event/ActionListener;)V
 javax/swing/JRadioButton setBackground (Ljava/awt/Color;)V
 javax/swing/JRadioButton setBorder (Ljavax/swing/border/Border;)V
@@ -4141,6 +4150,7 @@ javax/swing/JRadioButton setToolTipText (Ljava/lang/String;)V
 javax/swing/JRootPane getClientProperty (Ljava/lang/Object;)Ljava/lang/Object;
 javax/swing/JRootPane putClientProperty (Ljava/lang/Object;Ljava/lang/Object;)V
 javax/swing/JRootPane registerKeyboardAction (Ljava/awt/event/ActionListener;Ljavax/swing/KeyStroke;I)V
+javax/swing/JRootPane setDefaultButton (Ljavax/swing/JButton;)V
 javax/swing/JRootPane setLayout (Ljava/awt/LayoutManager;)V
 javax/swing/JRootPane setWindowDecorationStyle (I)V
 javax/swing/JScrollBar addAdjustmentListener (Ljava/awt/event/AdjustmentListener;)V
@@ -4242,10 +4252,16 @@ javax/swing/JTabbedPane update (Lcom/slayerassistant/domain/Task;)V
 javax/swing/JTabbedPane updateTab (Lcom/slayerassistant/domain/TabKey;Ljava/lang/Object;)V
 javax/swing/JTable "<init>" ()V
 javax/swing/JTable "<init>" (Ljavax/swing/table/TableModel;)V
+javax/swing/JTable getCellRenderer (II)Ljavax/swing/table/TableCellRenderer;
 javax/swing/JTable getColumnModel ()Ljavax/swing/table/TableColumnModel;
+javax/swing/JTable getDefaultRenderer (Ljava/lang/Class;)Ljavax/swing/table/TableCellRenderer;
 javax/swing/JTable getModel ()Ljavax/swing/table/TableModel;
 javax/swing/JTable getWidth ()I
+javax/swing/JTable setCellSelectionEnabled (Z)V
+javax/swing/JTable setColumnSelectionAllowed (Z)V
+javax/swing/JTable setDefaultRenderer (Ljava/lang/Class;Ljavax/swing/table/TableCellRenderer;)V
 javax/swing/JTable setFocusable (Z)V
+javax/swing/JTable setGridColor (Ljava/awt/Color;)V
 javax/swing/JTable setModel (Ljavax/swing/table/TableModel;)V
 javax/swing/JTable setRowHeight (I)V
 javax/swing/JTable setRowSelectionAllowed (Z)V
@@ -4277,6 +4293,7 @@ javax/swing/JTextArea setToolTipText (Ljava/lang/String;)V
 javax/swing/JTextArea setVisible (Z)V
 javax/swing/JTextArea setWrapStyleWord (Z)V
 javax/swing/JTextField "<init>" ()V
+javax/swing/JTextField "<init>" (I)V
 javax/swing/JTextField addActionListener (Ljava/awt/event/ActionListener;)V
 javax/swing/JTextField addFocusListener (Ljava/awt/event/FocusListener;)V
 javax/swing/JTextField addKeyListener (Ljava/awt/event/KeyListener;)V
@@ -4395,6 +4412,7 @@ javax/swing/SpinnerModel getValue ()Ljava/lang/Object;
 javax/swing/SpinnerModel setValue (Ljava/lang/Object;)V
 javax/swing/SpinnerNumberModel "<init>" (DDDD)V
 javax/swing/SpinnerNumberModel "<init>" (IIII)V
+javax/swing/SpinnerNumberModel "<init>" (Ljava/lang/Number;Ljava/lang/Comparable;Ljava/lang/Comparable;Ljava/lang/Number;)V
 javax/swing/SpinnerNumberModel setMaximum (Ljava/lang/Comparable;)V
 javax/swing/SpinnerNumberModel setMinimum (Ljava/lang/Comparable;)V
 javax/swing/SpinnerNumberModel setStepSize (Ljava/lang/Number;)V
@@ -4432,12 +4450,17 @@ javax/swing/border/LineBorder "<init>" (Ljava/awt/Color;)V
 javax/swing/border/LineBorder "<init>" (Ljava/awt/Color;I)V
 javax/swing/border/MatteBorder "<init>" (IIIILjava/awt/Color;)V
 javax/swing/border/MatteBorder getMatteColor ()Ljava/awt/Color;
+javax/swing/border/SoftBevelBorder "<init>" (I)V
+javax/swing/border/SoftBevelBorder paintBorder (Ljava/awt/Component;Ljava/awt/Graphics;IIII)V
+javax/swing/event/ChangeEvent "<init>" (Ljava/lang/Object;)V
 javax/swing/event/HyperlinkEvent getEventType ()Ljavax/swing/event/HyperlinkEvent$EventType;
 javax/swing/event/HyperlinkEvent getURL ()Ljava/net/URL;
 javax/swing/event/HyperlinkEvent$EventType ACTIVATED Ljavax/swing/event/HyperlinkEvent$EventType;
 javax/swing/event/ListDataEvent "<init>" (Ljava/lang/Object;III)V
 javax/swing/event/ListDataListener contentsChanged (Ljavax/swing/event/ListDataEvent;)V
+javax/swing/event/ListSelectionEvent "<init>" (Ljava/lang/Object;IIZ)V
 javax/swing/event/ListSelectionEvent getValueIsAdjusting ()Z
+javax/swing/event/PopupMenuEvent "<init>" (Ljava/lang/Object;)V
 javax/swing/event/TreeSelectionEvent getNewLeadSelectionPath ()Ljavax/swing/tree/TreePath;
 javax/swing/event/UndoableEditEvent getEdit ()Ljavax/swing/undo/UndoableEdit;
 javax/swing/filechooser/FileNameExtensionFilter "<init>" (Ljava/lang/String;[Ljava/lang/String;)V
@@ -4479,6 +4502,7 @@ javax/swing/table/AbstractTableModel widget Lnet/runelite/api/widgets/Widget;
 javax/swing/table/DefaultTableCellRenderer "<init>" ()V
 javax/swing/table/DefaultTableCellRenderer "<init>" (Lcom/slayerassistant/presentation/components/tabs/TableTab;)V
 javax/swing/table/DefaultTableCellRenderer getTableCellRendererComponent (Ljavax/swing/JTable;Ljava/lang/Object;ZZII)Ljava/awt/Component;
+javax/swing/table/DefaultTableCellRenderer setValue (Ljava/lang/Object;)V
 javax/swing/table/DefaultTableModel "<init>" (Lcom/slayerassistant/presentation/components/tabs/TableTab;[Ljava/lang/Object;I)V
 javax/swing/table/DefaultTableModel "<init>" ([Ljava/lang/Object;I)V
 javax/swing/table/DefaultTableModel addRow ([Ljava/lang/Object;)V

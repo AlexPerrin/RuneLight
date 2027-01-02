@@ -147,9 +147,10 @@ final class MenuPages {
             } else if (type == int.class || type == Integer.class) {
                 int v = now == null ? 0 : (Integer) now, min = i.getRange() == null ? 0 : i.getRange().min(), max = i.getRange() == null ? Integer.MAX_VALUE : i.getRange().max();
                 IntConsumer to = n -> m.setConfiguration(group, key, Math.max(min, Math.min(max, n)));
-                r.add(Row.button("-", () -> to.accept(v - 1)));
+                IntConsumer step = by -> { Integer at = (Integer) value(i); to.accept((int) Math.max(Integer.MIN_VALUE, Math.min(Integer.MAX_VALUE, (at == null ? 0L : at) + by))); };   // from what was typed just before it too
+                r.add(Row.button("-", () -> step.accept(-1)));
                 number(r, String.valueOf(v), s -> to.accept(Integer.parseInt(s)));
-                r.add(Row.button("+", () -> to.accept(v == Integer.MAX_VALUE ? v : v + 1)));
+                r.add(Row.button("+", () -> step.accept(1)));
             } else if (type == double.class || type == Double.class) {
                 number(r, String.valueOf(now), s -> m.setConfiguration(group, key, Double.parseDouble(s)));
             } else if (type == Color.class) {

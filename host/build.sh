@@ -98,6 +98,8 @@ cp "$OUT/convert/converter.jar" "$ROOT/host/plugins/hub/tried.txt" "$OUT/resourc
 # For tools/api-probe.sh: the commit this host was built from, and the host methods that reach native hooks.
 git -C "$ROOT" describe --always --dirty --abbrev=12 > "$OUT/resources/osrsrl-build.txt" 2>/dev/null || echo unknown > "$OUT/resources/osrsrl-build.txt"
 java -cp "$ASM" "$ROOT/host/gen/NativeCalls.java" "$OUT/classes" > "$OUT/resources/api-native.txt"
+# The methods of RuneLite's API that nothing of the host does, and those of java.awt and javax.swing that do nothing though a phone has need of them, for what the Hub's page says of a plugin (LinkScan).
+{ "$ROOT/host/plugins/hub/stubcheck.sh" --api; grep -vEf <(grep -v '^#' "$ROOT/host/gen/awt-needless.txt") "$OUT/headless/nothing.txt"; } > "$OUT/resources/api-missing.txt"
 (cd "$OUT/classes" && jar cf ../host-classes.jar .)
 
 # 4. Dex everything into one jar. Missing desktop-only classes (java.awt, Swing) only warn;
