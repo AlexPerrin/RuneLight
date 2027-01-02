@@ -27,8 +27,8 @@ java -cp "$CP" net.runelite.host.HubCheck "$OUT/work" "$OUT/hub"
 # What the page says a plugin lacks: a class of the desktop's, a method that the host is said not to do, and nothing of what it has.
 lacks() { "$ROOT/host/plugins/hub/stubcheck.sh" "$OUT"/hub/hub-test-"$1"_*.jar | grep "^L" | sort -u || true; }
 echo 'Lnet/runelite/client/ui/ClientToolbar;.addNavigation(Lnet/runelite/client/ui/NavigationButton;)V' > "$OUT/undone"
-said="$(lacks lacking)|$(lacks greeter)|$(lacks buttons)|$(UNDONE=$OUT/undone lacks buttons)"
-[[ $said == "Ljava/awt/Robot;|||$(cat "$OUT/undone")" ]] || { echo "  FAIL what a plugin lacks: $said"; exit 1; }
+said="$(lacks lacking)|$(lacks greeter)|$(lacks buttons)|$(lacks boats)|$(UNDONE=$OUT/undone lacks buttons)"
+[[ $said == "Ljava/awt/Robot;||||$(cat "$OUT/undone")" ]] || { echo "  FAIL what a plugin lacks: $said"; exit 1; }
 # What plugins do with Swing's parts is answered as the JDK answers it.
 mkdir "$OUT/swing"
 javac -nowarn -d "$OUT/swing" "$ROOT/host/plugins/hub/SwingCheck.java"

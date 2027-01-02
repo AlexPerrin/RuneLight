@@ -42,7 +42,7 @@ public final class HubCheck {
         Certificate ours = certificate(new FileInputStream(new File(hub, "signer.crt")));
         Certificate runelites = certificate(net.runelite.client.externalplugins.ExternalPluginClient.class.getResourceAsStream("externalplugins.crt"));
         HubList l = HubList.read(file, ours);
-        check("a signed list is read: " + l.all.size(), l.all.size() == 5);
+        check("a signed list is read: " + l.all.size(), l.all.size() == 6);
         HubList.Entry e = l.byName.get("hub-test-greeter");
         byte[] jar = Files.readAllBytes(new File(hub, e.name() + "_" + e.jar.getJarHash() + ".jar").toPath());
         check("the jar it names is the one", HubList.is(jar, e));
