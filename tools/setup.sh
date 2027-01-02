@@ -1,11 +1,11 @@
 #!/usr/bin/env bash
-# One-time setup of a clean clone: checks the toolchain, fetches the jars the plugin host and the plugins are built from and with
-# (tools/deps.txt: SHA-256, URL, and the directory of re/ it goes in where that is not runelite; each is verified) and
+# One-time setup of a clean clone: checks the toolchain, fetches apktool and the jars the plugin host and the plugins are built from and
+# with (tools/deps.txt: SHA-256, URL, and the directory of re/ it goes in where that is not runelite; each is verified) and
 # configures the native build in re/build.
 #   tools/setup.sh
 #   tools/setup.sh jars     the jars alone: what ./check runs, so that a row of tools/deps.txt is all a new version takes
 # Needs the official OSRS app pair (build 243.3; not distributed here) under re/ at the paths store.sha256 names and pins.
-# Environment (all optional, see tools/env.sh): ANDROID_SDK, ANDROID_NDK, APKTOOL_JAR, ADB.
+# Environment (all optional, see tools/env.sh): ANDROID_SDK, ANDROID_NDK, ADB.
 set -euo pipefail
 ROOT=$(cd "$(dirname "$0")/.." && pwd)
 cd "$ROOT"
@@ -29,7 +29,6 @@ fail=0
 need() { command -v "$1" >/dev/null 2>&1 || { echo "setup: missing '$1' ($2)" >&2; fail=1; }; }
 need java "JDK 17+"; need jar "JDK 17+"; need python3 "Python 3"; need curl curl; need unzip unzip; need zip zip
 need cmake "CMake 3.22+"; need ninja ninja; need keytool "JDK"; need zipalign "Android build-tools"; need apksigner "Android build-tools"
-[[ -f $APKTOOL_JAR ]] || { echo "setup: apktool not found at $APKTOOL_JAR (download apktool.jar from https://apktool.org, or set APKTOOL_JAR)" >&2; fail=1; }
 [[ -f $ANDROID_SDK/platforms/android-37.0/android.jar ]] || { echo "setup: Android SDK platform android-37.0 not found under $ANDROID_SDK (set ANDROID_SDK)" >&2; fail=1; }
 [[ -f $ANDROID_SDK/build-tools/36.0.0/lib/d8.jar ]] || { echo "setup: Android build-tools 36.0.0 not found under $ANDROID_SDK" >&2; fail=1; }
 NDK=${ANDROID_NDK:-${ANDROID_NDK_HOME:-}}

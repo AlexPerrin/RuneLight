@@ -20,3 +20,4 @@ bfb14cef748b364761115fa6756409c19fa668aa8c3647fa5590ed206ecf698f  https://repo1.
 e2b99c0d2fa39f69f27efb1c0016390713feb2f2e02d8ea7f1c36b780271598a  https://repo1.maven.org/maven2/org/jsoup/jsoup/1.13.1/jsoup-1.13.1.jar  hub-deps
 383b7c66966c42ee4913ec977a7b6573631866bddc5318ec4a6215b688dd0d6c  https://repo1.maven.org/maven2/org/tomlj/tomlj/1.1.1/tomlj-1.1.1.jar  hub-deps
 e06c6553c1ccc14d36052ec4b0fc6f13b808cf957b5b1dc3f61bf401996ada59  https://repo1.maven.org/maven2/org/antlr/antlr4-runtime/4.11.1/antlr4-runtime-4.11.1.jar  hub-deps
+dbf930b076c6b9be08d57c449cacefc3bdd6b71ebd59b3066fc0e1f5b14f9423  https://github.com/iBotPeaches/Apktool/releases/download/v3.0.3/apktool_3.0.3.jar  tools

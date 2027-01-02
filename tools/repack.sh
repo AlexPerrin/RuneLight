@@ -24,7 +24,8 @@ ROOT=$(cd "$(dirname "$0")/.." && pwd)
 RE=$ROOT/re
 OUT=$RE/out
 . "$ROOT/tools/env.sh"
-APKTOOL="java -jar $APKTOOL_JAR"
+. "$ROOT/tools/jars.sh"
+APKTOOL_JAR=$(jar_of apktool)
 HOOK_SO=$RE/build/libosrsrl.so
 KEYSTORE=$RE/debug.keystore
 KS_PASS=android
@@ -44,7 +45,7 @@ mkdir -p "$OUT"
 # 1. Decode classes and resources (the manifest must be text for the telemetry switches; LOCAL_AUTH
 #    also edits the network security config).
 rm -rf "$RE/apk/base"
-$APKTOOL d -q -f "$BASE_APK" -o "$RE/apk/base"
+java -jar "$APKTOOL_JAR" d -q -f "$BASE_APK" -o "$RE/apk/base"
 if [[ -n ${LOCAL_AUTH:-} ]]; then
     python3 -I "$ROOT/tools/patch_local_auth.py" "$RE/apk/base"
 fi
@@ -117,7 +118,7 @@ if "requiredSplitTypes" in s or "splits.required" in s or "isSplitRequired" in s
 open(p, "w").write(s)
 print("single: removed %d split-required attributes/meta-data" % n)
 EOF
-$APKTOOL b -q "$RE/apk/base" -o "$OUT/base-unsigned.apk"
+java -jar "$APKTOOL_JAR" b -q "$RE/apk/base" -o "$OUT/base-unsigned.apk"
 
 # 3. The game library: consent sync URLs zeroed in every build (patch_telemetry.py --native, so the
 #    app never posts to account.jagex.com), then optionally retargeted at the test server.

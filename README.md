@@ -59,12 +59,12 @@ build the app yourself.
 
 ### Build it
 
-Install JDK 17 or newer, Python 3, CMake, Ninja, [apktool](https://apktool.org), and the Android NDK (r27) and SDK (platform
+Install JDK 17 or newer, Python 3, CMake, Ninja, and the Android NDK (r27) and SDK (platform
 `android-37.0`, build-tools `36.0.0`). You also supply the official app, build 243.3: put its two APKs under `re/` at the paths
 in [`store.sha256`](store.sha256), which also pins their checksums.
 
 ```sh
-tools/setup.sh          # once: checks the tools and fetches the pinned libraries
+tools/setup.sh          # once: checks the tools and fetches the pinned libraries and apktool
 host/build.sh           # the plugin host
 ninja -C re/build       # the native library
 ```
