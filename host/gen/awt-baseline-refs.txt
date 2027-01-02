@@ -828,6 +828,7 @@ javax/swing/AbstractButton getRolloverSelectedIcon ()Ljavax/swing/Icon;
 javax/swing/AbstractButton isRolloverEnabled ()Z
 javax/swing/AbstractButton isSelected ()Z
 javax/swing/AbstractButton putClientProperty (Ljava/lang/Object;Ljava/lang/Object;)V
+javax/swing/AbstractButton setActionCommand (Ljava/lang/String;)V
 javax/swing/AbstractButton setToolTipText (Ljava/lang/String;)V
 javax/swing/ActionMap put (Ljava/lang/Object;Ljavax/swing/Action;)V
 javax/swing/BorderFactory createCompoundBorder (Ljavax/swing/border/Border;Ljavax/swing/border/Border;)Ljavax/swing/border/CompoundBorder;

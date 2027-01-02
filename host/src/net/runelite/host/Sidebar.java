@@ -323,7 +323,7 @@ final class Sidebar {
         }
         if (enter && field instanceof javax.swing.JTextField)
             for (java.awt.event.ActionListener l : ((javax.swing.JTextField) field).getActionListeners())
-                l.actionPerformed(new java.awt.event.ActionEvent());
+                l.actionPerformed(action(field, text));
     }
 
     @SuppressWarnings("unchecked")
@@ -340,6 +340,10 @@ final class Sidebar {
             }
         }
         return java.util.Collections.emptyList();
+    }
+
+    private static java.awt.event.ActionEvent action(Component of, String command) {
+        return new java.awt.event.ActionEvent(of, java.awt.event.ActionEvent.ACTION_PERFORMED, command, System.currentTimeMillis(), 0);
     }
 
     /** EDT: a tap on what stands for that component. */
@@ -359,7 +363,7 @@ final class Sidebar {
             AbstractButton b = (AbstractButton) c;
             if (b instanceof JToggleButton) b.setSelected(!b.isSelected());
             java.awt.event.ActionListener[] al = b.getActionListeners();
-            for (java.awt.event.ActionListener l : al) l.actionPerformed(new java.awt.event.ActionEvent());
+            for (java.awt.event.ActionListener l : al) l.actionPerformed(action(b, b.getActionCommand()));
             // Buttons driven by mouse listeners only (ConfigPanel's colour button) fall through.
             if (al.length > 0 || b.getMouseListeners().length == 0) return;
         }
@@ -395,7 +399,7 @@ final class Sidebar {
             }
         if (items.isEmpty()) return;
         open(new MenuPages.Choice(page.title, labels, -1, which -> {
-            for (java.awt.event.ActionListener l : items.get(which).getActionListeners()) l.actionPerformed(new java.awt.event.ActionEvent());
+            for (java.awt.event.ActionListener l : items.get(which).getActionListeners()) l.actionPerformed(action(items.get(which), items.get(which).getActionCommand()));
         }, page));
     }
 

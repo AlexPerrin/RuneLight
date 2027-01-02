@@ -24,3 +24,8 @@ CP=$OUT/classes:$ROOT/re/host/classes:$ROOT/re/host/resources:$(IFS=:; echo "${H
 javac -nowarn -cp "$CP" -d "$OUT/classes" "$ROOT/host/plugins/hub/HubCheck.java"
 "$ROOT/host/plugins/hub/test/build.sh" "$OUT/hub"
 java -cp "$CP" net.runelite.host.HubCheck "$OUT/work" "$OUT/hub"
+# What the page says a plugin lacks: a class of the desktop's, a method that the host is said not to do, and nothing of what it has.
+lacks() { "$ROOT/host/plugins/hub/stubcheck.sh" "$OUT"/hub/hub-test-"$1"_*.jar | tail -n +2; }
+echo 'Lnet/runelite/client/ui/ClientToolbar;.addNavigation(Lnet/runelite/client/ui/NavigationButton;)V' > "$OUT/undone"
+said="$(lacks lacking)|$(lacks greeter)|$(lacks buttons)|$(UNDONE=$OUT/undone lacks buttons)"
+[[ $said == "Ljava/awt/Robot;|||$(cat "$OUT/undone")" ]] || { echo "  FAIL what a plugin lacks: $said"; exit 1; }

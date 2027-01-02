@@ -126,7 +126,7 @@ public final class NetScan {
         return out;
     }
 
-    private static String string(byte[] dex, ByteBuffer b, int strings, int index) {
+    static String string(byte[] dex, ByteBuffer b, int strings, int index) {
         int from = b.getInt(strings + 4 * index);
         while (dex[from++] < 0) { }   // its length, a uleb128
         int to = from;
