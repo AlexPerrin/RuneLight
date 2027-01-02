@@ -16,6 +16,7 @@ import java.security.cert.Certificate;
 import java.security.cert.CertificateFactory;
 import java.util.Collections;
 import java.util.Properties;
+import net.runelite.client.eventbus.EventBus;
 import net.runelite.client.plugins.Plugin;
 
 /** The test hub-check.sh runs, on the app's own code: args[0] a directory to work in, args[1] the developer tools' little Hub (host/plugins/hub/test/build.sh). */
@@ -63,7 +64,7 @@ public final class HubCheck {
     /** A plugin that was removed is gone from the host's injector and its Gson, what they share stays, and the other plugin goes on. */
     private static void removed(File hub) throws Exception {
         com.google.gson.Gson gson = net.runelite.http.api.RuneLiteAPI.GSON;
-        Injector host = Guice.createInjector(b -> b.bind(com.google.gson.Gson.class).toInstance(gson));
+        Injector host = Guice.createInjector(b -> { b.bind(com.google.gson.Gson.class).toInstance(gson); b.bind(EventBus.class).toInstance(new EventBus()); });
         Shared shared = host.getInstance(Shared.class);
         File jar = null;
         for (File f : hub.listFiles()) if (f.getName().startsWith("hub-test-greeter_")) jar = f;
@@ -95,10 +96,7 @@ public final class HubCheck {
         start.setAccessible(true);
         start.invoke(plugin);
         if (to != null) to[0] = own;
-        if (forget) {
-            com.google.inject.internal.Forget.jar(loader, Collections.singleton(own), host);
-            com.google.inject.internal.Forget.jar(loader, net.runelite.http.api.RuneLiteAPI.GSON);
-        }
+        if (forget) Hub.forget(loader, Collections.singleton(own), host);
         return new WeakReference<>(loader);
     }
 

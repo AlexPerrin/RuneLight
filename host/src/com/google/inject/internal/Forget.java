@@ -3,6 +3,8 @@ package com.google.inject.internal;
 import com.google.common.cache.Cache;
 import com.google.inject.Injector;
 import com.google.inject.Key;
+import com.google.inject.TypeLiteral;
+import com.google.inject.spi.InjectionPoint;
 import java.lang.reflect.Field;
 import java.lang.reflect.Method;
 import java.lang.reflect.ParameterizedType;
@@ -24,12 +26,10 @@ public final class Forget {
     public static void jar(ClassLoader jar, Collection<Injector> plugins, Injector host) throws ReflectiveOperationException {
         InjectorImpl in = (InjectorImpl) host;
         synchronized (in.state.lock()) {
-            for (BindingImpl<?> b : new ArrayList<>(in.jitBindings.values())) {
-                if (!of(b.getKey(), jar)) continue;
-                in.jitBindings.remove(b.getKey());
-                in.membersInjectorStore.remove(b.getKey().getTypeLiteral());
-                if (b instanceof ConstructorBindingImpl) in.constructors.remove(((ConstructorBindingImpl<?>) b).getInternalConstructor());
-            }
+            in.jitBindings.keySet().removeIf(k -> of(k, jar));
+            // These two keep what failed as well: a class that needs what only its plugin binds is tried here first.
+            for (Object k : made(in.constructors)) if (of(((InjectionPoint) k).getDeclaringType().getType(), jar)) in.constructors.remove((InjectionPoint) k);
+            for (Object k : made(in.membersInjectorStore)) if (of(((TypeLiteral<?>) k).getType(), jar)) in.membersInjectorStore.remove((TypeLiteral<?>) k);
             // Not its own remove(binding): that looks for the binding in a map of KeyBinding, and finds none.
             Set<?> heard = ((Cache<?, ?>) field(in.provisionListenerStore, "cache")).asMap().keySet();
             for (Object k : new ArrayList<>(heard)) if (of((Key<?>) field(k, "key"), jar)) heard.remove(k);
@@ -52,8 +52,16 @@ public final class Forget {
         ((Map<?, ?>) field(shared, "typeTokenCache")).keySet().removeIf(t -> of(((com.google.gson.reflect.TypeToken<?>) t).getType(), jar));
     }
 
-    private static Object field(Object of, String name) throws ReflectiveOperationException {
-        Field f = of.getClass().getDeclaredField(name);
+    /** The keys of one of Guice's stores, those that failed among them. */
+    private static Collection<?> made(Object store) throws ReflectiveOperationException {
+        Cache<?, ?> all = (Cache<?, ?>) field(FailableCache.class, field(store, "cache"), "delegate");
+        return new ArrayList<>(all.asMap().keySet());
+    }
+
+    private static Object field(Object of, String name) throws ReflectiveOperationException { return field(of.getClass(), of, name); }
+
+    private static Object field(Class<?> in, Object of, String name) throws ReflectiveOperationException {
+        Field f = in.getDeclaredField(name);
         f.setAccessible(true);
         return f.get(of);
     }

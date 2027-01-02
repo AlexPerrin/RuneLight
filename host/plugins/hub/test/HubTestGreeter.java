@@ -5,6 +5,8 @@ import com.google.inject.Injector;
 import com.google.inject.Provides;
 import javax.inject.Inject;
 import javax.inject.Singleton;
+import net.runelite.api.events.GameTick;
+import net.runelite.client.eventbus.EventBus;
 import net.runelite.client.plugins.Plugin;
 import net.runelite.client.plugins.PluginDescriptor;
 
@@ -15,16 +17,20 @@ public class HubTestGreeter extends Plugin {
     interface Voice {}
     static class Place { final String name; Place(String name) { this.name = name; } }
 
+    static class Speaker { @Inject Place from; @Inject Speaker(Place from) {} }
+
     static Injector kept;
     @Inject private Words words;
     @Inject private Gson gson;
+    @Inject private EventBus events;
     @com.google.inject.Inject(optional = true) private Voice voice;
 
     @Provides Place place() { return new Place("version VERSION"); }
 
     @Override protected void startUp() {
         kept = injector;
+        events.register(GameTick.class, t -> words.hello = "hello", 0);   // and never taken back
         words.hello = gson.fromJson("{\"hello\":\"hello\"}", Words.class).hello;
-        org.slf4j.LoggerFactory.getLogger(getClass()).info("{} from {}", words.hello, injector.getInstance(Place.class).name);
+        org.slf4j.LoggerFactory.getLogger(getClass()).info("{} from {}", words.hello, injector.getInstance(Speaker.class).from.name);
     }
 }

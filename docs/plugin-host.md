@@ -299,8 +299,9 @@ thread alone, as on desktop; on the app's main thread the app ends and the plugi
 **A plugin that is removed or updated** leaves nothing of the host's that holds its class loader, and with it all it had in memory. Guice
 makes a class that no module binds in the host's own injector, the topmost that can, and keeps it there, with the names a plugin's injector
 binds; so two plugins share one `@Singleton`, and so a plugin's classes cannot be kept in its own injector without a second one of each of
-RuneLite's. `Forget` takes a jar's classes out of both, and out of the Gson that all plugins share, as `Hub.stop` ends. What the plugin itself
-registered in RuneLite's services and does not take back in its `shutDown` stays, as on desktop. The devtools' `app_memory` counts the plugins
+RuneLite's. `Forget` takes a jar's classes out of both, and out of the Gson that all plugins share, as `Hub.stop` ends, and the event bus drops
+its subscribers. What else the plugin registered in RuneLite's services and does not take back in its `shutDown` stays, as on desktop: a
+highlighter of NpcOverlayService (Hunter Rumours), a layout of LayoutManager (Bank Tag Layouts). The devtools' `app_memory` counts the plugins
 that are held though they do not run.
 
 `host/plugins/hub/tried.txt` has the Hub plugins that were tried in this app (the table above); the page says of every other that it was not.

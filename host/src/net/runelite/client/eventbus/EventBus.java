@@ -105,6 +105,13 @@ public class EventBus {
         publish(next);
     }
 
+    /** Host: no event for an object of that jar's any more, also where its plugin forgot to say so. */
+    public synchronized void unregisterAll(ClassLoader jar) {
+        Map<Class<?>, List<Subscriber>> next = copy();
+        for (List<Subscriber> list : next.values()) list.removeIf(s -> s.object.getClass().getClassLoader() == jar);
+        publish(next);
+    }
+
     public void post(Object event) { post(event.getClass(), event); }
 
     /** Posts to that class's subscribers: for the host's own subclass of an event. */

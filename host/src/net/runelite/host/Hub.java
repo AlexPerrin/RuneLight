@@ -224,13 +224,19 @@ final class Hub {
         }
         p.plugins = Collections.emptyList();
         if (p.loader != null) try {
-            com.google.inject.internal.Forget.jar(p.loader, made, net.runelite.client.RuneLite.getInjector());
-            com.google.inject.internal.Forget.jar(p.loader, net.runelite.http.api.RuneLiteAPI.GSON);
+            forget(p.loader, made, net.runelite.client.RuneLite.getInjector());
         } catch (ReflectiveOperationException | RuntimeException e) {
             Log.e(TAG, "hub: " + p.name + " stays in memory", e);
         }
         p.reached.clear();
         running.remove(p.name);
+    }
+
+    /** Nothing of the host's holds that jar any more. made: the injectors of its plugins, which are stopped. */
+    static void forget(ClassLoader jar, Collection<com.google.inject.Injector> made, com.google.inject.Injector host) throws ReflectiveOperationException {
+        host.getInstance(net.runelite.client.eventbus.EventBus.class).unregisterAll(jar);
+        com.google.inject.internal.Forget.jar(jar, made, host);
+        com.google.inject.internal.Forget.jar(jar, net.runelite.http.api.RuneLiteAPI.GSON);
     }
 
     /**
