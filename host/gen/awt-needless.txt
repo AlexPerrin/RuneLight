@@ -18,6 +18,8 @@
 ;\.(requestFocus|requestFocusInWindow|hasFocus|transferFocus|registerKeyboardAction|scrollRectToVisible|select|selectAll|commitEdit)\(
 ^Ljavax/swing/(ActionMap|InputMap|KeyStroke);
 ;\.getInputMap\(
+# Where the pointer is, which plugins ask to open a menu or a window beside it: the app shows those as pages of its menu
+^Ljava/awt/(MouseInfo|PointerInfo);
 # A window to belong to, and what it is in front of
 ;\.(windowForComponent|getWindowAncestor|getGraphicsConfiguration|toFront|dispose|isDisplayable)\(
 # What is told is told; no more is to come

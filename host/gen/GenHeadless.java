@@ -474,6 +474,7 @@ public class GenHeadless {
             // JTabbedPane: tab titles/icons/tips/components by index (the sidebar shows the headers and the selected tab).
             if (c == javax.swing.JTabbedPane.class)
                 sb.append(in).append("public final java.util.List __tabTitles = new java.util.ArrayList(), __tabIcons = new java.util.ArrayList(), __tabTips = new java.util.ArrayList(), __tabComps = new java.util.ArrayList();\n");
+            if (c == javax.swing.JSpinner.DefaultEditor.class) sb.append(in).append("private javax.swing.JFormattedTextField __field;\n");
             if (c == java.awt.Component.class)
                 sb.append(in).append("java.awt.Container __parent;\n")
                   .append(in).append("/** Host: the menu shows this panel. */\n")
@@ -767,6 +768,7 @@ public class GenHeadless {
         // Skill Calculator casts the editor to DefaultEditor for its text field.
         if (c == javax.swing.JSpinner.class && n.equals("getEditor") && ps.length == 0 && props.containsKey("Editor"))
             return "if (!__EditorSet) { __Editor = new javax.swing.JSpinner.DefaultEditor(); __EditorSet = true; } return (javax.swing.JComponent) __Editor;";
+        if (c == javax.swing.JSpinner.DefaultEditor.class && n.equals("getTextField") && ps.length == 0) return "if (__field == null) __field = new javax.swing.JFormattedTextField(); return __field;";
         // Documents hold their text: Notes saves Document.getText(0, getLength()) on focus loss.
         if (javax.swing.text.AbstractDocument.class.isAssignableFrom(c) && generate.contains(javax.swing.text.AbstractDocument.class)) {
             boolean base = c == javax.swing.text.AbstractDocument.class;
