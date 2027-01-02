@@ -411,28 +411,6 @@ bool clan_channel(int which, ChatChannel& out) {
     return true;
 }
 
-// Instances (REBUILD_REGION). The scene loader manager is *(Client+0x4868) (passed to both rebuild
-// handlers from the packet dispatcher, 0x442610). REBUILD_REGION (0x555510) sets byte +0x54dd to 1,
-// both normal rebuild paths (0x5551dc, 0x5555xx) clear it. The region parser (0x5580e4) fills
-// [4 levels][13 x][13 z] entries of 16 bytes at manager +0x38: int zoneX (ref >> 14 & 1023), zoneZ
-// (ref >> 3 & 2047), level (ref >> 24 & 3), rotation (ref >> 1 & 3); absent zones are all -1.
-// The array is not cleared by a normal rebuild (desktop keeps stale chunks too).
-// A world entity's view has a loader of its own, by its id (kViewLoaders); REBUILD_WORLDENTITY (s2c 35, Ghidra 0x5f5f28)
-// always builds it of such zones, over as many as the view is large, without that byte.
-bool instance_templates(int view, bool& instanced, int32_t out[4 * 13 * 13]) {
-    uintptr_t c = client();
-    if (!c) return false;
-    if (view && !world_view(view)) return false;
-    uintptr_t mgr = read_at<uintptr_t>(view ? c + kViewLoaders + 8 * static_cast<uintptr_t>(view) : c + 0x48b8);
-    if (!mgr) return false;
-    instanced = view || read_at<uint8_t>(mgr + 0x54dd) != 0;
-    for (int i = 0; i < 4 * 13 * 13; i++) {
-        const uintptr_t e = mgr + 0x38 + 16 * static_cast<uintptr_t>(i);
-        int32_t x = read_at<int32_t>(e), z = read_at<int32_t>(e + 4), lvl = read_at<int32_t>(e + 8), rot = read_at<int32_t>(e + 12);
-        out[i] = (x < 0 || z < 0 || lvl < 0 || rot < 0) ? -1 : (lvl << 24 | x << 14 | z << 3 | rot << 1);
-    }
-    return true;
-}
 int weight() { uintptr_t c = client(); return c ? read_at<int16_t>(c + 0x33fc) : 0; }
 int run_energy() { uintptr_t c = client(); return c ? read_at<int32_t>(c + 0x33f8) : 0; }
 
@@ -607,6 +585,29 @@ std::vector<uintptr_t> world_views() {
     return out;
 }
 }  // namespace
+
+// Instances (REBUILD_REGION). The scene loader manager is *(Client+0x4868) (passed to both rebuild
+// handlers from the packet dispatcher, 0x442610). REBUILD_REGION (0x555510) sets byte +0x54dd to 1,
+// both normal rebuild paths (0x5551dc, 0x5555xx) clear it. The region parser (0x5580e4) fills
+// [4 levels][13 x][13 z] entries of 16 bytes at manager +0x38: int zoneX (ref >> 14 & 1023), zoneZ
+// (ref >> 3 & 2047), level (ref >> 24 & 3), rotation (ref >> 1 & 3); absent zones are all -1.
+// The array is not cleared by a normal rebuild (desktop keeps stale chunks too).
+// A world entity's view has a loader of its own, by its id (kViewLoaders); REBUILD_WORLDENTITY (s2c 35, Ghidra 0x5f5f28)
+// always builds it of such zones, over as many as the view is large, without that byte.
+bool instance_templates(int view, bool& instanced, int32_t out[4 * 13 * 13]) {
+    uintptr_t c = client();
+    if (!c) return false;
+    if (view && !world_view(view)) return false;
+    uintptr_t mgr = read_at<uintptr_t>(view ? c + kViewLoaders + 8 * static_cast<uintptr_t>(view) : c + 0x48b8);
+    if (!mgr) return false;
+    instanced = view || read_at<uint8_t>(mgr + 0x54dd) != 0;
+    for (int i = 0; i < 4 * 13 * 13; i++) {
+        const uintptr_t e = mgr + 0x38 + 16 * static_cast<uintptr_t>(i);
+        int32_t x = read_at<int32_t>(e), z = read_at<int32_t>(e + 4), lvl = read_at<int32_t>(e + 8), rot = read_at<int32_t>(e + 12);
+        out[i] = (x < 0 || z < 0 || lvl < 0 || rot < 0) ? -1 : (lvl << 24 | x << 14 | z << 3 | rot << 1);
+    }
+    return true;
+}
 
 // Client varcs (Client +0x417b68 → store): sorted vector at +0x48/+0x50 of 0x30-byte entries
 // {int id; variant at +8 (int, or 24-byte string); u32 type at +0x28: 1 int, 2 string, 4 object}
