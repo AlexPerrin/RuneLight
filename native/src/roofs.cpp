@@ -113,10 +113,10 @@ void hook_draw(uintptr_t scene, uintptr_t renderer, int cam_x, int height, int c
                 g_raised.emplace_back(level, *level);
                 *level = planes;
             }
-    // A wall that is not drawn hides nothing: of the levels over the player's none is taken to.
+    // A wall that is not drawn hides nothing: with a roof left out, only the walls of the player's plane and below are taken to.
     auto* occluders = reinterpret_cast<int32_t*>(scene + kOccluderLevel);
     int32_t before = *occluders;
-    *occluders = plane;
+    *occluders = g_hidden.empty() ? planes - 1 : plane;
     g_draw(scene, renderer, cam_x, height, cam_y, pitch, yaw, planes - 1, cycle);
     *occluders = before;
     for (auto [level, was] : g_raised) *level = was;
