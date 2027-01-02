@@ -659,6 +659,26 @@ public final class Host {
         bus.post(new net.runelite.api.events.WorldViewLoaded(client.getTopLevelWorldView()));
     }
 
+    /** The scene, by its number and its base, the last PreMapLoad was posted for. */
+    private static int preparedLoad;
+    private static long preparedBase;
+
+    /**
+     * Posts PreMapLoad for a scene the game has built, in the cycle it can be read. Desktop posts it before the scene's objects are there, for a
+     * plugin to change the map's settings; the host's copy of them is taken here and is the plugin's to change until the next scene.
+     */
+    private static void postPreMapLoad(EventBus bus) {
+        AndroidWorldView wv = worldView;
+        if (wv == null || client.getGameState() != GameState.LOGGED_IN || client.getTopLevelWorldView() == null) return;
+        int load = Native.sceneLoads();
+        long base = ((long) wv.getBaseX() << 32) | (wv.getBaseY() & 0xffffffffL);
+        if (base == 0 || load == preparedLoad && base == preparedBase) return;
+        preparedLoad = load;
+        preparedBase = base;
+        wv.sceneLoaded();
+        bus.post(new net.runelite.api.events.PreMapLoad(wv, wv.getScene()));
+    }
+
     /** Game thread, an entry was picked: MenuOptionClicked, then the widget's Java onOp listener. True when the game is not to run the entry. */
     static boolean menuOptionClicked(AndroidMenuEntry entry) {
         net.runelite.api.events.MenuOptionClicked e = new net.runelite.api.events.MenuOptionClicked(entry);
@@ -672,6 +692,7 @@ public final class Host {
             case CLIENT_TICK:
                 cycleStamp++;
                 if (client instanceof AndroidClient) ((AndroidClient) client).readCamera();
+                postPreMapLoad(bus);
                 AndroidWidget.reapplyHidden();
                 if (client instanceof AndroidClient) {
                     ((AndroidClient) client).syncModIcons();
@@ -946,7 +967,8 @@ public final class Host {
                 // Remember the menu's tile for entries that run after the menu closes.
                 try {
                     net.runelite.api.WorldView wv = client.getTopLevelWorldView();
-                    if (wv != null) wv.getSelectedSceneTile();
+                    net.runelite.api.Tile t = wv != null ? wv.getSelectedSceneTile() : null;
+                    Native.setHoveredTile(t != null ? t.getSceneLocation().getX() : -1, t != null ? t.getSceneLocation().getY() : -1);
                 } catch (RuntimeException ignored) { }
                 // The game builds the whole menu at once; RuneLite posts MenuEntryAdded as each entry
                 // is inserted (bottom first), so post them now in that order, then PostMenuSort as on

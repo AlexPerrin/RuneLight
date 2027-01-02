@@ -408,6 +408,16 @@ final class Native {
     static native int[] sceneTerrain(int what, int plane, int x, int y);
     /** what 0: scene field (0 draw distance, 1 min level); 1: field of the tile paint at ptr (0 sw .. 3 nw, 4 texture, 5 rgb). Client thread. */
     static native boolean sceneSet(int what, int plane, int x, int y, long ptr, int field, int value);
+    /** What roofs the scene's draw leaves out (RoofRemovalPlugin's bits: 1 player, 2 hovered, 4 destination, 8 between); 0: as the game does. */
+    static native void setRoofRemovalMode(int mode);
+    /** The scene's roofs, [plane][x][y] of 4 x 104 x 104: a roof's number or 0, with 1 << 30 where the map marks the tile; client thread. */
+    static native void setRoofs(int[] cells);
+    /** The scene tile the menu that opens is for, or -1, -1; client thread. */
+    static native void setHoveredTile(int x, int y);
+    /** How often the game has built the top scene; client thread. */
+    static native int sceneLoads();
+    /** Whether the last frame drew anything over the player's plane at a scene tile; client thread. */
+    static native boolean roofDrawn(int x, int y);
     /** Ambient (loc) sounds: per entry obj low, obj high, sound id, plane, n, n background ids; client thread. */
     static native int[] ambientSounds();
     /** The server's ambient sound: its id, n, n looping sound ids, then per random sound n and n ids; null for none. Client thread. */

@@ -25,6 +25,7 @@
 #include "inline_hook.h"
 #include "log.h"
 #include "overlay.h"
+#include "roofs.h"
 
 namespace game {
 void install_message_hook();
@@ -200,6 +201,7 @@ bool init() {
             LOGI("game: build %s recognised", b.name);
             install_message_hook();
             install_scene_load_hook();
+            roofs::install(g_base);
             install_minimap_hook();
             install_minimap_click_hook();
             install_fire_hook();
@@ -4791,6 +4793,7 @@ void hook_scene_load(uintptr_t scene, uintptr_t map, uint64_t a, int b, int c, i
         copy_map<uint16_t>(0, g_map[0]);
         copy_map<uint16_t>(1, g_map[1]);
         copy_map<uint8_t>(2, g_map[2]);
+        if (plane == 0) roofs::scene_loaded();
     }
     if (plane == 0) LOGI("scene load: map arrays %s (%zu values)", map == g_base + kMapData && scene == top_scene() ? "copied" : "skipped", g_map[0].size());
     g_scene_load(scene, map, a, b, c, plane);
@@ -4801,6 +4804,8 @@ void push_ptr(std::vector<int32_t>& out, uintptr_t p) {
     out.push_back(static_cast<int32_t>(static_cast<uint64_t>(p) >> 32));
 }
 }  // namespace
+
+uintptr_t scene_address() { return top_scene(); }
 
 bool scene_terrain(int what, int plane, int x, int y, std::vector<int32_t>& out) {
     out.clear();

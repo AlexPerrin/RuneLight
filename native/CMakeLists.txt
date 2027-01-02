@@ -25,6 +25,7 @@ add_library(osrsrl SHARED
     src/npc_probe.cpp
     src/friends_probe.cpp
     src/draw_hide.cpp
+    src/roofs.cpp
     src/frame_capture.cpp
     src/crash_log.cpp
     src/script_stubs.S

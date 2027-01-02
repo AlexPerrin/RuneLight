@@ -1,0 +1,26 @@
+--- a/README.md
++++ b/README.md
+@@ -274,6 +274,7 @@
+ | `get_spawn_history` | NPC spawn/despawn/transform events — boss phase changes, respawn verification |
+ | `get_loot_history` | Ground-item spawned/despawned events — deterministic drop-table evidence |
+ | `get_overhead_history` | NPC/player overhead text events — phase-change announcements |
++| `roof_at` | Mobile: whether the game draws what is over the player's plane at a tile, a roof or a floor |
+ | `get_interface_history` | Interface group opened/closed/unloaded events — proves the server opened a screen |
+ | `get_action_history` | Audit trail of menu options the client invoked (option, target, MenuAction type, params) — what the server actually received |
+ | `get_object_history` | Scene object lifecycle: spawned/despawned for game/wall/decorative/ground objects — arena objects, toggling doors |
+--- a/src/main/java/com/openrune/devtools/McpTools.java
++++ b/src/main/java/com/openrune/devtools/McpTools.java
+@@ -1085,6 +1085,13 @@
+ 				"targetItemName", "string", "Use on this inventory item name")),
+ 			args -> useItem(args));
+ 
++		register("roof_at",
++			"Read from the mobile's own draw whether a frame made after this call has something over the player's plane at a world tile of the scene. under: the map marks the tile as under a roof. drawn: what is over it is drawn. roof: RuneLite's number for that roof, 0 for none or not built. Mobile only.",
++			schema(props(
++				"x", "integer", "World x",
++				"y", "integer", "World y"), "x", "y"),
++			args -> textResult(devScreen("roof", args.get("x").getAsInt(), args.get("y").getAsInt())));
++
+ 		register("compare_screenshot",
+ 			"Screenshot diffing for rendering regressions: first call with a label stores the region as the baseline; later calls diff against it and report changedPixels, percent and a bounding box. Same crop args as screenshot (componentId/childIndex, interfaceId, or x/y/width/height - defaults to full canvas). thresholdPct makes 'match' a pass/fail gate.",
+ 			schema(props(

@@ -491,6 +491,25 @@ final class DevScreen {
             .put("used", (r.totalMemory() - r.freeMemory()) >> 20).put("limit", r.maxMemory() >> 20).toString();
     }
 
+    /** roof_at: under: the map marks that tile as roofed on the player's plane; drawn: a frame made after the call has something over that plane there. */
+    static String roof(int worldX, int worldY) throws Exception {
+        final int[] from = {-1};
+        FutureTask<String> read = new FutureTask<>(() -> {
+            net.runelite.api.WorldView wv = Host.client().getTopLevelWorldView();
+            int x = worldX - wv.getBaseX(), y = worldY - wv.getBaseY(), plane = wv.getPlane();
+            if (x < 0 || y < 0 || x >= wv.getSizeX() || y >= wv.getSizeY()) throw new IllegalArgumentException("not in the scene");
+            return new JSONObject().put("plane", plane).put("under", (wv.getTileSettings()[plane][x][y] & 4) != 0).put("drawn", Native.roofDrawn(x, y))
+                .put("roof", wv.getScene().getRoofs()[plane][x + 40][y + 40]).toString();
+        });
+        Host.invokeUntil(() -> {
+            if (from[0] < 0) from[0] = Host.frame;
+            if (Host.frame < from[0] + 2) return false;   // the one after the next began, so the next is whole
+            read.run();
+            return true;
+        });
+        return read.get();
+    }
+
     /** wait_for's hub. */
     static String hubState() throws Exception { return new JSONObject().put("state", Hub.state().name().toLowerCase(java.util.Locale.ROOT)).toString(); }
 

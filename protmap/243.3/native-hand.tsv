@@ -104,3 +104,12 @@ npc_probe.cpp:56	0x1fc	off	0x1fc	objdump: 0x6f6b54 str w27, [x8, #0x1fc] as the 
 npc_probe.cpp:56	0x200	off	0x200	objdump: 0x6f6b5c str w24, [x8, #0x200], the y
 game.cpp	kFootprintSlot	off	0xd0	Ghidra 0x56bb80, 0x53f5cc: the slot of the Npc and Player vtables (0x45f1c0, 0x43f7a4) whose square the ground height under the actor is taken over
 game.cpp	kTileHeight	text	0x4c02c4	Ghidra 0x5c02c4: what 0x53f5cc takes an actor's ground from: the faces of the tile's model (+0x130, +0x128), else between its corners, less the ground decoration's +0x134
+roofs.cpp	kSceneDraw	text	0x6fabf0	Ghidra 0x7fabf0: the scene's draw, called at 0x45c220 and 0x45c298 by the viewport 0x45a748 with the camera, its angles and the highest level to draw
+roofs.cpp	kSceneDrawCode	code	{0xd10343ff, 0xa9077bfd, 0xa9086ffc, 0xa90967fa}	read at 0x6fabf0
+roofs.cpp	kZoneRenderer	data	0x1ddcc30	Ghidra 0x7fabf0: the byte that sends the draw to the experimental renderer's batches; set from Client +0x4771
+roofs.cpp	kPlanes	off	0x944	with game.cpp's: the scene's planes
+roofs.cpp	kSizeX	off	0x948	with game.cpp's
+roofs.cpp	kSizeY	off	0x94c	with game.cpp's
+roofs.cpp	kTiles	off	0x968	with game.cpp's: 0x10 a tile, Tile* at +8
+roofs.cpp	kTileLevel	off	0x14c	Ghidra 0x7fabf0: compared with the highest level to draw; written by 0x6f5d40(scene, plane, x, y, level)
+roofs.cpp	kOccluderLevel	off	0x42c	Ghidra 0x7fc00c writes the highest level there; read at 0x6face0 and 0x6fb21c alone, as the index of the occluders' lists +0x840 and +0x878

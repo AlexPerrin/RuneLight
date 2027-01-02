@@ -23,6 +23,7 @@
 #include "log.h"
 #include "overlay.h"
 #include "relay.h"
+#include "roofs.h"
 #include "script_hooks.h"
 
 extern "C" const char osrsrl_host_jar[];
@@ -1304,6 +1305,18 @@ jintArray n_scene_terrain(JNIEnv* env, jclass, jint what, jint plane, jint x, ji
 jboolean n_scene_set(JNIEnv* env, jclass, jint what, jint plane, jint x, jint y, jlong ptr, jint field, jint value) {
     return require_client_thread(env, "sceneSet") && game::scene_set(what, plane, x, y, static_cast<uint64_t>(ptr), field, value);
 }
+void n_set_roof_removal_mode(JNIEnv*, jclass, jint mode) { roofs::set_mode(mode); }
+void n_set_roofs(JNIEnv* env, jclass, jintArray cells) {
+    if (!require_client_thread(env, "setRoofs")) return;
+    std::vector<int32_t> v(env->GetArrayLength(cells));
+    env->GetIntArrayRegion(cells, 0, static_cast<jsize>(v.size()), v.data());
+    roofs::set_roofs(std::move(v));
+}
+void n_set_hovered_tile(JNIEnv* env, jclass, jint x, jint y) {
+    if (require_client_thread(env, "setHoveredTile")) roofs::set_hovered(x, y);
+}
+jint n_scene_loads(JNIEnv* env, jclass) { return require_client_thread(env, "sceneLoads") ? roofs::scene_loads() : 0; }
+jboolean n_roof_drawn(JNIEnv* env, jclass, jint x, jint y) { return require_client_thread(env, "roofDrawn") && roofs::drawn(x, y); }
 // Per ambient sound: obj low, obj high, sound id, plane, n, n background ids.
 jintArray n_ambient_sounds(JNIEnv* env, jclass) {
     if (!require_client_thread(env, "ambientSounds")) return nullptr;
@@ -2190,6 +2203,11 @@ const JNINativeMethod kNatives[] = {
     {"removeGroundObject", "(III)Z", reinterpret_cast<void*>(n_remove_ground_object)},
     {"sceneTerrain", "(IIII)[I", reinterpret_cast<void*>(n_scene_terrain)},
     {"sceneSet", "(IIIIJII)Z", reinterpret_cast<void*>(n_scene_set)},
+    {"setRoofRemovalMode", "(I)V", reinterpret_cast<void*>(n_set_roof_removal_mode)},
+    {"setRoofs", "([I)V", reinterpret_cast<void*>(n_set_roofs)},
+    {"setHoveredTile", "(II)V", reinterpret_cast<void*>(n_set_hovered_tile)},
+    {"sceneLoads", "()I", reinterpret_cast<void*>(n_scene_loads)},
+    {"roofDrawn", "(II)Z", reinterpret_cast<void*>(n_roof_drawn)},
     {"ambientSounds", "()[I", reinterpret_cast<void*>(n_ambient_sounds)},
     {"projectiles", "()[I", reinterpret_cast<void*>(n_projectiles)},
     {"graphicsObjects", "()[I", reinterpret_cast<void*>(n_graphics_objects)},
