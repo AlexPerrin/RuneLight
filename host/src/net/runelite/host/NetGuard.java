@@ -6,7 +6,7 @@ import android.util.Log;
  * What the plugins may ask the network for (docs/app-telemetry.md). The host plays on a private test server, so a request passes only if it
  * - goes to one of HOSTS over https: RuneLite's prices, worlds and game data. RuneLite's hiscore lookups ask
  *   services.runescape.com, which is Jagex's;
- * - is a GET or HEAD (loot tracker, GE, chat command and crowdsourcing submissions are POSTs), and opens no web socket;
+ * - is a GET or HEAD (loot tracker, chat command and crowdsourcing submissions are POSTs), and opens no web socket;
  * - has no query: that is where RuneLite's calls carry a player's name (`chat/kc?name=...`, for the sender of any
  *   "!kc" in the chat, and `xp/update?username=...`), and none of what it serves to all has one.
  * `check` decides, and is asked from inside the OkHttp the host ships (okhttp3.internal.http.RealInterceptorChain) for every

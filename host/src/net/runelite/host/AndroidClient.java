@@ -472,8 +472,8 @@ public class AndroidClient extends ClientStub {
     }
     /**
      * Non-zero = not the live game. The host runs against a private test server, and Loot Tracker
-     * and Grand Exchange skip their runelite.net submissions when this is non-zero, which keeps
-     * test-server data out of RuneLite's datasets.
+     * skips its upload to runelite.net when this is non-zero, which keeps test-server data out of
+     * RuneLite's datasets. Grand Exchange uploads nothing, but keeps no trade history when it is non-zero.
      */
     @Override public int getEnvironment() { return 1; }
     /** The game's projectile list (Projectiles, refreshed per client tick). */
