@@ -4,7 +4,7 @@ import java.util.Iterator;
 import net.runelite.api.IndexedObjectSet;
 import net.runelite.api.NPC;
 
-/** The top-level world view (the main scene). */
+/** A world view: the top level's (the main scene), and what a world entity's has in common with it ({@link AndroidWorldEntity.View}). */
 public class AndroidWorldView extends WorldViewStub {
     private final NpcCache npcs;
     private final PlayerCache players;
@@ -19,12 +19,13 @@ public class AndroidWorldView extends WorldViewStub {
         return new IndexedObjectSet<net.runelite.api.Player>() {
             @Override
             public net.runelite.api.Player byIndex(int index) {
-                return players.get(index);
+                AndroidPlayer p = players.get(index);
+                return p != null && p.view == getId() ? p : null;
             }
 
             @Override
             public Iterator<net.runelite.api.Player> iterator() {
-                return java.util.Collections.<net.runelite.api.Player>unmodifiableList(players.all()).iterator();
+                return java.util.Collections.<net.runelite.api.Player>unmodifiableList(in(players.all(), p -> p.view)).iterator();
             }
         };
     }
@@ -36,30 +37,37 @@ public class AndroidWorldView extends WorldViewStub {
     @Override public net.runelite.api.Deque<net.runelite.api.AmbientSoundEffect> getAmbientSoundEffects() { return ambientSounds; }
     /** The main camera; the top level has no entity transform, so its canvas projection is the same. */
     @Override public net.runelite.api.Projection getMainWorldProjection() { return AndroidRender.PROJECTION; }
-    /**
-     * The menu action a plain ground tap (desktop's yellow click) runs in this world view: WALK, or
-     * SET_HEADING on a sailing boat's view. The host has only the top-level view, where a tap walks.
-     * shortcut: no boat world views (the test server has no sailing); read the game's mode once one exists.
-     */
-    @Override public int getYellowClickAction() { return net.runelite.api.MenuAction.WALK.getId(); }
+    private int click = net.runelite.api.Constants.CLICK_ACTION_WALK;
+    /** What the server has a tap on the ground do here; the last read off the client thread. */
+    @Override public int getYellowClickAction() { return click = Native.isClientThread() ? Native.viewClick(getId()) : click; }
+
+    /** A point of this view on the canvas, at a height as Perspective.getTileHeight gives it here. */
+    net.runelite.api.Point canvas(net.runelite.api.Client c, int localX, int localY, int height) {
+        return net.runelite.api.Perspective.localToCanvas(c, localX, localY, height);
+    }
+
+    private <T> java.util.List<T> in(java.util.List<T> actors, java.util.function.ToIntFunction<T> view) {
+        java.util.List<T> out = new java.util.ArrayList<>(actors.size());
+        for (T a : actors) if (view.applyAsInt(a) == getId()) out.add(a);
+        return out;
+    }
+
     @Override public net.runelite.api.Projection getCanvasProjection() { return AndroidRender.PROJECTION; }
     // REBUILD_REGION templates (Native.instanceTemplates), read once per cycle.
-    private static int instStamp = -1;
-    private static int[] instRaw;
+    private int instStamp = -1;
+    private int[] instRaw;
 
-    static int[] instanceRaw() {
-        if (instStamp != Host.cycleStamp || instRaw == null) {
-            int[] r = Native.instanceTemplates();
+    private int[] instanceRaw() {
+        if (instRaw == null || instStamp != Host.cycleStamp && (isTopLevel() || Native.isClientThread())) {
+            int[] r = Native.instanceTemplates(getId());
             instRaw = r != null && r.length == 1 + 4 * 13 * 13 ? r : new int[1 + 4 * 13 * 13];
             instStamp = Host.cycleStamp;
         }
         return instRaw;
     }
 
-    static boolean instanced() { return instanceRaw()[0] == 1; }
-
     /** [level][x][z] packed as desktop (level << 24 | zoneX << 14 | zoneZ << 3 | rotation << 1), -1 = none. */
-    static int[][][] templateChunks() {
+    @Override public int[][][] getInstanceTemplateChunks() {
         int[] r = instanceRaw();
         int[][][] out = new int[4][13][13];
         int i = 1;
@@ -70,7 +78,7 @@ public class AndroidWorldView extends WorldViewStub {
     }
 
     /** The distinct mapsquares an instance's templates come from (desktop's region list for REBUILD_REGION). */
-    static int[] instanceRegions() {
+    int[] instanceRegions() {
         int[] r = instanceRaw();
         java.util.LinkedHashSet<Integer> ids = new java.util.LinkedHashSet<>();
         for (int i = 1; i < r.length; i++) {
@@ -85,25 +93,24 @@ public class AndroidWorldView extends WorldViewStub {
         return out;
     }
 
-    @Override public boolean isInstance() { return instanced(); }
-    @Override public int[][][] getInstanceTemplateChunks() { return templateChunks(); }
+    @Override public boolean isInstance() { return instanceRaw()[0] == 1; }
     @Override public int getSizeX() { return 104; }
     @Override public int getSizeY() { return 104; }
 
     @Override
     public boolean contains(net.runelite.api.coords.WorldPoint p) {
         int x = p.getX() - getBaseX(), y = p.getY() - getBaseY();
-        return p.getPlane() == getPlane() && x >= 0 && y >= 0 && x < 104 && y < 104;
+        return p.getPlane() == getPlane() && x >= 0 && y >= 0 && x < getSizeX() && y < getSizeY();
     }
 
     @Override
     public boolean contains(net.runelite.api.coords.LocalPoint p) {
-        return p != null && p.getX() >= 0 && p.getY() >= 0 && p.getX() < 104 * 128 && p.getY() < 104 * 128;
+        return p != null && p.getWorldView() == getId() && p.getX() >= 0 && p.getY() >= 0 && p.getX() < getSizeX() * 128 && p.getY() < getSizeY() * 128;
     }
 
     @Override
     public int[] getMapRegions() {
-        if (instanced()) return instanceRegions();
+        if (isInstance()) return instanceRegions();
         // The 104x104 scene spans up to 4x4 64-tile regions around its base.
         int bx = getBaseX(), by = getBaseY();
         java.util.LinkedHashSet<Integer> ids = new java.util.LinkedHashSet<>();
@@ -154,9 +161,9 @@ public class AndroidWorldView extends WorldViewStub {
         if (tileHeights != null && heightsStamp == Host.cycleStamp) return;
         heightsStamp = Host.cycleStamp;
         int base = getBaseX() << 16 | getBaseY();
-        if (tileHeights != null && base == heightsBase) return;
+        if (tileHeights != null && base == heightsBase && isTopLevel()) return;  // a world entity's is built after its base is there
         if (!Native.isClientThread()) return;  // keep the last copy
-        int[] r = Native.sceneHeights();
+        int[] r = Native.sceneHeights(getId());
         if (r == null) return;
         int planes = r[0], sx = r[1], sy = r[2], o = 3;
         int[][][] h = new int[4][sx + 1][sy + 1];
@@ -188,7 +195,7 @@ public class AndroidWorldView extends WorldViewStub {
     public int getTileHeight(int localX, int localY, int plane) {
         int x = localX >> 7, y = localY >> 7, dx = localX & 127, dy = localY & 127;
         if (x < 0 || y < 0 || x >= getSizeX() || y >= getSizeY()) return 0;
-        if (Native.isClientThread()) return Native.tileHeight(localX, localY, plane > 0 && (getTileSettings()[1][x][y] & 2) != 0 ? plane - 1 : plane);
+        if (Native.isClientThread()) return Native.tileHeight(getId(), localX, localY, plane > 0 && (getTileSettings()[1][x][y] & 2) != 0 ? plane - 1 : plane);
         int[][] h = getTileHeights()[plane];
         int south = h[x][y] * (128 - dx) + h[x + 1][y] * dx >> 7, north = h[x][y + 1] * (128 - dx) + h[x + 1][y + 1] * dx >> 7;
         return south * (128 - dy) + north * dy >> 7;
@@ -197,16 +204,16 @@ public class AndroidWorldView extends WorldViewStub {
     @Override
     public int[][][] getTileHeights() {
         refreshHeights();
-        return tileHeights != null ? tileHeights : new int[4][105][105];
+        return tileHeights != null ? tileHeights : new int[4][getSizeX() + 1][getSizeY() + 1];
     }
 
     @Override
     public byte[][][] getTileSettings() {
         refreshHeights();
-        return tileSettings != null ? tileSettings : new byte[4][104][104];
+        return tileSettings != null ? tileSettings : new byte[4][getSizeX()][getSizeY()];
     }
 
-    private final AndroidScene scene = new AndroidScene(this);
+    private AndroidScene scene;   // made when first asked for: it is as large as the view
 
     private net.runelite.api.CollisionData[] collision;
     private int collisionTick = Integer.MIN_VALUE, collisionBase = Integer.MIN_VALUE;
@@ -223,12 +230,13 @@ public class AndroidWorldView extends WorldViewStub {
                 && Host.client() != null && Host.client().isClientThread()) {
             net.runelite.api.CollisionData[] maps = new net.runelite.api.CollisionData[4];
             boolean any = false;
+            int size = Math.max(getSizeX(), getSizeY());
             for (int p = 0; p < 4; p++) {
-                int[] f = Native.collisionFlags(p, 104);
-                final int[][] flags = new int[104][104];
+                int[] f = Native.collisionFlags(getId(), p, size);
+                final int[][] flags = new int[getSizeX()][getSizeY()];
                 if (f != null) {
                     any = true;
-                    for (int x = 0; x < 104; x++) System.arraycopy(f, x * 104, flags[x], 0, 104);
+                    for (int x = 0; x < flags.length; x++) System.arraycopy(f, x * size, flags[x], 0, flags[x].length);
                 }
                 maps[p] = () -> flags;
             }
@@ -241,18 +249,26 @@ public class AndroidWorldView extends WorldViewStub {
         return collision;
     }
 
-    /** No world entities (boats) yet. */
-    private static <T> IndexedObjectSet<T> emptySet() {
+    /** The boats of the top level; they have none of their own. */
+    @Override public IndexedObjectSet<? extends net.runelite.api.WorldEntity> worldEntities() { return entities(e -> e); }
+    @Override public IndexedObjectSet<? extends net.runelite.api.WorldView> worldViews() { return entities(e -> e.view); }
+
+    private <T> IndexedObjectSet<T> entities(java.util.function.Function<AndroidWorldEntity, T> of) {
         return new IndexedObjectSet<T>() {
-            @Override public T byIndex(int index) { return null; }
-            @Override public Iterator<T> iterator() { return java.util.Collections.<T>emptyList().iterator(); }
+            @Override public T byIndex(int index) {
+                AndroidWorldEntity e = isTopLevel() ? Host.WORLD_ENTITIES.get(index) : null;
+                return e != null ? of.apply(e) : null;
+            }
+
+            @Override public Iterator<T> iterator() {
+                java.util.List<T> out = new java.util.ArrayList<>();
+                if (isTopLevel()) for (AndroidWorldEntity e : Host.WORLD_ENTITIES.all()) out.add(of.apply(e));
+                return out.iterator();
+            }
         };
     }
 
-    @Override public IndexedObjectSet<? extends net.runelite.api.WorldView> worldViews() { return emptySet(); }
-    @Override public IndexedObjectSet<? extends net.runelite.api.WorldEntity> worldEntities() { return emptySet(); }
-
-    @Override public net.runelite.api.Scene getScene() { return scene; }
+    @Override public net.runelite.api.Scene getScene() { return androidScene(); }
 
     /**
      * The tile the open long-press menu is for (desktop: the tile under the mouse): the tile of the
@@ -281,13 +297,14 @@ public class AndroidWorldView extends WorldViewStub {
 
     private net.runelite.api.Tile selectedTile() {
         int plane = getPlane();
-        net.runelite.api.Tile[][][] tiles = scene.getTiles();
+        net.runelite.api.Tile[][][] tiles = androidScene().getTiles();
         if (tiles == null || plane < 0 || plane >= tiles.length) return null;
         for (AndroidMenuEntry e : AndroidMenuEntry.fromNative(Native.menuEntries())) {
-            if (e.getType() != net.runelite.api.MenuAction.WALK || e.worldX() == -1) continue;
+            if (e.getType() != net.runelite.api.MenuAction.WALK || e.worldX() == -1 || e.getWorldViewId() != getId()) continue;
             int x = e.getParam0(), y = e.getParam1();
             if (x >= 0 && y >= 0 && x < tiles[plane].length && y < tiles[plane][x].length) return tiles[plane][x][y];
         }
+        if (!isTopLevel()) return null;   // the menu is not for this view
         int[] p = Native.menuPoint();
         net.runelite.api.Player me = Host.localPlayer();
         if (p == null || me == null) return null;
@@ -307,19 +324,23 @@ public class AndroidWorldView extends WorldViewStub {
         }
         return null;
     }
-    AndroidScene androidScene() { return scene; }
+    synchronized AndroidScene androidScene() {
+        if (scene == null) scene = new AndroidScene(this);
+        return scene;
+    }
 
     @Override
     public IndexedObjectSet<? extends NPC> npcs() {
         return new IndexedObjectSet<NPC>() {
             @Override
             public NPC byIndex(int index) {
-                return npcs.get(index);
+                AndroidNPC n = npcs.get(index);
+                return n != null && n.view == getId() ? n : null;
             }
 
             @Override
             public Iterator<NPC> iterator() {
-                return java.util.Collections.<NPC>unmodifiableList(npcs.all()).iterator();
+                return java.util.Collections.<NPC>unmodifiableList(in(npcs.all(), n -> n.view)).iterator();
             }
         };
     }
@@ -329,8 +350,7 @@ public class AndroidWorldView extends WorldViewStub {
         return Host.client().createProjectile(id, plane, startX, startY, startZ, startCycle, endCycle, slope, startHeight, endHeight, target, targetX, targetY);
     }
 
-    /** The top-level view's map spotanims (Client.getGraphicsObjects). */
-    @Override public net.runelite.api.Deque<net.runelite.api.GraphicsObject> getGraphicsObjects() {
-        return Host.client().getGraphicsObjects();
-    }
+    /** Its map spotanims, refreshed per client tick. */
+    final GraphicsObjects graphicsObjects = new GraphicsObjects(this);
+    @Override public net.runelite.api.Deque<net.runelite.api.GraphicsObject> getGraphicsObjects() { return graphicsObjects; }
 }

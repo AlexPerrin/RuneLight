@@ -113,3 +113,12 @@ roofs.cpp	kSizeY	off	0x94c	with game.cpp's
 roofs.cpp	kTiles	off	0x968	with game.cpp's: 0x10 a tile, Tile* at +8
 roofs.cpp	kTileLevel	off	0x14c	Ghidra 0x7fabf0: compared with the highest level to draw; written by 0x6f5d40(scene, plane, x, y, level)
 roofs.cpp	kOccluderLevel	off	0x42c	Ghidra 0x7fc00c writes the highest level there; read at 0x6face0 and 0x6fb21c alone, as the index of the occluders' lists +0x840 and +0x878
+game.cpp	kViewEntities	off	0xe8	the top-level WorldView's map of world entities {buckets, count}, filled by WORLDENTITY_INFO_V7's reader (Ghidra 0x518760)
+game.cpp	kViewEntityIndices	off	0x120	the indices of its world entities, int* (Ghidra 0x518760)
+game.cpp	kViewEntityCount	off	0x128	how many they are (Ghidra 0x518760)
+game.cpp	kEntityView	off	0x80	WorldEntity: the WorldView it owns, a shared_ptr {+0x78 ctrl, obj} (constructor Ghidra 0x63e1b4)
+game.cpp	kEntityType	off	0xa0	WorldEntity: its WorldEntityType, a shared_ptr {+0x98 ctrl, obj} (constructor Ghidra 0x63e1b4; decoder 0x768840)
+game.cpp	kViewLoaders	off	0x48c0	Client: the scene loader of each world entity's view, by its id, in which REBUILD_WORLDENTITY is read (Ghidra 0x5f5f28)
+game.cpp	kViewClicks	off	0xc918	Client: {buckets, count} of SET_INTERACTION_MODE's tile modes by world view, the map of the views (+0xc8c8) +0x50 (Ghidra 0x578e70)
+game.cpp	kDefaultClick	off	0xc940	Client: the tile mode of a view without one there, set by SET_INTERACTION_MODE of view 0xfffe (Ghidra 0x54a554)
+game.cpp	kViewZones	off	0x2a78	the scene loader of a world entity's view: the template zones REBUILD_WORLDENTITY's reader fills (Ghidra 0x5f2b58 gives 0x5f5f28 the address)

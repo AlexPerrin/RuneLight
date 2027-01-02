@@ -111,6 +111,7 @@ public final class Host {
         if (encoded < 0) return null;
         return encoded < 32768 ? npcCache.get(encoded) : playerCache.get(encoded - 32768);
     }
+    static final WorldEntities WORLD_ENTITIES = new WorldEntities(npcCache, playerCache);
     private static final AndroidWorldView worldView = new AndroidWorldView(npcCache, playerCache);
     private static final ClientTick clientTick = new ClientTick();
     private static final net.runelite.api.events.BeforeRender beforeRender = new net.runelite.api.events.BeforeRender();
@@ -709,10 +710,12 @@ public final class Host {
                 if (loggedInPosted) pollAmbientSounds(bus);
                 if (loggedInPosted && client instanceof AndroidClient) {
                     ((AndroidClient) client).projectiles.poll(bus, client);
-                    ((AndroidClient) client).graphicsObjects.poll(bus);
+                    worldView().graphicsObjects.poll(bus);
+                    WORLD_ENTITIES.poll(bus);
                 } else if (client instanceof AndroidClient) {
                     ((AndroidClient) client).projectiles.reset();
-                    ((AndroidClient) client).graphicsObjects.reset();
+                    worldView().graphicsObjects.reset();
+                    if (client.getGameState() != GameState.LOADING) WORLD_ENTITIES.poll(bus);
                 }
                 if (pendingSceneCycles >= 0 && (sceneBaseChanged() || ++pendingSceneCycles > 50)) {
                     pendingSceneCycles = -1;
@@ -809,6 +812,7 @@ public final class Host {
                 if (client.getGameState() == GameState.LOGGED_IN) {
                     try {
                         worldView().androidScene().objects.refresh();
+                        for (AndroidWorldEntity e : WORLD_ENTITIES.all()) e.view.androidScene().objects.refresh();
                     } catch (Throwable t) {
                         Log.e(TAG, "scene refresh failed", t);
                     }
@@ -1189,6 +1193,13 @@ public final class Host {
         return worldView;
     }
 
+    /** The world view of that id: the top level's (0), else that of the world entity of that index; null for none. */
+    static AndroidWorldView worldView(int id) {
+        if (id == net.runelite.api.WorldView.TOPLEVEL) return worldView;
+        AndroidWorldEntity e = WORLD_ENTITIES.get(id);
+        return e != null ? e.view : null;
+    }
+
     // --- ScriptPreFired / ScriptPostFired (native/src/script_hooks.cpp) ---
 
     private static boolean scriptEventsOn;
@@ -1381,7 +1392,7 @@ public final class Host {
         int[] npcs = new int[64], players = new int[64];
         int n = 0, p = 0;
         try {
-            for (net.runelite.api.NPC npc : wv.npcs()) {
+            for (net.runelite.api.NPC npc : npcCache.all()) {
                 if (npc == null || hooks.draw(npc, false)) continue;
                 if (n == npcs.length) npcs = java.util.Arrays.copyOf(npcs, n * 2);
                 npcs[n++] = npc.getIndex();
@@ -1389,8 +1400,8 @@ public final class Host {
             // Graphics objects: listeners see them; Random Event Hider calls setFinished(true) on poofs,
             // which ends them in the game (AndroidGraphicsObject). A plain false from draw() hides nothing yet.
             if (client instanceof AndroidClient)
-                for (AndroidGraphicsObject g : ((AndroidClient) client).graphicsObjects.all()) hooks.draw(g, false);
-            for (net.runelite.api.Player pl : wv.players()) {
+                for (AndroidGraphicsObject g : worldView().graphicsObjects.all()) hooks.draw(g, false);
+            for (net.runelite.api.Player pl : playerCache.all()) {
                 if (pl == null || hooks.draw(pl, false)) continue;
                 if (p == players.length) players = java.util.Arrays.copyOf(players, p * 2);
                 players[p++] = pl.getId();

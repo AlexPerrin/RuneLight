@@ -5,16 +5,19 @@ import net.runelite.api.events.GraphicsObjectCreated;
 import net.runelite.client.eventbus.EventBus;
 
 /**
- * The top-level WorldView's graphics objects (map spotanims) as WorldView/Client.getGraphicsObjects,
+ * A world view's graphics objects (map spotanims) as WorldView/Client.getGraphicsObjects,
  * with GraphicsObjectCreated per new object. `setprop debug.osrsrl.projlog 1` logs new objects and
  * their raw fields (+0x240..+0x2a0) when they change, for locating the frame and finished flag.
  */
 final class GraphicsObjects implements net.runelite.api.Deque<net.runelite.api.GraphicsObject> {
     private static final int INTS = 32;
+    private final AndroidWorldView view;
     private final java.util.LinkedHashMap<Long, AndroidGraphicsObject> live = new java.util.LinkedHashMap<>();
 
+    GraphicsObjects(AndroidWorldView view) { this.view = view; }
+
     void poll(EventBus bus) {
-        int[] r = Native.graphicsObjects();
+        int[] r = Native.graphicsObjects(view.getId());
         if (r == null || r.length == 0 && live.isEmpty()) return;
         boolean log = "1".equals(Native.property("debug.osrsrl.projlog"));
         java.util.LinkedHashMap<Long, AndroidGraphicsObject> next = new java.util.LinkedHashMap<>();
@@ -24,7 +27,7 @@ final class GraphicsObjects implements net.runelite.api.Deque<net.runelite.api.G
             AndroidGraphicsObject g = live.get(obj);
             int[] before = g == null ? null : g.raw.clone();
             if (g == null) {
-                g = new AndroidGraphicsObject(obj);
+                g = new AndroidGraphicsObject(view, obj);
                 added.add(g);
             }
             g.update(r, o);

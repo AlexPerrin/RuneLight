@@ -18,10 +18,20 @@ final class Native {
     static native int widgetColor(int id, int index);
     /** Writes the colour and marks the widget dirty (client thread only; ignored elsewhere). */
     static native void widgetSetColor(int id, int index, int rgb);
+    // `view` of the methods below: the id of a world view, 0 the top level's, else a world entity's (-1 is none).
+
+    /**
+     * World entities (boats) of the top level: 29 ints each: address low, high, its scene low, high, index, world view id, owner type, hidden for overlap,
+     * angle, x, y, the angle, x, y it moves to, config id, category, bounds x, y, width, height, the point of its view that lies at x, y, its view's
+     * base x, y, size x, y, plane and click action, whether its scene is built. Client thread only.
+     */
+    static native int[] worldEntities();
+    /** WorldView.getYellowClickAction. Client thread only. */
+    static native int viewClick(int view);
     /** Scene objects, all planes: 5 ints each (see jni_bridge.cpp n_scene_objects). Client thread only. */
-    static native int[] sceneObjects();
+    static native int[] sceneObjects(int view);
     /** Ground items, all planes: 3 ints each (plane << 16 | x << 8 | y, id, quantity). Client thread only. */
-    static native int[] groundItems();
+    static native int[] groundItems(int view);
     static native int gameCycle();
     /** Walk destination {x, y} in scene tiles, -1 when there is none. */
     static native int[] walkDestination();
@@ -43,7 +53,7 @@ final class Native {
     static native int weight();
     static native int world();
     /** [0] = 1 if the scene is an instance, then [level][x][z] packed template chunks (-1 none); null before login. */
-    static native int[] instanceTemplates();
+    static native int[] instanceTemplates(int view);
     /** 8 GE slots x {state (0 empty, 1 adding, 2 stable, 5 finished, -1 none), type (0 buy, 1 sell), item, price, total, done, spent}; null before the client exists. */
     static native long[] geOffers();
     /** Probe: GE slot object address (8 bytes LE) + its first 0x28 bytes, or null. */
@@ -154,13 +164,13 @@ final class Native {
     static native int[] modIconSizes();
     /** Client varcs (0 / null when unset). */
     /** {x, y, height, orientation, raise, vx, vy, vz...} of a scene object's model this frame, or null. */
-    static native int[] objectModel(int plane, int sceneX, int sceneY, int layer, long tag);
+    static native int[] objectModel(int view, int plane, int sceneX, int sceneY, int layer, long tag);
     /**
      * Game thread: an animated loc's renderable in slot 0/1 of a scene object, {loc id, shape, orientation, plane,
      * scene x, scene y, seq id, last cycle, frame, frame cycle}, or with mesh its model (actorMesh layout); null if
      * that renderable is not an animated loc's.
      */
-    static native int[] dynamicObject(int plane, int sceneX, int sceneY, int layer, long tag, int slot, boolean mesh);
+    static native int[] dynamicObject(int view, int plane, int sceneX, int sceneY, int layer, long tag, int slot, boolean mesh);
     /** {valid, zoom, centreX, centreY, clip x0, y0, x1, y1, far} of the scene renderer's viewport. */
     static native int[] viewport();
     /** {name, targetVerb, op1..opN} of a widget (or its CC_CREATE child), null entries for empty strings. */
@@ -207,9 +217,9 @@ final class Native {
     /** Player `index`'s Appearance model hash (+0x78); 0 none. */
     static native long playerHash(int index);
     /** The scenery object with `tag` whose min corner is (plane, x, y) leaves the scene (`0x6ea264`). */
-    static native boolean sceneRemoveGameObject(int plane, int x, int y, long tag);
+    static native boolean sceneRemoveGameObject(int view, int plane, int x, int y, long tag);
     /** Empties a scene tile slot (remove), or tells whether the tile is there (!remove). */
-    static native boolean sceneRemoveTile(int plane, int x, int y, boolean remove);
+    static native boolean sceneRemoveTile(int view, int plane, int x, int y, boolean remove);
     /** The game's minimap image of `plane` as desktop's drawInstanceMap layout (736x736 RGB), or null. Client thread. */
     static native int[] drawMinimap(int plane);
     /** A widget's var/inv/stat transmit trigger ids (offset 0x5c0/0x608/0x650), or null. */
@@ -364,9 +374,9 @@ final class Native {
     /** Closes the open long-press menu (game thread). */
     static native boolean menuClose();
     /** Game thread: {planes, sizeX, sizeY, heights[planes][sx+1][sy+1]..., settings[planes][sx][sy]...}, or null. */
-    static native int[] sceneHeights();
+    static native int[] sceneHeights(int view);
     /** Game thread: the ground at a local point as the game stands an actor on it, a shaped tile's own faces included; it goes up a bridge itself. */
-    static native int tileHeight(int localX, int localY, int plane);
+    static native int tileHeight(int view, int localX, int localY, int plane);
     /** Game thread: {int[] {keyType, valueType, defaultInt}, String defaultString, int[] keys, int[] intValues, String[] stringValues}, or null. */
     static native Object[] enumDef(int id);
     /**
@@ -380,7 +390,7 @@ final class Native {
      * rotate left/right, walk, walk 180/left/right, run), pose animation, pose frame, health ratio, health
      * scale (-1 without a head bar), 4 hitmark slots {type, amount, end cycle} (-1 empty),
      * the height of the model it was last drawn as, how far its animation lifts it, the side of the ground under it
-     * in local units, and the serial: one per stay in the list, the `b` of the actor's spawn and despawn events. players() is the same with
+     * in local units, the serial: one per stay in the list, the `b` of the actor's spawn and despawn events, and the world view it is in, to which its positions belong. players() is the same with
      * `local` (1/0) in place of id.
      */
     static native Object[] npcs();
@@ -402,12 +412,12 @@ final class Native {
     static native boolean endTargetMode();
     /** The game's settings-changed scene reload (state 30 -> 25); client thread only. */
     static native boolean reloadScene();
-    /** Removes the top-level scene tile's ground decoration with the game's remover; client thread only. */
-    static native boolean removeGroundObject(int plane, int x, int y);
+    /** Removes a scene tile's ground decoration with the game's remover; client thread only. */
+    static native boolean removeGroundObject(int view, int plane, int x, int y);
     /** Scene terrain data (game::scene_terrain: what 0 scene fields, 1 tile paint, 2 tile model, 3/4/5 map underlays/overlays/shapes, 6 skybox), or null. Client thread. */
-    static native int[] sceneTerrain(int what, int plane, int x, int y);
+    static native int[] sceneTerrain(int view, int what, int plane, int x, int y);
     /** what 0: scene field (0 draw distance, 1 min level); 1: field of the tile paint at ptr (0 sw .. 3 nw, 4 texture, 5 rgb). Client thread. */
-    static native boolean sceneSet(int what, int plane, int x, int y, long ptr, int field, int value);
+    static native boolean sceneSet(int view, int what, int plane, int x, int y, long ptr, int field, int value);
     /** What roofs the scene's draw leaves out (RoofRemovalPlugin's bits: 1 player, 2 hovered, 4 destination, 8 between); 0: as the game does. */
     static native void setRoofRemovalMode(int mode);
     /** The scene's roofs, [plane][x][y] of 4 x 104 x 104: a roof's number or 0, with 1 << 30 where the map marks the tile; client thread. */
@@ -419,7 +429,7 @@ final class Native {
     /** Whether the last frame drew anything over the player's plane at a scene tile; client thread. */
     static native boolean roofDrawn(int x, int y);
     /** Ambient (loc) sounds: per entry obj low, obj high, sound id, plane, n, n background ids; client thread. */
-    static native int[] ambientSounds();
+    static native int[] ambientSounds(int view);
     /** The server's ambient sound: its id, n, n looping sound ids, then per random sound n and n ids; null for none. Client thread. */
     static native int[] ambientSound();
     /** Stops the server's ambient sound at once (id -1), or starts that id in its place; client thread. */
@@ -428,23 +438,23 @@ final class Native {
     static native boolean ambientRandomSet(long obj, int index, int[] ids);
     /** Projectiles (Client +0xcb30 list): 27 ints each, layout in jni_bridge.cpp n_projectiles; client thread. */
     static native int[] projectiles();
-    /** Graphics objects (top-level WorldView +0x160): 32 ints each, layout in jni_bridge.cpp n_graphics_objects; client thread. */
-    static native int[] graphicsObjects();
+    /** Graphics objects (WorldView +0x160): 32 ints each, layout in jni_bridge.cpp n_graphics_objects; client thread. */
+    static native int[] graphicsObjects(int view);
     /** Projectile.setEndCycle on a listed projectile; client thread. */
     static native boolean projectileSetEndCycle(long obj, int cycle);
     /** Spawns a projectile into the game's list: {source level, x, y (world), start height, source index,
      *  target level, x, y, end height, target index, start cycle, end cycle, slope, start pos, spotanim id};
      *  returns its object, 0 if none; client thread. */
     static native long projectileCreate(int[] s);
-    static native boolean graphicsObjectFinish(long obj);
+    static native boolean graphicsObjectFinish(int view, long obj);
     /** Clears the live ambient sound list (the game stops and frees them next cycle); client thread. */
-    static native boolean ambientClear();
+    static native boolean ambientClear(int view);
     /** Puts an ambient sound cleared this cycle back into the live list; client thread. */
-    static native boolean ambientRestore(long obj);
+    static native boolean ambientRestore(int view, long obj);
     /** Moves one live ambient sound to the pending list (stopped next cycle); client thread. */
-    static native boolean ambientRemove(long obj);
-    /** size*size collision flags of a top-level plane (scene x major), or null; client thread. */
-    static native int[] collisionFlags(int plane, int size);
+    static native boolean ambientRemove(int view, long obj);
+    /** size*size collision flags of a plane (scene x major), or null; client thread. */
+    static native int[] collisionFlags(int view, int plane, int size);
     /** Writes an actor's overhead text (null keeps it) and timer (-1 keeps it); client thread only. */
     static native boolean actorSetOverhead(boolean player, int index, String text, int cycle);
     /** Writes actor state (game.h kActor*: animation, frames, pose, skull); client thread only. */

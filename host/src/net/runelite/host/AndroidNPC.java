@@ -53,9 +53,15 @@ public class AndroidNPC extends NPCStub {
         return c != null ? c.getCombatLevel() : 0;
     }
     // NPCs are on the scene's current plane until the per-NPC plane field is located.
-    @Override public WorldPoint getWorldLocation() { return new WorldPoint(worldX, worldY, Host.worldView().getPlane()); }
-    @Override public LocalPoint getLocalLocation() { return new LocalPoint(localX, localY, WorldView.TOPLEVEL); }
-    @Override public WorldView getWorldView() { return Host.worldView(); }
+    @Override public WorldPoint getWorldLocation() { return new WorldPoint(worldX, worldY, view().getPlane()); }
+    @Override public LocalPoint getLocalLocation() { return new LocalPoint(localX, localY, view().getId()); }
+    /** The world view the actor is in, its own where it is on a boat; the top level's once that is gone. */
+    @Override public WorldView getWorldView() { return view(); }
+    int view;
+    private AndroidWorldView view() {
+        AndroidWorldView v = Host.worldView(view);
+        return v != null ? v : Host.worldView();
+    }
 
     @Override
     public String toString() {
@@ -84,13 +90,13 @@ public class AndroidNPC extends NPCStub {
         net.runelite.api.NPCComposition base = getComposition();
         if (base != null && base.getConfigs() != null && base.getConfigs().length > 0 && getTransformedComposition() == null) return null;
         if (Hulls.modelHulls() && Native.isClientThread()) {
-            java.awt.Shape s = Hulls.model(Native.actorModel(false, index), localX, localY, currentOrientation, Host.worldView().getPlane(), footprint, lift);
+            java.awt.Shape s = Hulls.model(view(), Native.actorModel(false, index), localX, localY, currentOrientation, view().getPlane(), footprint, lift);
             if (s != null) return s;
         }
         net.runelite.api.NPCComposition c = getComposition();
         int size = c != null ? Math.max(1, c.getSize()) : 1;
         int half = size * 64 - 16;
-        return Hulls.box(localX, localY, half, half, Host.worldView().getPlane(), footprint, height);
+        return Hulls.box(view(), localX, localY, half, half, view().getPlane(), footprint, height);
     }
 
     // Canvas helpers (Actor), as RuneLite's client implements them: anchored at the logical height.

@@ -107,7 +107,8 @@ final class AndroidMenuEntry implements MenuEntry {
 
     /** Maps the game's entry onto RuneLite's MenuAction/identifier/params. */
     void decode() {
-        worldViewId = net.runelite.api.WorldView.TOPLEVEL;  // only the top-level world view is mapped
+        int view = raw[9] & 0xffff;   // 0xffff on a widget's
+        worldViewId = Host.worldView(view) != null ? view : net.runelite.api.WorldView.TOPLEVEL;
         int op = op();
         switch (targetType()) {
             case T_CANCEL:
@@ -221,7 +222,7 @@ final class AndroidMenuEntry implements MenuEntry {
     }
 
     private void sceneParams() {
-        net.runelite.api.WorldView v = Host.client() != null ? Host.client().getTopLevelWorldView() : null;
+        net.runelite.api.WorldView v = Host.worldView(worldViewId);
         if (v == null || worldX() == -1) return;  // plain "Walk here" taps carry no tile
         param0 = worldX() - v.getBaseX();
         param1 = worldY() - v.getBaseY();
@@ -320,12 +321,12 @@ final class AndroidMenuEntry implements MenuEntry {
     }
     @Override public NPC getNpc() {
         if (targetType() != T_NPC || Host.client() == null) return null;
-        net.runelite.api.WorldView v = Host.client().getTopLevelWorldView();
+        net.runelite.api.WorldView v = Host.worldView(worldViewId);
         return v != null ? v.npcs().byIndex(identifier) : null;
     }
     @Override public Player getPlayer() {
         if (!isPlayerEntry() || Host.client() == null) return null;
-        net.runelite.api.WorldView v = Host.client().getTopLevelWorldView();
+        net.runelite.api.WorldView v = Host.worldView(worldViewId);
         return v != null ? v.players().byIndex(identifier) : null;
     }
     @Override public Actor getActor() { Actor a = getNpc(); return a != null ? a : getPlayer(); }

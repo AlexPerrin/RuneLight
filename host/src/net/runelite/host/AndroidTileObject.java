@@ -19,10 +19,12 @@ import net.runelite.api.coords.WorldPoint;
  * model's slot reads null.
  */
 abstract class AndroidTileObject implements net.runelite.api.TileObject {
+    final AndroidWorldView view;
     final int worldX, worldY, plane, id, sizeX, sizeY;
     final long tag;
 
-    AndroidTileObject(int worldX, int worldY, int plane, int id, long tag, int sizeX, int sizeY) {
+    AndroidTileObject(AndroidWorldView view, int worldX, int worldY, int plane, int id, long tag, int sizeX, int sizeY) {
+        this.view = view;
         this.worldX = worldX;
         this.worldY = worldY;
         this.plane = plane;
@@ -35,20 +37,20 @@ abstract class AndroidTileObject implements net.runelite.api.TileObject {
     /** Box height in local units used for the click box / hull. */
     abstract int boxHeight();
 
-    int sceneX() { return worldX - Host.worldView().getBaseX(); }
-    int sceneY() { return worldY - Host.worldView().getBaseY(); }
+    int sceneX() { return worldX - view.getBaseX(); }
+    int sceneY() { return worldY - view.getBaseY(); }
 
     @Override public long getHash() { return tag; }
     @Override public int getX() { return sceneX() * 128 + sizeX * 64; }
     @Override public int getY() { return sceneY() * 128 + sizeY * 64; }
     @Override public int getZ() {
-        return net.runelite.api.Perspective.getTileHeight(Host.client(), new net.runelite.api.coords.LocalPoint(getX(), getY(), net.runelite.api.WorldView.TOPLEVEL), plane);
+        return net.runelite.api.Perspective.getTileHeight(Host.client(), new net.runelite.api.coords.LocalPoint(getX(), getY(), view.getId()), plane);
     }
     @Override public int getPlane() { return plane; }
-    @Override public WorldView getWorldView() { return Host.worldView(); }
+    @Override public WorldView getWorldView() { return view; }
     @Override public int getId() { return id; }
     @Override public WorldPoint getWorldLocation() { return new WorldPoint(worldX, worldY, plane); }
-    @Override public LocalPoint getLocalLocation() { return new LocalPoint(getX(), getY(), WorldView.TOPLEVEL); }
+    @Override public LocalPoint getLocalLocation() { return new LocalPoint(getX(), getY(), view.getId()); }
 
     @Override public Point getCanvasLocation() { return getCanvasLocation(0); }
     @Override public Point getCanvasLocation(int zOffset) {
@@ -68,12 +70,12 @@ abstract class AndroidTileObject implements net.runelite.api.TileObject {
     }
     @Override public Shape getClickbox() {
         if (layer() <= 3 && Hulls.modelHulls()) {
-            Shape s = Hulls.objectModel(Native.objectModel(plane, sceneX(), sceneY(), layer(), tag));
+            Shape s = Hulls.objectModel(view, Native.objectModel(view.getId(), plane, sceneX(), sceneY(), layer(), tag));
             if (s != null) return s;
         }
         int h = boxHeight();
         if (h <= 0) return getCanvasTilePoly();
-        return Hulls.box(getX(), getY(), sizeX * 64 - 8, sizeY * 64 - 8, plane, 0, h);
+        return Hulls.box(view, getX(), getY(), sizeX * 64 - 8, sizeY * 64 - 8, plane, 0, h);
     }
     @Override public String getOpOverride(int op) { return null; }
     @Override public boolean isOpShown(int op) { return true; }
@@ -91,25 +93,25 @@ abstract class AndroidTileObject implements net.runelite.api.TileObject {
 
     /** Game thread: the animated loc in renderable slot `slot` (Native.dynamicObject), fields or model; else null. */
     int[] read(int slot, boolean mesh) {
-        return Native.isClientThread() ? Native.dynamicObject(plane, sceneX(), sceneY(), layer(), tag, slot, mesh) : null;
+        return Native.isClientThread() ? Native.dynamicObject(view.getId(), plane, sceneX(), sceneY(), layer(), tag, slot, mesh) : null;
     }
 
     @Override public String toString() {
         return getClass().getSimpleName() + "[" + id + " at " + worldX + "," + worldY + "," + plane + "]";
     }
 
-    static AndroidTileObject create(int layer, int worldX, int worldY, int plane, int id, long tag, int sx, int sy) {
+    static AndroidTileObject create(AndroidWorldView view, int layer, int worldX, int worldY, int plane, int id, long tag, int sx, int sy) {
         switch (layer) {
-            case 0: return new Wall(worldX, worldY, plane, id, tag);
-            case 1: return new Decorative(worldX, worldY, plane, id, tag);
-            case 2: return new Game(worldX, worldY, plane, id, tag, sx, sy);
-            case 3: return new Ground(worldX, worldY, plane, id, tag);
+            case 0: return new Wall(view, worldX, worldY, plane, id, tag);
+            case 1: return new Decorative(view, worldX, worldY, plane, id, tag);
+            case 2: return new Game(view, worldX, worldY, plane, id, tag, sx, sy);
+            case 3: return new Ground(view, worldX, worldY, plane, id, tag);
             default: return null;
         }
     }
 
     static final class Game extends AndroidTileObject implements net.runelite.api.GameObject {
-        Game(int wx, int wy, int plane, int id, long tag, int sx, int sy) { super(wx, wy, plane, id, tag, sx, sy); }
+        Game(AndroidWorldView view, int wx, int wy, int plane, int id, long tag, int sx, int sy) { super(view, wx, wy, plane, id, tag, sx, sy); }
         @Override int layer() { return 2; }
         @Override int boxHeight() { return 160; }
         @Override public int sizeX() { return sizeX; }
@@ -122,7 +124,7 @@ abstract class AndroidTileObject implements net.runelite.api.TileObject {
     }
 
     static final class Wall extends AndroidTileObject implements net.runelite.api.WallObject {
-        Wall(int wx, int wy, int plane, int id, long tag) { super(wx, wy, plane, id, tag, 1, 1); }
+        Wall(AndroidWorldView view, int wx, int wy, int plane, int id, long tag) { super(view, wx, wy, plane, id, tag, 1, 1); }
         @Override int layer() { return 0; }
         @Override int boxHeight() { return 240; }
         @Override public int getOrientationA() { return 0; }
@@ -132,7 +134,7 @@ abstract class AndroidTileObject implements net.runelite.api.TileObject {
     }
 
     static final class Decorative extends AndroidTileObject implements net.runelite.api.DecorativeObject {
-        Decorative(int wx, int wy, int plane, int id, long tag) { super(wx, wy, plane, id, tag, 1, 1); }
+        Decorative(AndroidWorldView view, int wx, int wy, int plane, int id, long tag) { super(view, wx, wy, plane, id, tag, 1, 1); }
         @Override int layer() { return 1; }
         @Override int boxHeight() { return 120; }
         @Override public Renderable getRenderable() { return AndroidDynamicObject.of(this, 0); }
@@ -145,24 +147,24 @@ abstract class AndroidTileObject implements net.runelite.api.TileObject {
 
     /** The item pile on a tile (one per tile with ground items); renderables aren't read. */
     static final class Items extends AndroidTileObject implements net.runelite.api.ItemLayer {
-        Items(int wx, int wy, int plane) { super(wx, wy, plane, -1, 0, 1, 1); }
+        Items(AndroidWorldView view, int wx, int wy, int plane) { super(view, wx, wy, plane, -1, 0, 1, 1); }
         @Override int layer() { return 4; }
         @Override int boxHeight() { return 0; }
-        private int[] model() { return Native.objectModel(plane, sceneX(), sceneY(), layer(), 0); }
+        private int[] model() { return Native.objectModel(view.getId(), plane, sceneX(), sceneY(), layer(), 0); }
         /** How far above the ground the pile is drawn (on a table), as RuneLite's ItemLayer height. */
         @Override public int getHeight() {
             int[] m = model();
             return m != null ? m[4] : 0;
         }
         /** Hull of the pile's models where they are drawn; null when none projects. */
-        Shape hull() { return Hulls.objectModel(model()); }
+        Shape hull() { return Hulls.objectModel(view, model()); }
         @Override public Renderable getBottom() { return null; }
         @Override public Renderable getMiddle() { return null; }
         @Override public Renderable getTop() { return null; }
     }
 
     static final class Ground extends AndroidTileObject implements net.runelite.api.GroundObject {
-        Ground(int wx, int wy, int plane, int id, long tag) { super(wx, wy, plane, id, tag, 1, 1); }
+        Ground(AndroidWorldView view, int wx, int wy, int plane, int id, long tag) { super(view, wx, wy, plane, id, tag, 1, 1); }
         @Override int layer() { return 3; }
         @Override int boxHeight() { return 0; }
         @Override public Renderable getRenderable() { return AndroidDynamicObject.of(this, 0); }

@@ -1,0 +1,336 @@
+--- a/README.md
++++ b/README.md
+@@ -159,6 +159,7 @@
+ | `list_npcs` | NPCs with id, index, name, actions, location, distance, animation, facing, health |
+ | `list_players` | Players with name, location, distance, animation, facing, health; local flagged |
+ | `list_objects` | Scene objects (game/wall/decorative/ground) with id, name, actions, position, orientation |
++| `list_world_entities` | World entities (boats) with config, location, heading, target, owner and their own world view's objects and actors; the last spawn and load events |
+ | `list_ground_items` | Floor items with id, name, quantity, location, distance |
+ | `pickup_item` | Invoke Take on a ground item at world coordinates |
+ | `list_projectiles` | Projectiles in flight with target info |
+@@ -350,7 +351,7 @@
+ 
+ | Tool | Description |
+ |---|---|
+-| `wait_for` | Block until a condition: idle, at_tile, npc_dead, dialogue, interface_open/closed, chat_message, hitsplat, projectile, animation, spotanim, var (exact value, or omit `value` for any change), stat (level change), menu (menu open), game_state, object_spawn/despawn, interacting (target change), gfx (ground graphic), hintarrow, in_combat/out_of_combat, prayer, ticks, spawn/despawn/transform, loot, overhead, xp, container (exact item count in `value`, or omit it for any change), action, world — checked every 100ms via an early-exit event scan, returns immediately when met. Counts from the last action, not from the call: events from its start on, changes against the values at its start; a wait that ended moves on, so the next one asks for something new. `ticks` counts from the call |
++| `wait_for` | Block until a condition: idle, at_tile, npc_dead, dialogue, interface_open/closed, chat_message, hitsplat, projectile, animation, spotanim, var (exact value, or omit `value` for any change), stat (level change), menu (menu open), game_state, object_spawn/despawn, interacting (target change), gfx (ground graphic), hintarrow, world_entity (a boat in the scene, or `state` gone), in_combat/out_of_combat, prayer, ticks, spawn/despawn/transform, loot, overhead, xp, container (exact item count in `value`, or omit it for any change), action, world — checked every 100ms via an early-exit event scan, returns immediately when met. Counts from the last action, not from the call: events from its start on, changes against the values at its start; a wait that ended moves on, so the next one asks for something new. `ticks` counts from the call |
+ 
+ All history tools report a `dropped` count — how many events were evicted from
+ the bounded buffer — so truncation is visible instead of silent.
+--- a/src/main/java/com/openrune/devtools/McpEventRecorder.java
++++ b/src/main/java/com/openrune/devtools/McpEventRecorder.java
+@@ -50,6 +50,7 @@
+  */
+ class McpEventRecorder
+ {
++	McpWorldEntities worldEntities;   // set by the plugin as it makes this
+ 	private static final int SCRIPT_BUFFER_PER_ID = 500;
+ 	private static final int VAR_BUFFER = 3000;
+ 	private static final int VARC_BUFFER = 1500;
+--- a/src/main/java/com/openrune/devtools/McpTools.java
++++ b/src/main/java/com/openrune/devtools/McpTools.java
+@@ -514,6 +514,11 @@
+ 				"maxResults", "integer", "Cap on returned objects (default 50)")),
+ 			args -> textResult(listObjects(args)));
+ 
++		register("list_world_entities",
++			"The world entities (boats) in the scene: config, where each is and where it is going, its heading (0-2047), whose it is, its own world view with the objects and actors in it, and where tiles of that view lie in the main world. And the last events of theirs: spawned, its world view loaded, unloaded, despawned.",
++			schema(props()),
++			args -> textResult(onClientThread(recorder.worldEntities::list)));
++
+ 		register("list_ground_items",
+ 			"List items on the floor: itemId, name, quantity, world location and distance, sorted by distance. Use pickup_item to take one.",
+ 			schema(props(
+@@ -1352,7 +1357,7 @@
+ 		register("wait_for",
+ 			"Block until a game condition is met, checked every 100ms - returns the moment it happens. Use this after walk_to/interact/attack instead of taking screenshots or guessing delays. Counts from the last action, not from this call: an event from that action's start on, a change against the value at its start, so an answer that came before the call is not missed; readings in between change nothing. A wait that ended moves on: the next one counts events from just past the event that met it, and compares changes with the values at its end (or at that event). ticks counts from the call. Returns met:false with current state on timeout.",
+ 			schema(props(
+-				"condition", "string", "What to wait for: idle, at_tile, npc_dead, dialogue, interface_open / interface_closed, chat_message, hitsplat, projectile, animation, spotanim, var, in_combat / out_of_combat, prayer, ticks, spawn / despawn / transform, loot, overhead, xp, container, action, world, stat, menu, game_state, object_spawn / object_despawn, interacting, gfx, hintarrow, hub",
++				"condition", "string", "What to wait for: idle, at_tile, npc_dead, dialogue, interface_open / interface_closed, chat_message, hitsplat, projectile, animation, spotanim, var, in_combat / out_of_combat, prayer, ticks, spawn / despawn / transform, loot, overhead, xp, container, action, world, stat, menu, game_state, object_spawn / object_despawn, interacting, gfx, hintarrow, hub, world_entity",
+ 				"timeoutMs", "integer", "Give up after this long (default 10000, max 60000)",
+ 				"x", "integer", "at_tile: world x",
+ 				"y", "integer", "at_tile: world y",
+@@ -1374,7 +1379,8 @@
+ 				"containerId", "integer", "container: item container id (default 93 inventory)",
+ 				"itemId", "integer", "container: item id whose count to wait for (value: that count, 0 for none; no value: any change)",
+ 				"filter", "string", "action: matches option/target/MenuAction type",
+-				"state", "string", "game_state: GameState name substring (default LOGGED_IN); hub: what the RL menu's Plugin Hub does, idle (default), busy or asks (the player, about websites)",
++				"state", "string", "game_state: GameState name substring (default LOGGED_IN); hub: what the RL menu's Plugin Hub does, idle (default), busy or asks (the player, about websites); world_entity: present (default: in the scene with the objects of its world view) or gone",
++				"entityIndex", "integer", "world_entity: index of the world entity (default any)",
+ 				"objectId", "integer", "object_spawn/despawn: object id to match",
+ 				"objectName", "string", "object_spawn/despawn: object name substring",
+ 				"gfxId", "integer", "gfx: graphics object id to match",
+@@ -7058,6 +7064,11 @@
+ 				}
+ 				break;
+ 			}
++			case "world_entity":
++			{
++				met = recorder.worldEntities.has(optInt(args, "entityIndex", -1), args.has("state") && args.get("state").getAsString().equals("gone"));
++				break;
++			}
+ 			case "hub":
+ 			{
+ 				String now;
+--- a/src/main/java/com/openrune/devtools/McpWorldEntities.java
++++ b/src/main/java/com/openrune/devtools/McpWorldEntities.java
+@@ -0,0 +1,206 @@
++package com.openrune.devtools;
++
++import com.google.gson.JsonArray;
++import com.google.gson.JsonObject;
++import java.util.ArrayDeque;
++import java.util.ArrayList;
++import java.util.Arrays;
++import java.util.Deque;
++import java.util.HashSet;
++import java.util.List;
++import java.util.Set;
++import net.runelite.api.Client;
++import net.runelite.api.Perspective;
++import net.runelite.api.Player;
++import net.runelite.api.NPC;
++import net.runelite.api.Point;
++import net.runelite.api.Tile;
++import net.runelite.api.TileObject;
++import net.runelite.api.WorldEntity;
++import net.runelite.api.WorldEntityConfig;
++import net.runelite.api.WorldView;
++import net.runelite.api.coords.LocalPoint;
++import net.runelite.api.coords.WorldPoint;
++
++/** The world entities (boats) of the scene, each with its config and its own world view, and the last events of theirs. Client thread. */
++final class McpWorldEntities
++{
++	private static final int EVENTS = 32;
++	private final Client client;
++	private final Deque<JsonObject> events = new ArrayDeque<>();
++
++	McpWorldEntities(Client client)
++	{
++		this.client = client;
++	}
++
++	synchronized void record(String event, int index)
++	{
++		if (events.size() == EVENTS)
++		{
++			events.removeFirst();
++		}
++		JsonObject o = new JsonObject();
++		o.addProperty("event", event);
++		o.addProperty("index", index);
++		o.addProperty("tick", client.getTickCount());
++		events.addLast(o);
++	}
++
++	/** wait_for: the entity of that index (-1: any) is there and its view has objects; or, gone, is not there. */
++	boolean has(int index, boolean gone)
++	{
++		for (WorldEntity e : client.getTopLevelWorldView().worldEntities())
++		{
++			if (index == -1 || e.getWorldView().getId() == index)
++			{
++				return !gone && objects(e.getWorldView()).size() > 0;
++			}
++		}
++		return gone;
++	}
++
++	synchronized JsonObject list()
++	{
++		WorldView top = client.getTopLevelWorldView();
++		JsonArray entities = new JsonArray();
++		for (WorldEntity e : top.worldEntities())
++		{
++			entities.add(entity(top, e));
++		}
++		JsonArray told = new JsonArray();
++		events.forEach(told::add);
++		JsonObject o = new JsonObject();
++		o.addProperty("count", entities.size());
++		o.add("worldEntities", entities);
++		o.add("events", told);
++		return o;
++	}
++
++	private JsonObject entity(WorldView top, WorldEntity e)
++	{
++		WorldView view = e.getWorldView();
++		WorldEntityConfig config = e.getConfig();
++		JsonObject c = new JsonObject();
++		c.addProperty("id", config.getId());
++		c.addProperty("category", config.getCategory());
++		c.addProperty("boundsX", config.getBoundsX());
++		c.addProperty("boundsY", config.getBoundsY());
++		c.addProperty("boundsWidth", config.getBoundsWidth());
++		c.addProperty("boundsHeight", config.getBoundsHeight());
++
++		JsonObject v = new JsonObject();
++		v.addProperty("id", view.getId());
++		v.addProperty("topLevel", view.isTopLevel());
++		v.addProperty("baseX", view.getBaseX());
++		v.addProperty("baseY", view.getBaseY());
++		v.addProperty("sizeX", view.getSizeX());
++		v.addProperty("sizeY", view.getSizeY());
++		v.addProperty("plane", view.getPlane());
++		v.addProperty("instance", view.isInstance());
++		int[][][] chunks = view.getInstanceTemplateChunks();
++		int chunk = -1;
++		for (int z = 0; chunks != null && chunk == -1 && z < chunks.length; z++)
++		{
++			chunk = chunks[z] == null || chunks[z][0] == null ? -1 : chunks[z][0][0];
++		}
++		if (chunk != -1)
++		{
++			v.addProperty("templateX", (chunk >> 14 & 0x3ff) * 8);
++			v.addProperty("templateY", (chunk >> 3 & 0x7ff) * 8);
++		}
++		v.addProperty("yellowClickAction", view.getYellowClickAction());
++		v.add("objects", objects(view));
++		JsonArray actors = new JsonArray();
++		for (Player p : view.players())
++		{
++			actors.add("player " + p.getName());
++		}
++		for (NPC n : view.npcs())
++		{
++			actors.add("npc " + n.getIndex() + " " + n.getName());
++		}
++		v.add("actors", actors);
++
++		LocalPoint middle = new LocalPoint(view.getSizeX() * 64 + 64, view.getSizeY() * 64 + 64, view);
++		JsonObject o = new JsonObject();
++		o.addProperty("index", view.getId());
++		o.add("config", c);
++		o.add("location", place(top, e.getLocalLocation()));
++		o.addProperty("orientation", e.getOrientation());
++		o.add("target", place(top, e.getTargetLocation()));
++		o.addProperty("targetOrientation", e.getTargetOrientation());
++		o.add("cameraFocus", place(top, e.getCameraFocus()));
++		o.addProperty("ownerType", e.getOwnerType());
++		o.addProperty("hiddenForOverlap", e.isHiddenForOverlap());
++		o.add("worldView", v);
++		o.add("firstTile", place(top, e.transformToMainWorld(new LocalPoint(64, 64, view))));
++		JsonObject m = place(top, e.transformToMainWorld(middle));
++		m.addProperty("height", view.getTileHeight(middle.getX(), middle.getY(), view.getPlane()));
++		canvas(m, "canvas", Perspective.localToCanvas(client, middle, view.getPlane()));
++		canvas(m, "canvasOfWaterUnder", Perspective.localToCanvas(client, e.transformToMainWorld(middle), top.getPlane()));
++		o.add("middleTile", m);
++		return o;
++	}
++
++	private static void canvas(JsonObject o, String name, Point p)
++	{
++		if (p != null)
++		{
++			o.addProperty(name, p.getX() + "," + p.getY());
++		}
++	}
++
++	/** A point of the top level: its tile, and how far into it. */
++	private static JsonObject place(WorldView top, LocalPoint p)
++	{
++		JsonObject o = new JsonObject();
++		if (p == null)
++		{
++			return o;
++		}
++		WorldPoint w = WorldPoint.fromLocal(top, p.getX(), p.getY(), top.getPlane());
++		o.addProperty("worldX", w.getX());
++		o.addProperty("worldY", w.getY());
++		o.addProperty("offsetX", p.getX() & 127);
++		o.addProperty("offsetY", p.getY() & 127);
++		return o;
++	}
++
++	private static JsonArray objects(WorldView view)
++	{
++		JsonArray out = new JsonArray();
++		Set<TileObject> seen = new HashSet<>();
++		// Desktop RuneLite leaves null what a scene has nothing of: itself, a level, a column, a tile.
++		Tile[][][] tiles = view.getScene() == null ? null : view.getScene().getTiles();
++		for (int z = 0; tiles != null && z < tiles.length; z++)
++		{
++			for (int x = 0; tiles[z] != null && x < tiles[z].length; x++)
++			{
++				for (int y = 0; tiles[z][x] != null && y < tiles[z][x].length; y++)
++				{
++					Tile t = tiles[z][x][y];
++					if (t == null)
++					{
++						continue;
++					}
++					List<TileObject> on = new ArrayList<>(Arrays.asList(t.getWallObject(), t.getDecorativeObject(), t.getGroundObject()));
++					on.addAll(t.getGameObjects() == null ? List.of() : Arrays.asList(t.getGameObjects()));
++					for (TileObject of : on)
++					{
++						if (of != null && seen.add(of))
++						{
++							JsonObject o = new JsonObject();
++							o.addProperty("id", of.getId());
++							o.addProperty("sceneX", x);
++							o.addProperty("sceneY", y);
++							o.addProperty("plane", z);
++							out.add(o);
++						}
++					}
++				}
++			}
++		}
++		return out;
++	}
++}
+--- a/src/main/java/com/openrune/devtools/OpenRuneDevToolsPlugin.java
++++ b/src/main/java/com/openrune/devtools/OpenRuneDevToolsPlugin.java
+@@ -149,6 +149,7 @@
+ 	protected void startUp() throws Exception
+ 	{
+ 		recorder = new McpEventRecorder();
++		recorder.worldEntities = new McpWorldEntities(client);
+ 		itemIconTool = new ItemIconTool(client, clientThread);
+ 		overlayManager.add(markerOverlay);
+ 		tryStartServer();
+@@ -571,6 +572,42 @@
+ 	}
+ 
+ 	@Subscribe
++	public void onWorldEntitySpawned(net.runelite.api.events.WorldEntitySpawned event)
++	{
++		if (recorder != null)
++		{
++			recorder.worldEntities.record("WorldEntitySpawned", event.getWorldEntity().getWorldView().getId());
++		}
++	}
++
++	@Subscribe
++	public void onWorldEntityDespawned(net.runelite.api.events.WorldEntityDespawned event)
++	{
++		if (recorder != null)
++		{
++			recorder.worldEntities.record("WorldEntityDespawned", event.getWorldEntity().getWorldView().getId());
++		}
++	}
++
++	@Subscribe
++	public void onWorldViewLoaded(net.runelite.api.events.WorldViewLoaded event)
++	{
++		if (recorder != null && !event.getWorldView().isTopLevel())
++		{
++			recorder.worldEntities.record("WorldViewLoaded", event.getWorldView().getId());
++		}
++	}
++
++	@Subscribe
++	public void onWorldViewUnloaded(net.runelite.api.events.WorldViewUnloaded event)
++	{
++		if (recorder != null && !event.getWorldView().isTopLevel())
++		{
++			recorder.worldEntities.record("WorldViewUnloaded", event.getWorldView().getId());
++		}
++	}
++
++	@Subscribe
+ 	public void onGraphicsObjectCreated(GraphicsObjectCreated event)
+ 	{
+ 		if (recorder == null || event.getGraphicsObject() == null)

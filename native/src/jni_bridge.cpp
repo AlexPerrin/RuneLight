@@ -284,10 +284,10 @@ jlongArray n_ge_offers(JNIEnv* env, jclass) {
     return out;
 }
 // int[1 + 4*13*13]: [0] = 1 if instanced, then the packed template chunks; null before login.
-jintArray n_instance_templates(JNIEnv* env, jclass) {
+jintArray n_instance_templates(JNIEnv* env, jclass, jint view) {
     bool inst = false;
     int32_t t[1 + 4 * 13 * 13];
-    if (!game::instance_templates(inst, t + 1)) return nullptr;
+    if (!game::instance_templates(view, inst, t + 1)) return nullptr;
     t[0] = inst ? 1 : 0;
     jintArray out = env->NewIntArray(1 + 4 * 13 * 13);
     if (out) env->SetIntArrayRegion(out, 0, 1 + 4 * 13 * 13, t);
@@ -412,10 +412,10 @@ jintArray n_mod_icon_sizes(JNIEnv* env, jclass) {
     return arr;
 }
 // {x, y, height, orientation, raise, vx, vy, vz, ...} of a scene object's model, or null.
-jintArray n_object_model(JNIEnv* env, jclass, jint plane, jint sx, jint sy, jint layer, jlong tag) {
+jintArray n_object_model(JNIEnv* env, jclass, jint view, jint plane, jint sx, jint sy, jint layer, jlong tag) {
     if (!client_thread::on_client_thread()) return nullptr;
     game::ObjectModel m;
-    if (!game::object_model(plane, sx, sy, layer, static_cast<uint64_t>(tag), m)) return nullptr;
+    if (!game::object_model(view, plane, sx, sy, layer, static_cast<uint64_t>(tag), m)) return nullptr;
     jint head[5] = {m.x, m.y, m.height, m.orientation, m.raise};
     jintArray arr = env->NewIntArray(static_cast<jsize>(m.xyz.size() + 5));
     env->SetIntArrayRegion(arr, 0, 5, head);
@@ -423,11 +423,11 @@ jintArray n_object_model(JNIEnv* env, jclass, jint plane, jint sx, jint sy, jint
     return arr;
 }
 // An animated loc's fields (game::dynamic_object) or, with mesh, its model packed as actorMesh; null if none.
-jintArray n_dynamic_object(JNIEnv* env, jclass, jint plane, jint sx, jint sy, jint layer, jlong tag, jint slot, jboolean mesh) {
+jintArray n_dynamic_object(JNIEnv* env, jclass, jint view, jint plane, jint sx, jint sy, jint layer, jlong tag, jint slot, jboolean mesh) {
     if (!client_thread::on_client_thread()) return nullptr;
     int32_t f[game::kDynamicObjectFields];
     std::vector<int32_t> m;
-    if (!game::dynamic_object(plane, sx, sy, layer, static_cast<uint64_t>(tag), slot, f, mesh ? &m : nullptr)) return nullptr;
+    if (!game::dynamic_object(view, plane, sx, sy, layer, static_cast<uint64_t>(tag), slot, f, mesh ? &m : nullptr)) return nullptr;
     jsize n = mesh ? static_cast<jsize>(m.size()) : game::kDynamicObjectFields;
     jintArray arr = env->NewIntArray(n);
     env->SetIntArrayRegion(arr, 0, n, mesh ? m.data() : f);
@@ -738,12 +738,12 @@ jobjectArray n_loc_def(JNIEnv* env, jclass, jint id) {
 }
 jboolean n_menu_close(JNIEnv*, jclass) { return game::menu_close(); }
 // {planes, sizeX, sizeY, heights..., settings...} (layouts in game.h), or null.
-jint n_tile_height(JNIEnv*, jclass, jint x, jint y, jint plane) { return client_thread::on_client_thread() ? game::tile_height(x, y, plane) : 0; }
+jint n_tile_height(JNIEnv*, jclass, jint view, jint x, jint y, jint plane) { return client_thread::on_client_thread() ? game::tile_height(view, x, y, plane) : 0; }
 
-jintArray n_scene_heights(JNIEnv* env, jclass) {
+jintArray n_scene_heights(JNIEnv* env, jclass, jint view) {
     if (!client_thread::on_client_thread()) return nullptr;
     game::SceneHeights h;
-    if (!game::scene_heights(h)) return nullptr;
+    if (!game::scene_heights(view, h)) return nullptr;
     std::vector<jint> v = {h.planes, h.size_x, h.size_y};
     v.insert(v.end(), h.heights.begin(), h.heights.end());
     v.insert(v.end(), h.settings.begin(), h.settings.end());
@@ -1102,8 +1102,8 @@ jintArray n_player_position(JNIEnv* env, jclass) {
     return arr;
 }
 
-// NPC/player snapshots: 6 ints of identity/position, the actor state, then the serial (see Native.java).
-constexpr int kActorStride = 40;
+// NPC/player snapshots: 6 ints of identity/position, the actor state, the serial, then the world view (see Native.java).
+constexpr int kActorStride = 41;
 void pack_actor(std::vector<jint>& v, const game::ActorState& a) {
     v.insert(v.end(), {a.animation, a.animation_frame, a.orientation, a.current_orientation, a.interacting, a.overhead_cycle});
     v.insert(v.end(), a.pose, a.pose + 8);
@@ -1130,7 +1130,7 @@ jobjectArray n_npcs(JNIEnv* env, jclass) {
         const game::Npc& npc = npcs[i];
         packed.insert(packed.end(), {npc.index, npc.id, npc.fine_x, npc.fine_y, npc.world_x, npc.world_y});
         pack_actor(packed, npc.actor);
-        packed.push_back(npc.serial);
+        packed.insert(packed.end(), {npc.serial, npc.view});
         jstring name = env->NewStringUTF(npc.name.c_str());
         env->SetObjectArrayElement(names, i, name);
         env->DeleteLocalRef(name);
@@ -1290,20 +1290,20 @@ jintArray n_shown_components(JNIEnv* env, jclass, jint group) {
 jlong n_interface_print(JNIEnv*, jclass) { return client_thread::on_client_thread() ? static_cast<jlong>(game::interface_print()) : 0; }
 jboolean n_reload_scene(JNIEnv*, jclass) { return client_thread::on_client_thread() && game::reload_scene(); }
 bool require_client_thread(JNIEnv* env, const char* what);
-jboolean n_remove_ground_object(JNIEnv* env, jclass, jint plane, jint x, jint y) {
-    return require_client_thread(env, "removeGroundObject") && game::remove_ground_decoration(plane, x, y);
+jboolean n_remove_ground_object(JNIEnv* env, jclass, jint view, jint plane, jint x, jint y) {
+    return require_client_thread(env, "removeGroundObject") && game::remove_ground_decoration(view, plane, x, y);
 }
 // game::scene_terrain's packing, or null.
-jintArray n_scene_terrain(JNIEnv* env, jclass, jint what, jint plane, jint x, jint y) {
+jintArray n_scene_terrain(JNIEnv* env, jclass, jint view, jint what, jint plane, jint x, jint y) {
     if (!require_client_thread(env, "sceneTerrain")) return nullptr;
     std::vector<int32_t> v;
-    if (!game::scene_terrain(what, plane, x, y, v)) return nullptr;
+    if (!game::scene_terrain(view, what, plane, x, y, v)) return nullptr;
     jintArray arr = env->NewIntArray(static_cast<jsize>(v.size()));
     if (arr) env->SetIntArrayRegion(arr, 0, static_cast<jsize>(v.size()), v.data());
     return arr;
 }
-jboolean n_scene_set(JNIEnv* env, jclass, jint what, jint plane, jint x, jint y, jlong ptr, jint field, jint value) {
-    return require_client_thread(env, "sceneSet") && game::scene_set(what, plane, x, y, static_cast<uint64_t>(ptr), field, value);
+jboolean n_scene_set(JNIEnv* env, jclass, jint view, jint what, jint plane, jint x, jint y, jlong ptr, jint field, jint value) {
+    return require_client_thread(env, "sceneSet") && game::scene_set(view, what, plane, x, y, static_cast<uint64_t>(ptr), field, value);
 }
 void n_set_roof_removal_mode(JNIEnv*, jclass, jint mode) { roofs::set_mode(mode); }
 void n_set_roofs(JNIEnv* env, jclass, jintArray cells) {
@@ -1318,10 +1318,10 @@ void n_set_hovered_tile(JNIEnv* env, jclass, jint x, jint y) {
 jint n_scene_loads(JNIEnv* env, jclass) { return require_client_thread(env, "sceneLoads") ? roofs::scene_loads() : 0; }
 jboolean n_roof_drawn(JNIEnv* env, jclass, jint x, jint y) { return require_client_thread(env, "roofDrawn") && roofs::drawn(x, y); }
 // Per ambient sound: obj low, obj high, sound id, plane, n, n background ids.
-jintArray n_ambient_sounds(JNIEnv* env, jclass) {
+jintArray n_ambient_sounds(JNIEnv* env, jclass, jint view) {
     if (!require_client_thread(env, "ambientSounds")) return nullptr;
     std::vector<jint> packed;
-    for (const auto& a : game::ambient_sounds()) {
+    for (const auto& a : game::ambient_sounds(view)) {
         packed.push_back(static_cast<jint>(a.obj & 0xffffffffu));
         packed.push_back(static_cast<jint>(static_cast<uint64_t>(a.obj) >> 32));
         packed.push_back(a.id);
@@ -1361,10 +1361,10 @@ jintArray n_projectiles(JNIEnv* env, jclass) {
     return out;
 }
 // Per graphics object (32 ints): obj low, obj high, id, level, x, y, z, start cycle, raw[24] (+0x240..).
-jintArray n_graphics_objects(JNIEnv* env, jclass) {
+jintArray n_graphics_objects(JNIEnv* env, jclass, jint view) {
     if (!require_client_thread(env, "graphicsObjects")) return nullptr;
     std::vector<jint> v;
-    for (const auto& g : game::graphics_objects()) {
+    for (const auto& g : game::graphics_objects(view)) {
         v.push_back(static_cast<jint>(g.obj & 0xffffffffu));
         v.push_back(static_cast<jint>(static_cast<uint64_t>(g.obj) >> 32));
         v.insert(v.end(), {g.id, g.level, g.x, g.y, g.z, g.start_cycle});
@@ -1374,8 +1374,8 @@ jintArray n_graphics_objects(JNIEnv* env, jclass) {
     if (out && !v.empty()) env->SetIntArrayRegion(out, 0, static_cast<jsize>(v.size()), v.data());
     return out;
 }
-jboolean n_graphics_object_finish(JNIEnv* env, jclass, jlong obj) {
-    return require_client_thread(env, "graphicsObjectFinish") && game::graphics_object_finish(static_cast<uintptr_t>(obj));
+jboolean n_graphics_object_finish(JNIEnv* env, jclass, jint view, jlong obj) {
+    return require_client_thread(env, "graphicsObjectFinish") && game::graphics_object_finish(view, static_cast<uintptr_t>(obj));
 }
 jboolean n_projectile_set_end_cycle(JNIEnv* env, jclass, jlong obj, jint cycle) {
     return require_client_thread(env, "projectileSetEndCycle") && game::projectile_set_end_cycle(static_cast<uintptr_t>(obj), cycle);
@@ -1399,11 +1399,11 @@ jlong n_player_set_hash(JNIEnv* env, jclass, jint index, jintArray equipment, ji
 jlong n_player_hash(JNIEnv* env, jclass, jint index) {
     return require_client_thread(env, "playerHash") ? static_cast<jlong>(game::appearance_hash(index)) : 0;
 }
-jboolean n_scene_remove_game_object(JNIEnv* env, jclass, jint plane, jint x, jint y, jlong tag) {
-    return require_client_thread(env, "sceneRemoveGameObject") && game::scene_remove_game_object(plane, x, y, static_cast<uint64_t>(tag));
+jboolean n_scene_remove_game_object(JNIEnv* env, jclass, jint view, jint plane, jint x, jint y, jlong tag) {
+    return require_client_thread(env, "sceneRemoveGameObject") && game::scene_remove_game_object(view, plane, x, y, static_cast<uint64_t>(tag));
 }
-jboolean n_scene_remove_tile(JNIEnv* env, jclass, jint plane, jint x, jint y, jboolean remove) {
-    return require_client_thread(env, "sceneRemoveTile") && game::scene_remove_tile(plane, x, y, remove);
+jboolean n_scene_remove_tile(JNIEnv* env, jclass, jint view, jint plane, jint x, jint y, jboolean remove) {
+    return require_client_thread(env, "sceneRemoveTile") && game::scene_remove_tile(view, plane, x, y, remove);
 }
 jlong n_projectile_create(JNIEnv* env, jclass, jintArray in) {
     if (!require_client_thread(env, "projectileCreate") || !in || env->GetArrayLength(in) != 15) return 0;
@@ -1412,10 +1412,10 @@ jlong n_projectile_create(JNIEnv* env, jclass, jintArray in) {
     return static_cast<jlong>(game::projectile_create(s));
 }
 // size*size collision flags of a plane (scene x major), or null.
-jintArray n_collision_flags(JNIEnv* env, jclass, jint plane, jint size) {
+jintArray n_collision_flags(JNIEnv* env, jclass, jint view, jint plane, jint size) {
     if (!require_client_thread(env, "collisionFlags")) return nullptr;
     std::vector<int32_t> f;
-    if (!game::collision_flags(plane, size, f)) return nullptr;
+    if (!game::collision_flags(view, plane, size, f)) return nullptr;
     jintArray out = env->NewIntArray(static_cast<jsize>(f.size()));
     if (out) env->SetIntArrayRegion(out, 0, static_cast<jsize>(f.size()), f.data());
     return out;
@@ -1444,12 +1444,12 @@ jboolean n_ambient_random_set(JNIEnv* env, jclass, jlong obj, jint index, jintAr
     env->GetIntArrayRegion(ids, 0, static_cast<jsize>(v.size()), v.data());
     return game::set_ambient_random(static_cast<uintptr_t>(obj), index, v);
 }
-jboolean n_ambient_clear(JNIEnv* env, jclass) { return require_client_thread(env, "ambientClear") && game::ambient_clear(); }
-jboolean n_ambient_remove(JNIEnv* env, jclass, jlong obj) {
-    return require_client_thread(env, "ambientRemove") && game::ambient_remove(static_cast<uintptr_t>(obj));
+jboolean n_ambient_clear(JNIEnv* env, jclass, jint view) { return require_client_thread(env, "ambientClear") && game::ambient_clear(view); }
+jboolean n_ambient_remove(JNIEnv* env, jclass, jint view, jlong obj) {
+    return require_client_thread(env, "ambientRemove") && game::ambient_remove(view, static_cast<uintptr_t>(obj));
 }
-jboolean n_ambient_restore(JNIEnv* env, jclass, jlong obj) {
-    return require_client_thread(env, "ambientRestore") && game::ambient_restore(static_cast<uintptr_t>(obj));
+jboolean n_ambient_restore(JNIEnv* env, jclass, jint view, jlong obj) {
+    return require_client_thread(env, "ambientRestore") && game::ambient_restore(view, static_cast<uintptr_t>(obj));
 }
 
 constexpr int kMenuInts = 12;  // per entry: kind, hasChildren, raw[10]
@@ -1619,9 +1619,9 @@ bool require_client_thread(JNIEnv* env, const char* what) {
 }
 
 // 5 ints per object: plane << 24 | layer << 16 | x << 8 | y, id, tag low, tag high, size_x << 8 | size_y.
-jintArray n_scene_objects(JNIEnv* env, jclass) {
+jintArray n_scene_objects(JNIEnv* env, jclass, jint view) {
     if (!require_client_thread(env, "sceneObjects")) return nullptr;
-    auto objs = game::scene_objects();
+    auto objs = game::scene_objects(view);
     std::vector<jint> packed;
     packed.reserve(objs.size() * 5);
     for (const auto& o : objs) {
@@ -1638,9 +1638,9 @@ jintArray n_scene_objects(JNIEnv* env, jclass) {
 
 // 7 ints per item: plane << 16 | x << 8 | y, id, quantity, visible tick, despawn tick, ownership,
 // private.
-jintArray n_ground_items(JNIEnv* env, jclass) {
+jintArray n_ground_items(JNIEnv* env, jclass, jint view) {
     if (!require_client_thread(env, "groundItems")) return nullptr;
-    auto items = game::ground_items();
+    auto items = game::ground_items(view);
     std::vector<jint> packed;
     packed.reserve(items.size() * 7);
     for (const auto& i : items) {
@@ -1656,6 +1656,21 @@ jintArray n_ground_items(JNIEnv* env, jclass) {
     if (out && !packed.empty()) env->SetIntArrayRegion(out, 0, static_cast<jsize>(packed.size()), packed.data());
     return out;
 }
+// 29 ints per world entity: address low, high, its scene low, high, then as below.
+jintArray n_world_entities(JNIEnv* env, jclass) {
+    if (!require_client_thread(env, "worldEntities")) return nullptr;
+    std::vector<jint> v;
+    for (const game::WorldEntityInfo& e : game::world_entities()) {
+        for (uintptr_t p : {e.address, e.scene}) v.insert(v.end(), {static_cast<jint>(p & 0xffffffffu), static_cast<jint>(p >> 32)});
+        v.insert(v.end(), {e.index, e.view, e.owner, e.hidden, e.angle, e.x, e.y, e.to_angle, e.to_x, e.to_y, e.type, e.category,
+                           e.bounds[0], e.bounds[1], e.bounds[2], e.bounds[3], e.turn_x, e.turn_y, e.base_x, e.base_y, e.size_x, e.size_y,
+                           e.plane, game::view_click(e.view), e.built});
+    }
+    jintArray out = env->NewIntArray(static_cast<jsize>(v.size()));
+    if (out) env->SetIntArrayRegion(out, 0, static_cast<jsize>(v.size()), v.data());
+    return out;
+}
+jint n_view_click(JNIEnv* env, jclass, jint view) { return require_client_thread(env, "viewClick") ? game::view_click(view) : 0; }
 void n_consume_menu_click(JNIEnv*, jclass) { client_thread::consume_menu_click(); }
 void n_consume_sound(JNIEnv*, jclass) { client_thread::consume_sound(); }
 // {id, sceneX, sceneY, range, delay, loops, sourceKind (0 none, 1 NPC, 2 player), sourceIndex, plane, fromAnimation}
@@ -1989,7 +2004,7 @@ jobjectArray n_players(JNIEnv* env, jclass) {
         const game::PlayerInfo& p = players[i];
         packed.insert(packed.end(), {p.index, p.local ? 1 : 0, p.fine_x, p.fine_y, p.world_x, p.world_y});
         pack_actor(packed, p.actor);
-        packed.push_back(p.serial);
+        packed.insert(packed.end(), {p.serial, p.view});
         jstring name = env->NewStringUTF(p.name.c_str());
         env->SetObjectArrayElement(names, i, name);
         env->DeleteLocalRef(name);
@@ -2200,27 +2215,27 @@ const JNINativeMethod kNatives[] = {
     {"targetMode", "()[I", reinterpret_cast<void*>(n_target_mode)},
     {"endTargetMode", "()Z", reinterpret_cast<void*>(n_end_target_mode)},
     {"reloadScene", "()Z", reinterpret_cast<void*>(n_reload_scene)},
-    {"removeGroundObject", "(III)Z", reinterpret_cast<void*>(n_remove_ground_object)},
-    {"sceneTerrain", "(IIII)[I", reinterpret_cast<void*>(n_scene_terrain)},
-    {"sceneSet", "(IIIIJII)Z", reinterpret_cast<void*>(n_scene_set)},
+    {"removeGroundObject", "(IIII)Z", reinterpret_cast<void*>(n_remove_ground_object)},
+    {"sceneTerrain", "(IIIII)[I", reinterpret_cast<void*>(n_scene_terrain)},
+    {"sceneSet", "(IIIIIJII)Z", reinterpret_cast<void*>(n_scene_set)},
     {"setRoofRemovalMode", "(I)V", reinterpret_cast<void*>(n_set_roof_removal_mode)},
     {"setRoofs", "([I)V", reinterpret_cast<void*>(n_set_roofs)},
     {"setHoveredTile", "(II)V", reinterpret_cast<void*>(n_set_hovered_tile)},
     {"sceneLoads", "()I", reinterpret_cast<void*>(n_scene_loads)},
     {"roofDrawn", "(II)Z", reinterpret_cast<void*>(n_roof_drawn)},
-    {"ambientSounds", "()[I", reinterpret_cast<void*>(n_ambient_sounds)},
+    {"ambientSounds", "(I)[I", reinterpret_cast<void*>(n_ambient_sounds)},
     {"projectiles", "()[I", reinterpret_cast<void*>(n_projectiles)},
-    {"graphicsObjects", "()[I", reinterpret_cast<void*>(n_graphics_objects)},
+    {"graphicsObjects", "(I)[I", reinterpret_cast<void*>(n_graphics_objects)},
     {"projectileSetEndCycle", "(JI)Z", reinterpret_cast<void*>(n_projectile_set_end_cycle)},
     {"projectileCreate", "([I)J", reinterpret_cast<void*>(n_projectile_create)},
-    {"graphicsObjectFinish", "(J)Z", reinterpret_cast<void*>(n_graphics_object_finish)},
+    {"graphicsObjectFinish", "(IJ)Z", reinterpret_cast<void*>(n_graphics_object_finish)},
     {"ambientSound", "()[I", reinterpret_cast<void*>(n_ambient_sound)},
     {"ambientSoundSet", "(I)Z", reinterpret_cast<void*>(n_ambient_sound_set)},
     {"ambientRandomSet", "(JI[I)Z", reinterpret_cast<void*>(n_ambient_random_set)},
-    {"ambientClear", "()Z", reinterpret_cast<void*>(n_ambient_clear)},
-    {"ambientRestore", "(J)Z", reinterpret_cast<void*>(n_ambient_restore)},
-    {"ambientRemove", "(J)Z", reinterpret_cast<void*>(n_ambient_remove)},
-    {"collisionFlags", "(II)[I", reinterpret_cast<void*>(n_collision_flags)},
+    {"ambientClear", "(I)Z", reinterpret_cast<void*>(n_ambient_clear)},
+    {"ambientRestore", "(IJ)Z", reinterpret_cast<void*>(n_ambient_restore)},
+    {"ambientRemove", "(IJ)Z", reinterpret_cast<void*>(n_ambient_remove)},
+    {"collisionFlags", "(III)[I", reinterpret_cast<void*>(n_collision_flags)},
     {"subInterfaces", "()[I", reinterpret_cast<void*>(n_sub_interfaces)},
     {"shownComponents", "(I)[I", reinterpret_cast<void*>(n_shown_components)},
     {"interfacePrint", "()J", reinterpret_cast<void*>(n_interface_print)},
@@ -2234,8 +2249,8 @@ const JNINativeMethod kNatives[] = {
     {"widgetForcePosition", "(IIII)Z", reinterpret_cast<void*>(n_widget_force_position)},
     {"playerSetHash", "(I[I[II)J", reinterpret_cast<void*>(n_player_set_hash)},
     {"playerHash", "(I)J", reinterpret_cast<void*>(n_player_hash)},
-    {"sceneRemoveGameObject", "(IIIJ)Z", reinterpret_cast<void*>(n_scene_remove_game_object)},
-    {"sceneRemoveTile", "(IIIZ)Z", reinterpret_cast<void*>(n_scene_remove_tile)},
+    {"sceneRemoveGameObject", "(IIIIJ)Z", reinterpret_cast<void*>(n_scene_remove_game_object)},
+    {"sceneRemoveTile", "(IIIIZ)Z", reinterpret_cast<void*>(n_scene_remove_tile)},
     {"typeParam", "(III)Ljava/lang/Object;", reinterpret_cast<void*>(n_type_param)},
     {"overlayPicture", "(Landroid/graphics/Bitmap;)Z", reinterpret_cast<void*>(n_overlay_picture)},
     {"message", "(I)[Ljava/lang/String;", reinterpret_cast<void*>(n_message)},
@@ -2257,8 +2272,10 @@ const JNINativeMethod kNatives[] = {
     {"textureBrightness", "()D", reinterpret_cast<void*>(n_texture_brightness)},
     {"setTextureBrightness", "(D)Z", reinterpret_cast<void*>(n_set_texture_brightness)},
     {"menuPoint", "()[I", reinterpret_cast<void*>(n_menu_point)},
-    {"sceneObjects", "()[I", reinterpret_cast<void*>(n_scene_objects)},
-    {"groundItems", "()[I", reinterpret_cast<void*>(n_ground_items)},
+    {"worldEntities", "()[I", reinterpret_cast<void*>(n_world_entities)},
+    {"viewClick", "(I)I", reinterpret_cast<void*>(n_view_click)},
+    {"sceneObjects", "(I)[I", reinterpret_cast<void*>(n_scene_objects)},
+    {"groundItems", "(I)[I", reinterpret_cast<void*>(n_ground_items)},
     {"consumeMenuClick", "()V", reinterpret_cast<void*>(n_consume_menu_click)},
     {"consumeSound", "()V", reinterpret_cast<void*>(n_consume_sound)},
     {"areaSound", "()[I", reinterpret_cast<void*>(n_area_sound)},
@@ -2324,7 +2341,7 @@ const JNINativeMethod kNatives[] = {
     {"setCameraInvert", "(IZ)V", reinterpret_cast<void*>(n_set_camera_invert)},
     {"setCameraSpeed", "(F)V", reinterpret_cast<void*>(n_set_camera_speed)},
     {"cameraSensitivity", "()F", reinterpret_cast<void*>(n_camera_sensitivity)},
-    {"instanceTemplates", "()[I", reinterpret_cast<void*>(n_instance_templates)},
+    {"instanceTemplates", "(I)[I", reinterpret_cast<void*>(n_instance_templates)},
     {"geOffers", "()[J", reinterpret_cast<void*>(n_ge_offers)},
     {"geSlotRaw", "(I)[B", reinterpret_cast<void*>(n_ge_slot_raw)},
     {"dragState", "()[I", reinterpret_cast<void*>(n_drag_state)},
@@ -2350,8 +2367,8 @@ const JNINativeMethod kNatives[] = {
     {"actorSpotAnims", "(ZI)[I", reinterpret_cast<void*>(n_actor_spot_anims)},
     {"actorSpotAnimSet", "(ZIIII)Z", reinterpret_cast<void*>(n_actor_spot_anim_set)},
     {"actorCreateSpotAnim", "(ZIIIII)Z", reinterpret_cast<void*>(n_actor_create_spot_anim)},
-    {"objectModel", "(IIIIJ)[I", reinterpret_cast<void*>(n_object_model)},
-    {"dynamicObject", "(IIIIJIZ)[I", reinterpret_cast<void*>(n_dynamic_object)},
+    {"objectModel", "(IIIIIJ)[I", reinterpret_cast<void*>(n_object_model)},
+    {"dynamicObject", "(IIIIIJIZ)[I", reinterpret_cast<void*>(n_dynamic_object)},
     {"healthBarTypes", "()[I", reinterpret_cast<void*>(n_health_bar_types)},
     {"healthBarSetPadding", "(II)Z", reinterpret_cast<void*>(n_health_bar_set_padding)},
     {"varcInt", "(I)I", reinterpret_cast<void*>(n_varc_int)},
@@ -2380,8 +2397,8 @@ const JNINativeMethod kNatives[] = {
     {"npcDef", "(I)[Ljava/lang/Object;", reinterpret_cast<void*>(n_npc_def)},
     {"locDef", "(I)[Ljava/lang/Object;", reinterpret_cast<void*>(n_loc_def)},
     {"menuClose", "()Z", reinterpret_cast<void*>(n_menu_close)},
-    {"tileHeight", "(III)I", reinterpret_cast<void*>(n_tile_height)},
-    {"sceneHeights", "()[I", reinterpret_cast<void*>(n_scene_heights)},
+    {"tileHeight", "(IIII)I", reinterpret_cast<void*>(n_tile_height)},
+    {"sceneHeights", "(I)[I", reinterpret_cast<void*>(n_scene_heights)},
     {"enumDef", "(I)[Ljava/lang/Object;", reinterpret_cast<void*>(n_enum_def)},
     {"runScript", "([Ljava/lang/Object;)[Ljava/lang/Object;", reinterpret_cast<void*>(n_run_script)},
     {"isClientThread", "()Z", reinterpret_cast<void*>(n_is_client_thread)},
