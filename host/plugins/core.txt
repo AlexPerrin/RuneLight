@@ -2,7 +2,7 @@
 # does its job on a device. `<class below net.runelite.client.plugins> [off <why>]`; off: not on by itself, although RuneLite's
 # is. host/build.sh puts this file into host.jar, `./check` holds the APK to it, and each row has one in THIRD_PARTY_NOTICES.md.
 #
-# Not here: World Hopper, on in RuneLite, whose hop takes the game to one of Jagex's worlds; and the plugins never tried on a device.
+# Not here: World Hopper, on in RuneLite, whose hop takes the game to one of Jagex's worlds; and those docs/plugin-host.md says are kept out.
 achievementdiary.DiaryRequirementsPlugin
 agility.AgilityPlugin
 ammo.AmmoPlugin
@@ -13,6 +13,7 @@ banktags.BankTagsPlugin
 barrows.BarrowsPlugin
 boosts.BoostsPlugin
 bosstimer.BossTimersPlugin
+camera.CameraPlugin
 cannon.CannonPlugin
 chatchannel.ChatChannelPlugin
 chatcommands.ChatCommandsPlugin
@@ -22,6 +23,7 @@ chatnotifications.ChatNotificationsPlugin
 cluescrolls.ClueScrollPlugin
 combatlevel.CombatLevelPlugin
 cooking.CookingPlugin
+corp.CorpPlugin
 dailytaskindicators.DailyTasksPlugin
 dpscounter.DpsCounterPlugin
 emojis.EmojiPlugin
@@ -29,6 +31,7 @@ entityhider.EntityHiderPlugin
 examine.ExaminePlugin
 fairyring.FairyRingPlugin
 fishing.FishingPlugin
+fps.FpsPlugin
 friendlist.FriendListPlugin
 friendnotes.FriendNotesPlugin
 grandexchange.GrandExchangePlugin
@@ -49,12 +52,14 @@ itemidentification.ItemIdentificationPlugin
 itemprices.ItemPricesPlugin
 itemstats.ItemStatPlugin
 keyremapping.KeyRemappingPlugin
+kourendlibrary.KourendLibraryPlugin
 logouttimer.LogoutTimerPlugin
 loottracker.LootTrackerPlugin
 menuentryswapper.MenuEntrySwapperPlugin
 metronome.MetronomePlugin
 minimap.MinimapPlugin
 mining.MiningPlugin
+motherlode.MotherlodePlugin
 mousehighlight.MouseHighlightPlugin
 music.MusicPlugin
 notes.NotesPlugin
@@ -66,6 +71,7 @@ playerindicators.PlayerIndicatorsPlugin
 poison.PoisonPlugin
 prayer.PrayerPlugin
 puzzlesolver.PuzzleSolverPlugin
+pyramidplunder.PyramidPlunderPlugin
 questlist.QuestListPlugin
 randomevents.RandomEventPlugin
 regenmeter.RegenMeterPlugin

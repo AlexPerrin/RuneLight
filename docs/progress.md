@@ -24,7 +24,7 @@ interfaces the plugin host backs (new interfaces raise the denominator, like Any
 | AndroidZoneProts: the zone handler's indices whose payload the server writes | | | | |
 | **RuneLite API implemented** | 857 | 866 | 99.0% | `████████████████████` |
 | abstract methods of the interfaces below | | | | |
-| **Plugins running on Android** | 89 | 90 | 98.9% | `████████████████████` |
+| **Plugins running on Android** | 95 | 111 | 85.6% | `█████████████████░░░` |
 | rows marked `runs` in docs/plugin-host.md's Core plugin status table | | | | |
 | **Plugin Hub plugins running** | 85 | 110 | 77.3% | `███████████████░░░░░` |
 | rows marked `runs` in docs/plugin-host.md's Plugin Hub status table | | | | |

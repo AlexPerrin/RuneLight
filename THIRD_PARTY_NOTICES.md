@@ -220,7 +220,7 @@ SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 #### The core plugins built in
 
-The app starts with these of RuneLite's own plugins (`host/plugins/core.txt`). Their files carry the BSD-2-Clause text above, 43
+The app starts with these of RuneLite's own plugins (`host/plugins/core.txt`). Their files carry the BSD-2-Clause text above, 44
 of them with "COPYRIGHT HOLDER" where it says "COPYRIGHT OWNER", each with its authors' notices. By package under
 `net.runelite.client.plugins`, as the headers of the client's published sources (`client-<version>-sources.jar`) have them:
 
@@ -270,6 +270,11 @@ boosts: Boosts Information
 bosstimer: Boss Timers
   Copyright (c) 2016-2017, Cameron Moberg <Moberg@tuta.io>
   Copyright (c) 2017, Adam <Adam@sigterm.info>
+camera: Camera
+  Copyright (c) 2018 Abex
+  Copyright (c) 2018, Adam <Adam@sigterm.info>
+  Copyright (c) 2019, Wynadorn <https://github.com/Wynadorn>
+  Copyright (c) 2019, Jacob M <https://github.com/jacoblairm>
 cannon: Cannon
   Copyright (c) 2016-2018, Seth <Sethtroll3@gmail.com>
   Copyright (c) 2018, Adam <Adam@sigterm.info>
@@ -319,6 +324,8 @@ cooking: Cooking
   Copyright (c) 2018, Joris K <kjorisje@gmail.com>
   Copyright (c) 2018, Lasse <cronick@zytex.dk>
   Copyright (c) 2019, Adam <Adam@sigterm.info>
+corp: Corporeal Beast
+  Copyright (c) 2018, Adam <Adam@sigterm.info>
 dailytaskindicators: Daily Task Indicator
   Copyright (c) 2018, Infinitay <https://github.com/Infinitay>
   Copyright (c) 2018, Shaun Dreclin <https://github.com/ShaunDreclin>
@@ -343,6 +350,8 @@ fishing: Fishing
   Copyright (c) 2018, Levi <me@levischuck.com>
   Copyright (c) 2017, Adam <Adam@sigterm.info>
   Copyright (c) 2018, Adam <Adam@sigterm.info>
+fps: FPS Control
+  Copyright (c) 2017, Levi <me@levischuck.com>
 friendlist: Friend List
   Copyright (c) 2021, Maciej <https://github.com/mlewicki12>
   Copyright (c) 2018, Connor <contact@connor-parks.email>
@@ -446,6 +455,10 @@ itemstats: Item Stats
 keyremapping: Key Remapping
   Copyright (c) 2018, Adam <Adam@sigterm.info>
   Copyright (c) 2018, Abexlry <abexlry@gmail.com>
+kourendlibrary: Kourend Library
+  Copyright (c) 2018 Abex
+  Copyright (c) 2018 Psikoi
+  Copyright (c) 2019 Hydrox6 <ikada@protonmail.ch>
 logouttimer: Logout Timer
   Copyright (c) 2022, Adam <Adam@sigterm.info>
 loottracker: Loot Tracker
@@ -476,6 +489,10 @@ minimap: Minimap
 mining: Mining
   Copyright (c) 2020, Jordan Zomerlei <https://github.com/JZomerlei>
   Copyright (c) 2019, Adam <Adam@sigterm.info>
+motherlode: Motherlode Mine
+  Copyright (c) 2018, Seth <Sethtroll3@gmail.com>
+  Copyright (c) 2018, Lars <lars.oernlo@gmail.com>
+  Copyright (c) 2018, Adam <Adam@sigterm.info>
 mousehighlight: Mouse Tooltips
   Copyright (c) 2018, Morgan Lewis <https://github.com/MESLewis>
   Copyright (c) 2017, Aria <aria@ar1as.space>
@@ -524,6 +541,8 @@ puzzlesolver: Puzzle Solver
   Copyright (c) 2018, Tomas Slusny <slusnucky@gmail.com>
   Copyright (c) 2018, Adam <Adam@sigterm.info>
   Copyright (c) 2018, Steffen Hauge <steffen.oerum.hauge@hotmail.com>
+pyramidplunder: Pyramid Plunder
+  Copyright (c) 2020 Mitchell <https://github.com/Mitchell-Kovacs>
 questlist: Quest List
   Copyright (c) 2019 Spudjb <https://github.com/spudjb>
   Copyright (c) 2022 Adam <Adam@sigterm.info>
