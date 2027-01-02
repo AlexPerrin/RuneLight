@@ -34,6 +34,7 @@ java/awt/GridLayout
 java/awt/IllegalComponentStateException
 java/awt/Image
 java/awt/Insets
+java/awt/ItemSelectable
 java/awt/KeyboardFocusManager
 java/awt/LayoutManager
 java/awt/LayoutManager2
@@ -126,6 +127,7 @@ javax/swing/Box
 javax/swing/BoxLayout
 javax/swing/ButtonGroup
 javax/swing/ButtonModel
+javax/swing/ComboBoxModel
 javax/swing/DefaultComboBoxModel
 javax/swing/DefaultListCellRenderer
 javax/swing/DefaultListModel
@@ -186,6 +188,7 @@ javax/swing/ListCellRenderer
 javax/swing/ListModel
 javax/swing/ListSelectionModel
 javax/swing/LookAndFeel
+javax/swing/MutableComboBoxModel
 javax/swing/PopupFactory
 javax/swing/RootPaneContainer
 javax/swing/ScrollPaneConstants
@@ -239,6 +242,7 @@ javax/swing/text/DefaultCaret
 javax/swing/text/Document
 javax/swing/text/DocumentFilter
 javax/swing/text/DocumentFilter$FilterBypass
+javax/swing/text/Element
 javax/swing/text/JTextComponent
 javax/swing/text/SimpleAttributeSet
 javax/swing/text/StyleConstants

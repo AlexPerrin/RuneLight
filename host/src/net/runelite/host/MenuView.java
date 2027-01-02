@@ -399,6 +399,7 @@ final class MenuView extends FrameLayout {
             setWillNotDraw(false);
             for (int i = 0; i < r.cells.size(); i++) addView(view(c, i));
             if (r.tap != null) setOnClickListener(v -> Sidebar.run(row.tap));
+            if (r.hold != null) setOnLongClickListener(v -> { Sidebar.run(row.hold); return true; });
             setMinimumHeight(r.tap != null ? target : 0);
             setPadding(gap + Math.min(4, r.depth) * 4 * k, 0, gap, 0);
         }
@@ -448,6 +449,7 @@ final class MenuView extends FrameLayout {
                 }
             }
             if (cell.tap != null) v.setOnClickListener(x -> Sidebar.run(row.cells.get(i).tap));
+            if (cell.hold != null) v.setOnLongClickListener(x -> { Sidebar.run(row.cells.get(i).hold); return true; });
             return v;
         }
 

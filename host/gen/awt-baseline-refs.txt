@@ -1057,6 +1057,7 @@ javax/swing/JComponent add (Ljava/awt/Component;)Ljava/awt/Component;
 javax/swing/JComponent addMouseListener (Ljava/awt/event/MouseListener;)V
 javax/swing/JComponent formatter Lcom/bankmemory/bankview/ValueFormatter;
 javax/swing/JComponent geValue J
+javax/swing/JComponent getClientProperty (Ljava/lang/Object;)Ljava/lang/Object;
 javax/swing/JComponent getForeground ()Ljava/awt/Color;
 javax/swing/JComponent getGraphics ()Ljava/awt/Graphics;
 javax/swing/JComponent getHeight ()I
@@ -1066,6 +1067,7 @@ javax/swing/JComponent getWidth ()I
 javax/swing/JComponent haValue J
 javax/swing/JComponent paintComponent (Ljava/awt/Graphics;)V
 javax/swing/JComponent paintValue (Ljava/awt/Graphics;Ljava/lang/String;J)V
+javax/swing/JComponent putClientProperty (Ljava/lang/Object;Ljava/lang/Object;)V
 javax/swing/JComponent remove (Ljava/awt/Component;)V
 javax/swing/JComponent repaint ()V
 javax/swing/JComponent revalidate ()V
@@ -4135,6 +4137,7 @@ javax/swing/JProgressBar setStringPainted (Z)V
 javax/swing/JProgressBar setUI (Ljavax/swing/plaf/ProgressBarUI;)V
 javax/swing/JProgressBar setValue (I)V
 javax/swing/JRadioButton "<init>" ()V
+javax/swing/JRadioButton "<init>" (Ljava/lang/String;)V
 javax/swing/JRadioButton addActionListener (Ljava/awt/event/ActionListener;)V
 javax/swing/JRadioButton setBackground (Ljava/awt/Color;)V
 javax/swing/JRadioButton setBorder (Ljavax/swing/border/Border;)V
@@ -4249,7 +4252,9 @@ javax/swing/JTabbedPane update (Lcom/slayerassistant/domain/Task;)V
 javax/swing/JTabbedPane updateTab (Lcom/slayerassistant/domain/TabKey;Ljava/lang/Object;)V
 javax/swing/JTable "<init>" ()V
 javax/swing/JTable "<init>" (Ljavax/swing/table/TableModel;)V
+javax/swing/JTable getCellRenderer (II)Ljavax/swing/table/TableCellRenderer;
 javax/swing/JTable getColumnModel ()Ljavax/swing/table/TableColumnModel;
+javax/swing/JTable getDefaultRenderer (Ljava/lang/Class;)Ljavax/swing/table/TableCellRenderer;
 javax/swing/JTable getModel ()Ljavax/swing/table/TableModel;
 javax/swing/JTable getWidth ()I
 javax/swing/JTable setCellSelectionEnabled (Z)V
@@ -4447,12 +4452,15 @@ javax/swing/border/MatteBorder "<init>" (IIIILjava/awt/Color;)V
 javax/swing/border/MatteBorder getMatteColor ()Ljava/awt/Color;
 javax/swing/border/SoftBevelBorder "<init>" (I)V
 javax/swing/border/SoftBevelBorder paintBorder (Ljava/awt/Component;Ljava/awt/Graphics;IIII)V
+javax/swing/event/ChangeEvent "<init>" (Ljava/lang/Object;)V
 javax/swing/event/HyperlinkEvent getEventType ()Ljavax/swing/event/HyperlinkEvent$EventType;
 javax/swing/event/HyperlinkEvent getURL ()Ljava/net/URL;
 javax/swing/event/HyperlinkEvent$EventType ACTIVATED Ljavax/swing/event/HyperlinkEvent$EventType;
 javax/swing/event/ListDataEvent "<init>" (Ljava/lang/Object;III)V
 javax/swing/event/ListDataListener contentsChanged (Ljavax/swing/event/ListDataEvent;)V
+javax/swing/event/ListSelectionEvent "<init>" (Ljava/lang/Object;IIZ)V
 javax/swing/event/ListSelectionEvent getValueIsAdjusting ()Z
+javax/swing/event/PopupMenuEvent "<init>" (Ljava/lang/Object;)V
 javax/swing/event/TreeSelectionEvent getNewLeadSelectionPath ()Ljavax/swing/tree/TreePath;
 javax/swing/event/UndoableEditEvent getEdit ()Ljavax/swing/undo/UndoableEdit;
 javax/swing/filechooser/FileNameExtensionFilter "<init>" (Ljava/lang/String;[Ljava/lang/String;)V
@@ -4494,6 +4502,7 @@ javax/swing/table/AbstractTableModel widget Lnet/runelite/api/widgets/Widget;
 javax/swing/table/DefaultTableCellRenderer "<init>" ()V
 javax/swing/table/DefaultTableCellRenderer "<init>" (Lcom/slayerassistant/presentation/components/tabs/TableTab;)V
 javax/swing/table/DefaultTableCellRenderer getTableCellRendererComponent (Ljavax/swing/JTable;Ljava/lang/Object;ZZII)Ljava/awt/Component;
+javax/swing/table/DefaultTableCellRenderer setValue (Ljava/lang/Object;)V
 javax/swing/table/DefaultTableModel "<init>" (Lcom/slayerassistant/presentation/components/tabs/TableTab;[Ljava/lang/Object;I)V
 javax/swing/table/DefaultTableModel "<init>" ([Ljava/lang/Object;I)V
 javax/swing/table/DefaultTableModel addRow ([Ljava/lang/Object;)V

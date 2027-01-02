@@ -21,7 +21,7 @@ final class Row {
         String hint = "";      // what an empty FIELD asks for
         Bitmap image;
         int imageId;           // changes with the image's pixels
-        Runnable tap;
+        Runnable tap, hold;    // hold: null for nothing but the tap's
         Consumer<String> typed, entered;   // a FIELD's text at each change, and when it is done
         Consumer<Integer> slid;
 
@@ -29,12 +29,12 @@ final class Row {
 
         private boolean same(Cell o) {
             return kind == o.kind && (kind == Kind.FIELD || kind == Kind.SLIDER || text.equals(o.text)) && colour == o.colour && on == o.on && bold == o.bold
-                && lines == o.lines && fill == o.fill && max == o.max && imageId == o.imageId && (tap == null) == (o.tap == null);
+                && lines == o.lines && fill == o.fill && max == o.max && imageId == o.imageId && (tap == null) == (o.tap == null) && (hold == null) == (o.hold == null);
         }
     }
 
     final List<Cell> cells = new ArrayList<>();
-    Runnable tap;              // of the whole line
+    Runnable tap, hold;        // of the whole line
     int depth;
 
     Row add(Cell c) { cells.add(c); return this; }
@@ -52,7 +52,7 @@ final class Row {
 
     /** Whether the view of one shows the other as it is: what is being typed or slid is the view's own. */
     boolean same(Row o) {
-        if (cells.size() != o.cells.size() || depth != o.depth || (tap == null) != (o.tap == null)) return false;
+        if (cells.size() != o.cells.size() || depth != o.depth || (tap == null) != (o.tap == null) || (hold == null) != (o.hold == null)) return false;
         for (int i = 0; i < cells.size(); i++) if (!cells.get(i).same(o.cells.get(i))) return false;
         return true;
     }

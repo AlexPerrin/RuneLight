@@ -11,8 +11,9 @@ import java.util.stream.*;
  *
  *   java GenHeadless.java <refs.txt> <classes.txt> <handwritten shim dir> <out dir> <android.jar>
  *
- * <out dir>/nothing.txt lists what came out as doing nothing, a method with a default body or a constructor that keeps none of its
- * arguments: `Ljavax/swing/JComponent;.repaint(Ljava/awt/Rectangle;)V`. host/gen/awt-needless.txt has those a phone has no need of.
+ * <out dir>/nothing.txt lists what came out as doing nothing, as `Ljavax/swing/JComponent;.repaint(Ljava/awt/Rectangle;)V`: a method with
+ * a default body, a constructor that keeps none of its arguments, a getter that answers null where the JDK's does not, a listener that nobody
+ * tells (TOLD). host/gen/awt-needless.txt has those a phone has no need of.
  *
  * refs.txt: "owner name descriptor" per line (JVM internal names); classes.txt: one class per line.
  * Classes that exist in the hand-written shim are never generated.
@@ -33,6 +34,7 @@ public class GenHeadless {
     static final Set<String> nothing = new TreeSet<>();
 
     public static void main(String[] a) throws Exception {
+        System.setProperty("java.awt.headless", "true");   // desktop() asks the JDK's own
         shimDir = Paths.get(a[2]);
         try (java.util.zip.ZipFile z = new java.util.zip.ZipFile(a[4])) {
             z.stream().map(e -> e.getName()).filter(n -> n.endsWith(".class")).forEach(n -> androidClasses.add(n.substring(0, n.length() - 6)));
@@ -337,12 +339,13 @@ public class GenHeadless {
             case "java.awt.Insets": return "new java.awt.Insets(0, 0, 0, 0)";
             case "java.awt.Font": return "new java.awt.Font(java.awt.Font.DIALOG, java.awt.Font.PLAIN, 12)";
             case "java.awt.Color": return "java.awt.Color.BLACK";
+            case "java.awt.Cursor": return "java.awt.Cursor.getDefaultCursor()";
             case "java.util.List": case "java.util.Collection": return "new java.util.ArrayList()";
             case "java.util.Set": return "new java.util.HashSet()";
             case "java.util.Map": return "new java.util.HashMap()";
         }
         Map<String, String> impl = Map.of("javax.swing.text.Document", "javax.swing.text.PlainDocument",
-                "javax.swing.ListModel", "javax.swing.DefaultListModel", "javax.swing.ButtonModel", "javax.swing.DefaultButtonModel",
+                "javax.swing.ListCellRenderer", "javax.swing.DefaultListCellRenderer", "javax.swing.ListModel", "javax.swing.DefaultListModel", "javax.swing.ButtonModel", "javax.swing.DefaultButtonModel",
                 "javax.swing.text.Caret", "javax.swing.text.DefaultCaret", "javax.swing.ListSelectionModel", "javax.swing.DefaultListSelectionModel");
         if (impl.containsKey(t.getName())) {
             Class<?> k = load(impl.get(t.getName()).replace('.', '/'));
@@ -420,7 +423,8 @@ public class GenHeadless {
                 if (k.getParameterCount() == 0) hasCtor = true;
                 sb.append(in).append("public ").append(c.getSimpleName())
                   .append("(").append(params(k.getParameterTypes())).append(") {");
-                sb.append(superCall(c));
+                boolean source = c.getSuperclass() == java.util.EventObject.class && k.getParameterCount() > 0 && k.getParameterTypes()[0] == Object.class;
+                sb.append(source ? " super(a0);" : superCall(c));
                 int kept = sb.length();
                 sb.append(ctorProperties(c, k.getParameterTypes()));
                 if (c == javax.swing.GroupLayout.class && k.getParameterCount() == 1) sb.append(" __host = a0;");
@@ -433,7 +437,7 @@ public class GenHeadless {
                     sb.append(" setModel(a0);");
                 if (c == javax.swing.border.CompoundBorder.class && k.getParameterCount() == 2) sb.append(" __outside = a0; __inside = a1;");
                 if (c == javax.swing.border.MatteBorder.class && k.getParameterCount() == 5 && k.getParameterTypes()[4] == java.awt.Color.class) sb.append(" __matte = a4;");
-                if (sb.length() == kept && k.getParameterCount() > 0) nothing.add(descOf(c) + ".<init>" + desc(k.getParameterTypes(), void.class));
+                if (sb.length() == kept && k.getParameterCount() > (source ? 1 : 0)) nothing.add(descOf(c) + ".<init>" + desc(k.getParameterTypes(), void.class));
                 sb.append(" }\n");
             }
         }
@@ -450,7 +454,11 @@ public class GenHeadless {
                 if (!(m instanceof Method) || Modifier.isStatic(m.getModifiers()) || m.getDeclaringClass() != c) continue;
                 Method x = (Method) m;
                 String l = listenerKind(x);
-                if (l != null) { listenerKinds.add(l); continue; }
+                if (l != null) {
+                    listenerKinds.add(l);
+                    if (x.getName().startsWith("add") && !TOLD.contains(l)) nothing.add(descOf(c) + "." + x.getName() + desc(x.getParameterTypes(), void.class));
+                    continue;
+                }
                 String p = prop(x);
                 if (p != null && x.getName().startsWith("set")) props.put(p, x.getParameterTypes()[0]);
             }
@@ -474,7 +482,6 @@ public class GenHeadless {
             // JTabbedPane: tab titles/icons/tips/components by index (the sidebar shows the headers and the selected tab).
             if (c == javax.swing.JTabbedPane.class)
                 sb.append(in).append("public final java.util.List __tabTitles = new java.util.ArrayList(), __tabIcons = new java.util.ArrayList(), __tabTips = new java.util.ArrayList(), __tabComps = new java.util.ArrayList();\n");
-            if (c == javax.swing.JSpinner.DefaultEditor.class) sb.append(in).append("private javax.swing.JFormattedTextField __field;\n");
             if (c == java.awt.Component.class)
                 sb.append(in).append("java.awt.Container __parent;\n")
                   .append(in).append("/** Host: the menu shows this panel. */\n")
@@ -487,7 +494,25 @@ public class GenHeadless {
             if (c == javax.swing.GroupLayout.Group.class) sb.append(in).append("public javax.swing.GroupLayout __layout;\n");
             if (c == javax.swing.text.AbstractDocument.class)
                 sb.append(in).append("/** Host: the document's text (JTextComponent.get/setText read and write it, as in Swing). */\n")
-                  .append(in).append("public final java.lang.StringBuilder __content = new java.lang.StringBuilder();\n");
+                  .append(in).append("public final java.lang.StringBuilder __content = new java.lang.StringBuilder();\n")
+                  .append(in).append("/** All of it, as JTextComponent.setText replaces it. */\n")
+                  .append(in).append("public void __replace(String t) { int n = __content.length(); __content.setLength(0); if (n > 0) __tell(javax.swing.event.DocumentEvent.EventType.REMOVE, 0, n); if (t != null && !t.isEmpty()) { __content.append(t); __tell(javax.swing.event.DocumentEvent.EventType.INSERT, 0, t.length()); } }\n")
+                  .append(in).append("private void __tell(javax.swing.event.DocumentEvent.EventType type, int at, int length) {\n")
+                  .append(in).append("    javax.swing.event.DocumentEvent e = new javax.swing.event.DocumentEvent() {\n")
+                  .append(in).append("        public int getOffset() { return at; } public int getLength() { return length; } public EventType getType() { return type; }\n")
+                  .append(in).append("        public javax.swing.text.Document getDocument() { return AbstractDocument.this; } public ElementChange getChange(javax.swing.text.Element of) { return null; }\n")
+                  .append(in).append("    };\n")
+                  .append(in).append("    for (Object o : __DocumentListeners.toArray()) { javax.swing.event.DocumentListener l = (javax.swing.event.DocumentListener) o; if (type == javax.swing.event.DocumentEvent.EventType.REMOVE) l.removeUpdate(e); else l.insertUpdate(e); }\n")
+                  .append(in).append("}\n");
+            if (c == javax.swing.AbstractButton.class)
+                sb.append(in).append("javax.swing.ButtonGroup __group;\n")
+                  .append(in).append("private void __selected() {\n")
+                  .append(in).append("    java.awt.event.ItemEvent e = new java.awt.event.ItemEvent(this, java.awt.event.ItemEvent.ITEM_STATE_CHANGED, this, __Selected ? java.awt.event.ItemEvent.SELECTED : java.awt.event.ItemEvent.DESELECTED);\n")
+                  .append(in).append("    for (Object l : __ItemListeners.toArray()) ((java.awt.event.ItemListener) l).itemStateChanged(e);\n")
+                  .append(in).append("    for (Object l : __ChangeListeners.toArray()) ((javax.swing.event.ChangeListener) l).stateChanged(new javax.swing.event.ChangeEvent(this));\n")
+                  .append(in).append("}\n");
+            if (c == javax.swing.JComponent.class) sb.append(in).append("private final java.util.Map __client = new java.util.HashMap();\n");
+            if (c == javax.swing.JTable.class) sb.append(in).append("private final java.util.Map __renderers = new java.util.HashMap();\n");
             // Borders keep their parts (Inventory Setups reads CompoundBorder.getInsideBorder().getMatteColor()).
             if (c == javax.swing.border.CompoundBorder.class)
                 sb.append(in).append("public javax.swing.border.Border __outside, __inside;\n");
@@ -502,13 +527,6 @@ public class GenHeadless {
             if (c == javax.swing.JPopupMenu.class)
                 sb.append(in).append("/** Host: the popup a listener last show()ed (the sidebar lists its menu items in a picker). */\n")
                   .append(in).append("public static volatile javax.swing.JPopupMenu __shown;\n");
-            if (c == javax.swing.JComboBox.class)
-                sb.append(in).append("/** Host: the items (the sidebar lists them in a picker). */\n")
-                  .append(in).append("public final java.util.List __items = new java.util.ArrayList();\n");
-            if (c == java.awt.event.ItemEvent.class)
-                sb.append(in).append("/** Host: set by the sidebar when it fires item events. */\n")
-                  .append(in).append("public java.lang.Object __item;\n")
-                  .append(in).append("public int __state;\n");
         }
         for (Member m : ms) {
             if (!(m instanceof Method)) continue;
@@ -538,9 +556,9 @@ public class GenHeadless {
             boolean body = iface ? (isStatic || !Modifier.isAbstract(xm)) : !(Modifier.isAbstract(xm) && Modifier.isAbstract(c.getModifiers()) && c != java.awt.Toolkit.class);
             if (!body) { sb.append(";\n"); continue; }
             String dv = ret == void.class ? null : returnValue(ret);
-            // add(x) style methods hand their argument back, as Swing does.
+            // add(x) style methods hand their argument back, as Swing does; a getter's is what is asked for, not the answer.
             Class<?>[] ps = x.getParameterTypes();
-            if (dv != null && ps.length >= 1 && ret.isAssignableFrom(ps[0]) && !ret.isPrimitive() && ret != String.class) dv = "a0";
+            if (dv != null && !x.getName().startsWith("get") && !x.getName().equals("put") && ps.length >= 1 && ret.isAssignableFrom(ps[0]) && !ret.isPrimitive() && ret != String.class) dv = "a0";
             if (!"a0".equals(dv) && !c.getSimpleName().endsWith("Adapter")) nothing.add(descOf(c) + "." + x.getName() + desc(ps, ret));
             sb.append(dv == null ? " {}\n" : " { return " + dv + "; }\n");
         }
@@ -564,19 +582,12 @@ public class GenHeadless {
             else if (c == javax.swing.JScrollPane.class && ps[i] == java.awt.Component.class && generatedHas(c, "setViewportView", java.awt.Component.class)) b.append(" setViewportView(").append(a).append(");");
             else if (javax.swing.AbstractButton.class.isAssignableFrom(c) && ps[i] == boolean.class && generatedHas(c, "setSelected", boolean.class)) b.append(" setSelected(").append(a).append(");");
             else if (c == javax.swing.ImageIcon.class && ps[i] == java.awt.Image.class && generatedHas(c, "setImage", java.awt.Image.class)) b.append(" setImage(").append(a).append(");");
-            else if (javax.swing.JComboBox.class.isAssignableFrom(c) && ps[i] == Object[].class && generatedHas(c, "addItem", Object.class)) b.append(" if (").append(a).append(" != null) for (Object o : ").append(a).append(") addItem(o);");
+            // Through the gate that every request of a plugin's passes (NetGuard); desktop's too is blank where there is no picture.
+            else if (c == javax.swing.ImageIcon.class && ps[i] == java.net.URL.class && generatedHas(c, "setImage", java.awt.Image.class)) b.append(" try { setImage(javax.imageio.ImageIO.read(").append(a).append(")); } catch (java.io.IOException e) { }");
             else if (javax.swing.AbstractButton.class.isAssignableFrom(c) && ps[i] == javax.swing.Action.class && generatedHas(c, "addActionListener", java.awt.event.ActionListener.class))
                 b.append(" if (").append(a).append(" != null) { setText((String) ").append(a).append(".getValue(\"Name\")); setEnabled(").append(a).append(".isEnabled()); addActionListener(").append(a).append("); }");
             else if (c == javax.swing.JList.class && ps[i] == Object[].class && generatedHas(c, "setListData", Object[].class)) b.append(" setListData(").append(a).append(");");
-            // JSpinner(SpinnerModel) keeps the model and starts at its value (Banked Experience sets it through getModel()).
-            else if (ps[i] == javax.swing.SpinnerModel.class && generatedHas(c, "setModel", javax.swing.SpinnerModel.class)) {
-                b.append(" setModel(").append(a).append(");");
-                if (generatedHas(c, "setValue", Object.class)) b.append(" if (").append(a).append(" != null) setValue(").append(a).append(".getValue());");
-            }
         }
-        // SpinnerNumberModel(value, minimum, maximum, stepSize)
-        if (c == javax.swing.SpinnerNumberModel.class && ps.length == 4 && generatedHas(c, "setValue", Object.class))
-            b.append(" setValue(a0); setMinimum(a1); setMaximum(a2); setStepSize(a3);");
         return b.toString();
     }
 
@@ -684,7 +695,7 @@ public class GenHeadless {
         if (c == javax.swing.JTabbedPane.class) {
             String fire = props.containsKey("SelectedIndex") ? "" : "";
             String changed = listenerKinds.contains("ChangeListener")
-                    ? " javax.swing.event.ChangeEvent e = new javax.swing.event.ChangeEvent(); for (Object l : __ChangeListeners.toArray()) ((javax.swing.event.ChangeListener) l).stateChanged(e);" : "";
+                    ? " javax.swing.event.ChangeEvent e = new javax.swing.event.ChangeEvent(this); for (Object l : __ChangeListeners.toArray()) ((javax.swing.event.ChangeListener) l).stateChanged(e);" : "";
             String insert = "if (a2 == null) return; int i = Math.max(0, Math.min(a4, __tabComps.size())); __tabTitles.add(i, a0); __tabIcons.add(i, a1); __tabTips.add(i, a3); __tabComps.add(i, a2); add(a2);"
                     + (props.containsKey("SelectedIndex") ? " if (!__SelectedIndexSet) { __SelectedIndex = 0; __SelectedIndexSet = true; }" : "");
             if (n.equals("insertTab") && ps.length == 5) return insert;
@@ -748,7 +759,7 @@ public class GenHeadless {
             if (n.equals("getSelectedValuesList") && ps.length == 0)
                 return "java.util.List l = new java.util.ArrayList(); Object v = getSelectedValue(); if (v != null) l.add(v); return l;";
             if (n.equals("setSelectedIndex") && ps.length == 1 && listenerKinds.contains("ListSelectionListener"))
-                return "__SelectedIndex = a0; __SelectedIndexSet = true; for (Object l : __ListSelectionListeners.toArray()) ((javax.swing.event.ListSelectionListener) l).valueChanged(new javax.swing.event.ListSelectionEvent());";
+                return "__SelectedIndex = a0; __SelectedIndexSet = true; for (Object l : __ListSelectionListeners.toArray()) ((javax.swing.event.ListSelectionListener) l).valueChanged(new javax.swing.event.ListSelectionEvent(this, a0, a0, false));";
         }
         if (c == javax.swing.border.CompoundBorder.class && n.equals("getInsideBorder") && ps.length == 0) return "return __inside;";
         if (c == javax.swing.border.CompoundBorder.class && n.equals("getOutsideBorder") && ps.length == 0) return "return __outside;";
@@ -757,18 +768,23 @@ public class GenHeadless {
         // measures labels); a null font measures the default one.
         if (java.awt.Component.class.isAssignableFrom(c) && n.equals("getFontMetrics") && ps.length == 1 && ps[0] == java.awt.Font.class)
             return "return java.awt.FontMetrics.of(a0 != null ? a0 : new java.awt.Font(java.awt.Font.DIALOG, java.awt.Font.PLAIN, 12));";
-        if (c == javax.swing.JComboBox.class) {
-            if (n.equals("addItem") && ps.length == 1) return "__items.add(a0); if (getSelectedItem() == null) setSelectedItem(a0);";
-            if (n.equals("removeAllItems") && ps.length == 0) return "__items.clear();";
-            if (n.equals("getItemCount") && ps.length == 0) return "return __items.size();";
-            if (n.equals("getItemAt") && ps.length == 1) return "return a0 >= 0 && a0 < __items.size() ? __items.get(a0) : null;";
-            if (n.equals("getSelectedIndex") && ps.length == 0) return "return __items.indexOf(getSelectedItem());";
-        }
         if (c == javax.swing.AbstractButton.class && n.equals("getActionCommand") && ps.length == 0) return "return __ActionCommand != null ? __ActionCommand : getText();";
-        // Skill Calculator casts the editor to DefaultEditor for its text field.
-        if (c == javax.swing.JSpinner.class && n.equals("getEditor") && ps.length == 0 && props.containsKey("Editor"))
-            return "if (!__EditorSet) { __Editor = new javax.swing.JSpinner.DefaultEditor(); __EditorSet = true; } return (javax.swing.JComponent) __Editor;";
-        if (c == javax.swing.JSpinner.DefaultEditor.class && n.equals("getTextField") && ps.length == 0) return "if (__field == null) __field = new javax.swing.JFormattedTextField(); return __field;";
+        if (c == javax.swing.AbstractButton.class && n.equals("setSelected") && ps.length == 1)
+            return "if (__group != null) a0 = __group.__choose(this, a0); boolean was = isSelected(); __Selected = a0; __SelectedSet = true; if (was != a0) __selected();";
+        if (c == javax.swing.JComponent.class && n.equals("getClientProperty") && ps.length == 1) return "return __client.get(a0);";
+        if (c == javax.swing.JComponent.class && n.equals("putClientProperty") && ps.length == 2)
+            return "Object from = a1 == null ? __client.remove(a0) : __client.put(a0, a1); __changed(a0.toString(), from, a1);";
+        // The renderers are labels that hand themselves back: subclasses ask them first, then set a colour of their own.
+        if (c == javax.swing.DefaultListCellRenderer.class && n.equals("getListCellRendererComponent"))
+            return "if (a0 != null) setForeground(a3 ? a0.getSelectionForeground() : a0.getForeground()); boolean i = a1 instanceof javax.swing.Icon; setIcon(i ? (javax.swing.Icon) a1 : null); setText(i || a1 == null ? \"\" : a1.toString()); return this;";
+        if (c == javax.swing.table.DefaultTableCellRenderer.class && n.equals("getTableCellRendererComponent"))
+            return "if (a0 != null) setForeground(a0.getForeground()); setValue(a1); return this;";
+        if (c == javax.swing.table.DefaultTableCellRenderer.class && n.equals("setValue")) return "setText(a0 == null ? \"\" : a0.toString());";
+        if (c == javax.swing.JTable.class && n.equals("setDefaultRenderer") && ps.length == 2) return "if (a1 == null) __renderers.remove(a0); else __renderers.put(a0, a1);";
+        if (c == javax.swing.JTable.class && n.equals("getDefaultRenderer") && ps.length == 1)
+            return "for (Class k = a0; k != null; k = k.getSuperclass()) if (__renderers.containsKey(k)) return (javax.swing.table.TableCellRenderer) __renderers.get(k); return (javax.swing.table.TableCellRenderer) __renderers.computeIfAbsent(Object.class, k -> new javax.swing.table.DefaultTableCellRenderer());";
+        if (c == javax.swing.JTable.class && n.equals("getCellRenderer") && ps.length == 2)
+            return "javax.swing.table.TableColumn k = getColumnModel().getColumn(a1); return k.getCellRenderer() != null ? k.getCellRenderer() : getDefaultRenderer(getModel().getColumnClass(k.getModelIndex()));";
         // Documents hold their text: Notes saves Document.getText(0, getLength()) on focus loss.
         if (javax.swing.text.AbstractDocument.class.isAssignableFrom(c) && generate.contains(javax.swing.text.AbstractDocument.class)) {
             boolean base = c == javax.swing.text.AbstractDocument.class;
@@ -776,9 +792,9 @@ public class GenHeadless {
             if (n.equals("getText") && ps.length == 2 && ps[0] == int.class)
                 return base ? "int s = Math.max(0, Math.min(a0, __content.length())); return __content.substring(s, Math.max(s, Math.min(s + a1, __content.length())));" : "return super.getText(a0, a1);";
             if (n.equals("insertString") && ps.length == 3)
-                return base ? "if (a1 != null) __content.insert(Math.max(0, Math.min(a0, __content.length())), a1);" : "super.insertString(a0, a1, a2);";
+                return base ? "if (a1 == null || a1.isEmpty()) return; int s = Math.max(0, Math.min(a0, __content.length())); __content.insert(s, a1); __tell(javax.swing.event.DocumentEvent.EventType.INSERT, s, a1.length());" : "super.insertString(a0, a1, a2);";
             if (n.equals("remove") && ps.length == 2 && ps[0] == int.class)
-                return base ? "int s = Math.max(0, Math.min(a0, __content.length())); __content.delete(s, Math.min(s + Math.max(0, a1), __content.length()));" : "super.remove(a0, a1);";
+                return base ? "int s = Math.max(0, Math.min(a0, __content.length())), n = Math.min(Math.max(0, a1), __content.length() - s); __content.delete(s, s + n); if (n > 0) __tell(javax.swing.event.DocumentEvent.EventType.REMOVE, s, n);" : "super.remove(a0, a1);";
         }
         // A text pane's document is a styled one, shared by getDocument and getStyledDocument.
         if (generate.contains(javax.swing.text.DefaultStyledDocument.class)) {
@@ -794,7 +810,7 @@ public class GenHeadless {
             if (n.equals("getText") && ps.length == 0)
                 return base ? doc + "if (d instanceof javax.swing.text.AbstractDocument) return ((javax.swing.text.AbstractDocument) d).__content.toString(); return __TextSet ? __Text : \"\";" : "return super.getText();";
             if (n.equals("setText") && ps.length == 1)
-                return base ? "__Text = a0; __TextSet = true; " + doc + "if (d instanceof javax.swing.text.AbstractDocument) { java.lang.StringBuilder b = ((javax.swing.text.AbstractDocument) d).__content; b.setLength(0); if (a0 != null) b.append(a0); }" : "super.setText(a0);";
+                return base ? "__Text = a0; __TextSet = true; " + doc + "if (d instanceof javax.swing.text.AbstractDocument) ((javax.swing.text.AbstractDocument) d).__replace(a0);" : "super.setText(a0);";
             if (n.equals("getText") && ps.length == 2 && ps[0] == int.class) return base ? doc + "return d.getText(a0, a1);" : "return super.getText(a0, a1);";
             // Swing text components start editable (QH's JGenerator turns it off for its labels).
             if (base && n.equals("isEditable") && ps.length == 0) return "return __EditableSet ? __Editable : true;";
@@ -803,10 +819,6 @@ public class GenHeadless {
         if (c == javax.swing.ImageIcon.class && props.containsKey("Image") && ps.length == 0) {
             if (n.equals("getIconWidth")) return "return __Image != null ? __Image.getWidth(null) : 0;";
             if (n.equals("getIconHeight")) return "return __Image != null ? __Image.getHeight(null) : 0;";
-        }
-        if (c == java.awt.event.ItemEvent.class) {
-            if (n.equals("getItem") && ps.length == 0) return "return __item;";
-            if (n.equals("getStateChange") && ps.length == 0) return "return __state;";
         }
         if (c == java.awt.Container.class) {
             if (n.equals("add") && ps.length >= 1 && ps[0] == java.awt.Component.class) {
@@ -879,6 +891,7 @@ public class GenHeadless {
             // Swing components start visible and enabled (only top-level windows start hidden).
             if (c == java.awt.Component.class && x.getReturnType() == boolean.class
                     && (p.equals("Visible") || p.equals("Enabled") || p.equals("Focusable"))) dflt = "true";
+            else dflt = desktops(c, x, dflt);
             if (dflt.startsWith("new ") && x.getReturnType() == t) {
                 // Objects handed out by a getter persist, as in Swing (listeners added to them stick).
                 return "if (!__" + p + "Set) { __" + p + " = " + dflt + "; __" + p + "Set = true; } return __" + p + ";";
@@ -887,6 +900,27 @@ public class GenHeadless {
         }
         return null;
     }
+
+    private static final Map<Class<?>, Object> desktop = new HashMap<>();
+
+    /** What a getter answers before anything was set: the JDK's own number or truth. Null, where the JDK has something, goes to nothing.txt. */
+    static String desktops(Class<?> c, Method getter, String ours) {
+        Class<?> r = getter.getReturnType(), made = c == javax.swing.AbstractButton.class ? javax.swing.JButton.class : c;
+        if (Modifier.isAbstract(made.getModifiers()) || !Modifier.isPublic(getter.getModifiers()) || !r.isPrimitive() && !ours.equals("null")) return ours;
+        try {
+            if (!desktop.containsKey(made)) desktop.put(made, made.getConstructor().newInstance());
+            Object v = getter.invoke(desktop.get(made));
+            if (r.isPrimitive()) return literal(v, r);
+            if (v != null) nothing.add(descOf(c) + "." + getter.getName() + desc(getter.getParameterTypes(), r));
+        } catch (ReflectiveOperationException | RuntimeException | Error e) {
+            // it cannot be made without a screen or arguments
+        }
+        return ours;
+    }
+
+    /** The listeners that the host tells (Sidebar) or that the class itself does. */
+    static final Set<String> TOLD = Set.of("ActionListener", "ItemListener", "ChangeListener", "MouseListener", "KeyListener", "FocusListener", "HierarchyListener",
+        "ListSelectionListener", "DocumentListener", "PopupMenuListener");
 
     /** Of the properties Swing tells listeners of, those plugins set. */
     static final Set<String> BOUND = Set.of("Enabled", "Text", "Foreground", "Background", "Font", "Icon", "Border");

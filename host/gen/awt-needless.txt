@@ -11,16 +11,16 @@
 ^Ljavax/swing/(JPanel|JPopupMenu);\.<init>\((Z|Ljava/lang/String;)\)V
 ^Ljavax/swing/JTable;\.(getScrollable|getPreferredScrollable|tableChanged|column|valueChanged|editing|sorterChanged)
 ;\.(getScrollable|getPreferredScrollable)
-;\.(getUIClassID|getAccessibleContext|paramString|imageUpdate|fireStateChanged|putClientProperty|sync|beep)\(
-^Ljavax/swing/(plaf/|LookAndFeel;|UIManager;|text/(StyleConstants|SimpleAttributeSet|StyleContext|DefaultCaret|html/)|JSeparator;|JSplitPane;\.<init>|JTabbedPane;\.<init>)
+^Ljava/awt/Component;\.addComponentListener\(
+;\.(getUIClassID|getAccessibleContext|paramString|imageUpdate|fireStateChanged|sync|beep)\(
+^Ljavax/swing/(plaf/|LookAndFeel;|UIManager;|UIDefaults;|text/(StyleConstants|SimpleAttributeSet|StyleContext|DefaultCaret|html/)|JSeparator;|JSplitPane;\.<init>|JTabbedPane;\.<init>)
 ;\.(addSeparator|getSubElements|menuSelectionChanged|setLayer|setDefaultLightWeightPopupEnabled)\(
 # The keyboard goes where the player taps
 ;\.(requestFocus|requestFocusInWindow|hasFocus|transferFocus|registerKeyboardAction|scrollRectToVisible|select|selectAll|commitEdit)\(
 ^Ljavax/swing/(ActionMap|InputMap|KeyStroke);
 ;\.getInputMap\(
-# Where the pointer is, which plugins ask to open a menu or a window beside it: the app shows those as pages of its menu
-^Ljava/awt/(MouseInfo|PointerInfo);
 # A window to belong to, and what it is in front of
 ;\.(windowForComponent|getWindowAncestor|getGraphicsConfiguration|toFront|dispose|isDisplayable)\(
-# What is told is told; no more is to come
+# What is told is told; no more is to come, and the list itself says which row
 ListSelectionEvent;\.(<init>|getValueIsAdjusting)\(
+;\.getUI\(

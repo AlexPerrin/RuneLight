@@ -29,3 +29,9 @@ lacks() { "$ROOT/host/plugins/hub/stubcheck.sh" "$OUT"/hub/hub-test-"$1"_*.jar |
 echo 'Lnet/runelite/client/ui/ClientToolbar;.addNavigation(Lnet/runelite/client/ui/NavigationButton;)V' > "$OUT/undone"
 said="$(lacks lacking)|$(lacks greeter)|$(lacks buttons)|$(UNDONE=$OUT/undone lacks buttons)"
 [[ $said == "Ljava/awt/Robot;|||$(cat "$OUT/undone")" ]] || { echo "  FAIL what a plugin lacks: $said"; exit 1; }
+# What plugins do with Swing's parts is answered as the JDK answers it.
+mkdir "$OUT/swing"
+javac -nowarn -d "$OUT/swing" "$ROOT/host/plugins/hub/SwingCheck.java"
+java -Djava.awt.headless=true -cp "$OUT/swing" SwingCheck > "$OUT/desktop.txt"
+java --limit-modules java.base -Xbootclasspath/a:"$OUT/swing:$CP" SwingCheck > "$OUT/app.txt" 2>&1 || true
+diff "$OUT/desktop.txt" "$OUT/app.txt" || { echo "  FAIL Swing here (>) is not as desktop's (<)"; exit 1; }
