@@ -64,7 +64,7 @@ bool reload_scene();
 // (LOC_DEL layer 3 calls it from 0x473a10): clears tile +0x118, queues (tag, 3) on the scene's
 // removal list when the renderer flag 0x1d7ddc0 is set, and frees the object. Top-level scene,
 // game thread only; false when there is no tile or no ground decoration there.
-bool remove_ground_decoration(int plane, int x, int y);
+bool remove_ground_decoration(int view, int plane, int x, int y);
 // Scene terrain (docs/offsets.md "Scene terrain"), top-level scene, game thread only; false when
 // unreadable. what: 0 scene fields {draw distance, min level, tint (hue | sat << 8 | lum << 16 |
 // amount << 24)}; 1 tile paint {ptr lo, ptr hi, sw, se, ne, nw, texture, rgb, flat};
@@ -73,10 +73,10 @@ bool remove_ground_decoration(int plane, int x, int y);
 // 3/4/5 map underlay ids / overlay ids / shapes {planes, size x, size y, [plane][x][y] values};
 // 6 the skybox model packed as pack_mesh does.
 uintptr_t scene_address();  // the top world view's Scene, or 0
-bool scene_terrain(int what, int plane, int x, int y, std::vector<int32_t>& out);
+bool scene_terrain(int view, int what, int plane, int x, int y, std::vector<int32_t>& out);
 // what 0: scene field `field` (0 draw distance, 1 min level) = value; 1: paint field `field`
 // (0 sw, 1 se, 2 ne, 3 nw, 4 texture, 5 rgb) of the tile's paint, when it is still `ptr`.
-bool scene_set(int what, int plane, int x, int y, uint64_t ptr, int field, int value);
+bool scene_set(int view, int what, int plane, int x, int y, uint64_t ptr, int field, int value);
 // Actor overhead text (+0x2d8, assigned with the game's string assign 0x3f68a8) and its timer
 // (+0x2f4, ticks left). `text` null keeps the string. Game thread only.
 bool actor_set_overhead(uintptr_t actor, const std::string* text, int cycle);
@@ -127,6 +127,7 @@ struct ActorState {
 
 struct Npc {
     int index = -1;  // server NPC index
+    int view = 0;    // the world view it is in: 0 the top level, else a world entity's
     int id = -1;     // NpcType id
     std::string name;
     int fine_x = 0, fine_y = 0;    // drawn scene position, 1/128 tile
@@ -242,8 +243,8 @@ int64_t widget_target_flags(int component, int index);  // 0x466cf0 as the menu 
 bool widget_force_position(int component, int index, int x, int y);  // -1, -1 clears
 uint64_t appearance_set_hash(int index, const int32_t equipment[12], const int32_t colors[5], int npc_id);  // 0: none
 uint64_t appearance_hash(int index);
-bool scene_remove_game_object(int plane, int x, int y, uint64_t tag);
-bool scene_remove_tile(int plane, int x, int y, bool remove);  // remove false: whether the tile is there
+bool scene_remove_game_object(int view, int plane, int x, int y, uint64_t tag);
+bool scene_remove_tile(int view, int plane, int x, int y, bool remove);  // remove false: whether the tile is there
 // RuneLite's drawInstanceMap: the game's minimap image of `plane` in desktop's layout (736x736 RGB
 // for the 184-tile extended scene, 4 px per tile; the mobile 104-tile scene fills the middle 416 px
 // at 160,160), resampled when the minimap zoom isn't 4. The game's buffer is restored to the plane it showed. Game thread only.
@@ -285,6 +286,7 @@ bool message_set_text(int id, const std::string& text);
 
 struct PlayerInfo {
     int index = -1;
+    int view = 0;  // as Npc's
     bool local = false;
     std::string name;
     int fine_x = 0, fine_y = 0, world_x = 0, world_y = 0;  // as Npc: drawn position, the server's tile
@@ -453,13 +455,13 @@ struct ObjectModel {
     int x = 0, y = 0, height = 0, orientation = 0, raise = 0;
     std::vector<int32_t> xyz;
 };
-bool object_model(int plane, int sx, int sy, int layer, uint64_t tag, ObjectModel& out);
+bool object_model(int view, int plane, int sx, int sy, int layer, uint64_t tag, ObjectModel& out);
 // An animated loc's renderable (RuneLite DynamicObject) in renderable slot `slot` (0, or 1 for a wall's or wall
 // decoration's second part) of a scene object: f = {loc id, shape, orientation, plane, scene x, scene y, seq id,
 // last cycle, frame, frame cycle}, or with `mesh` its model this cycle (packed as actor_mesh). False when that
 // renderable is not one. Game thread only.
 constexpr int kDynamicObjectFields = 10;
-bool dynamic_object(int plane, int sx, int sy, int layer, uint64_t tag, int slot, int32_t f[kDynamicObjectFields],
+bool dynamic_object(int view, int plane, int sx, int sy, int layer, uint64_t tag, int slot, int32_t f[kDynamicObjectFields],
                     std::vector<int32_t>* mesh);
 // The live Npc*/Player* for an index at this moment (0 if not active). Game thread only.
 uintptr_t live_npc(int index);
@@ -483,10 +485,10 @@ struct SceneHeights {
     std::vector<int32_t> heights;
     std::vector<uint8_t> settings;
 };
-bool scene_heights(SceneHeights& out);  // game thread only
+bool scene_heights(int view, SceneHeights& out);  // game thread only
 // The ground at a local point as the game stands an actor on it: on the faces of a shaped tile, under what a ground decoration raises. It goes
 // up a bridge itself. Game thread only.
-int tile_height(int x, int y, int plane);
+int tile_height(int view, int x, int y, int plane);
 
 // Enums (cache config type), from the game's cache. Game thread only.
 struct EnumDef {
@@ -557,7 +559,21 @@ bool widget_op(int component, int sub, int op);
 bool walk(int plane, int x, int y);
 // REBUILD_REGION state: whether the scene is an instance, and the [level][x][z] template chunks
 // packed as desktop (level << 24 | zoneX << 14 | zoneZ << 3 | rotation << 1; -1 = none).
-bool instance_templates(bool& instanced, int32_t out[4 * 13 * 13]);
+// A world entity (a boat) of the top-level world view and the world view it owns. Angles 0..2047, positions in local units.
+struct WorldEntityInfo {
+    uintptr_t address = 0, scene = 0;
+    int index, view, owner;  // owner: 0 no player's, 1 another player's, 2 one's own
+    bool hidden;             // overlapped: drawn out of sight
+    bool built;              // its scene has tiles
+    int angle, x, y, to_angle, to_x, to_y;
+    int type, category, bounds[4];  // its config: x, y, width, height
+    int turn_x, turn_y;             // the point of its view that lies at x, y
+    int base_x, base_y, size_x, size_y, plane;
+};
+std::vector<WorldEntityInfo> world_entities();  // game thread only
+int view_click(int view);                       // Constants.CLICK_ACTION_*; game thread only
+// The `view` below, of each reader and writer of a scene: a world view's id, 0 the top level's.
+bool instance_templates(int view, bool& instanced, int32_t out[4 * 13 * 13]);
 // The 8 GE slots: {state (0 empty, 1 adding, 2 stable, 5 finished; -1 none), type (0 buy, 1 sell),
 // item, price, total, quantity done, gold spent} each (Client +0x4185c0 slot objects).
 bool ge_offers(int64_t out[8 * 7]);
@@ -744,14 +760,14 @@ struct SceneObject {
     int32_t id;
     uint64_t tag;  // the game's object tag: scene x bits 0-6, y bits 7-13, id bits 20-35
 };
-std::vector<SceneObject> scene_objects();
+std::vector<SceneObject> scene_objects(int view);
 struct GroundItem {
     uint8_t plane, x, y;
     int32_t id, quantity;
     int32_t visible_tick, despawn_tick, ownership;  // server ticks (Client +0x3058 clock); ownership 0 none, 1 self, 2 other, 3 group
     bool is_private;
 };
-std::vector<GroundItem> ground_items();  // per tile in stack order (top first)
+std::vector<GroundItem> ground_items(int view);  // per tile in stack order (top first)
 
 // Ambient (loc) sounds, RuneLite's AmbientSoundEffect: the top-level WorldView's vector of
 // {ctrl, ObjectSound*} at +0xb78 (begin/end/cap), filled by 0x4b1424 (LOC_ADD and loads; LocType
@@ -782,15 +798,15 @@ bool projectile_set_end_cycle(uintptr_t obj, int cycle);
 uintptr_t projectile_create(const int32_t (&s)[15]);
 // Ends a graphics object's animation as the game does when it runs out (clears its sequence);
 // the game removes it on its next walk of the list. Game thread only.
-bool graphics_object_finish(uintptr_t obj);
+bool graphics_object_finish(int view, uintptr_t obj);
 // A map spotanim in the top-level WorldView's graphics object list (+0x160). x/y local units.
 struct GraphicsObjectInfo {
     uintptr_t obj = 0;
     int id = -1, level = 0, x = 0, y = 0, z = 0, start_cycle = 0;
     int32_t raw[24] = {};  // obj +0x240..+0x2a0, for discovery
 };
-std::vector<GraphicsObjectInfo> graphics_objects();  // game thread only  // game thread only; false if obj isn't listed
-std::vector<AmbientSound> ambient_sounds();
+std::vector<GraphicsObjectInfo> graphics_objects(int view);  // game thread only  // game thread only; false if obj isn't listed
+std::vector<AmbientSound> ambient_sounds(int view);
 // The one ambient sound the server plays (AMBIENTSOUND_START / _STOP). id -1 = none. Game thread only.
 struct ServerAmbientSound {
     int32_t id = -1;
@@ -801,17 +817,17 @@ ServerAmbientSound server_ambient_sound();
 bool set_server_ambient_sound(int id);  // -1 stops it at once
 // Writes the ids of a random sound: of the live ambient sound obj, or (obj 0) of the server's at index.
 bool set_ambient_random(uintptr_t obj, int index, const std::vector<int32_t>& ids);
-bool ambient_clear();
+bool ambient_clear(int view);
 // Moves one live entry to the pending vector (as 0x4bb16c does for all of them). Game thread.
-bool ambient_remove(uintptr_t obj);
+bool ambient_remove(int view, uintptr_t obj);
 // Moves an entry cleared in this cycle (still in the pending vector) back into the live vector.
-bool ambient_restore(uintptr_t obj);
+bool ambient_restore(int view, uintptr_t obj);
 
 // Collision flags (RuneLite CollisionDataFlag values): Scene (WorldView +0x10) +0x2f8 -> per plane
 // 0x28-byte maps {int x offset, int y offset, ..., +0x20 columns (0x18 each, int* at +0x10)},
 // flags[x - xoff][y - yoff] (0x5ed6dc clears floor-decoration 0x40000; 0x5ecf7c walls 0x80/0x8/..).
 // Writes size*size flags per plane (scene x major) into out; false when unreadable. Game thread.
-bool collision_flags(int plane, int size, std::vector<int32_t>& out);
+bool collision_flags(int view, int plane, int size, std::vector<int32_t>& out);
 
 // Mod icons (font <img=N> table): game_index >= 0 keeps the game's icon, else a palette sprite
 // (index 0 transparent, palette ARGB with alpha 0xff). Applied by mod_icons_cycle on the game thread.

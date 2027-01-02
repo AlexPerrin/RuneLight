@@ -59,7 +59,7 @@ final class PlayerCache {
         int[] packed = (int[]) snap[0];
         String[] names = (String[]) snap[1];
         String[] overheads = (String[]) snap[2];
-        final int S = 40;  // see Native.npcs()/players()
+        final int S = 41;  // see Native.npcs()/players()
         byIndex.clear();
         List<AndroidPlayer> next = new ArrayList<>(names.length);
         AndroidPlayer me = null;
@@ -69,6 +69,7 @@ final class PlayerCache {
             boolean known = p != null;
             if (!known) bySerial.put(packed[i * S + 39], p = new AndroidPlayer(index));
             p.name = names[i];
+            p.view = packed[i * S + 40];
             p.localX = packed[i * S + 2];
             p.localY = packed[i * S + 3];
             p.worldX = packed[i * S + 4];

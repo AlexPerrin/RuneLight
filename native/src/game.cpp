@@ -417,12 +417,15 @@ bool clan_channel(int which, ChatChannel& out) {
 // [4 levels][13 x][13 z] entries of 16 bytes at manager +0x38: int zoneX (ref >> 14 & 1023), zoneZ
 // (ref >> 3 & 2047), level (ref >> 24 & 3), rotation (ref >> 1 & 3); absent zones are all -1.
 // The array is not cleared by a normal rebuild (desktop keeps stale chunks too).
-bool instance_templates(bool& instanced, int32_t out[4 * 13 * 13]) {
+// A world entity's view has a loader of its own, by its id (kViewLoaders); REBUILD_WORLDENTITY (s2c 35, Ghidra 0x5f5f28)
+// always builds it of such zones, over as many as the view is large, without that byte.
+bool instance_templates(int view, bool& instanced, int32_t out[4 * 13 * 13]) {
     uintptr_t c = client();
     if (!c) return false;
-    uintptr_t mgr = read_at<uintptr_t>(c + 0x48b8);
+    if (view && !world_view(view)) return false;
+    uintptr_t mgr = read_at<uintptr_t>(view ? c + kViewLoaders + 8 * static_cast<uintptr_t>(view) : c + 0x48b8);
     if (!mgr) return false;
-    instanced = read_at<uint8_t>(mgr + 0x54dd) != 0;
+    instanced = view || read_at<uint8_t>(mgr + 0x54dd) != 0;
     for (int i = 0; i < 4 * 13 * 13; i++) {
         const uintptr_t e = mgr + 0x38 + 16 * static_cast<uintptr_t>(i);
         int32_t x = read_at<int32_t>(e), z = read_at<int32_t>(e + 4), lvl = read_at<int32_t>(e + 8), rot = read_at<int32_t>(e + 12);
@@ -535,6 +538,73 @@ uintptr_t npc_lookup(uintptr_t wv, int index) {
         if (read_at<int32_t>(node) == index) return read_at<uintptr_t>(node + 16);
     }
     return 0;
+}
+
+uintptr_t player_lookup(uintptr_t wv, int index) {
+    auto buckets = read_at<uintptr_t>(wv + g_build->wv_player_buckets);
+    auto count = read_at<uint64_t>(wv + g_build->wv_player_bucket_count) & 0xffffffff;
+    if (!buckets || !count || count > 1 << 16) return 0;
+    uintptr_t sentinel = read_at<uintptr_t>(buckets + count * 8);
+    int guard = 0;
+    for (auto node = read_at<uintptr_t>(buckets + (static_cast<uint64_t>(index) % count) * 8); node && node != sentinel && guard++ < 2048;
+         node = read_at<uintptr_t>(node + 0x18))
+        if (read_at<int32_t>(node) == index) return read_at<uintptr_t>(node + 0x10);
+    return 0;
+}
+
+// World entities (boats): WORLDENTITY_INFO_V7 (Ghidra 0x518760) keeps them in a map of the top-level WorldView, {buckets,
+// count}, nodes as the players', and their indices in a list. A WorldEntity (constructor 0x63e1b4) owns its own WorldView,
+// whose id is the entity's index, and its type (WorldEntityType, decoder 0x768840).
+constexpr uint32_t kViewEntities = 0xe8, kViewEntityIndices = 0x120, kViewEntityCount = 0x128;
+constexpr uint32_t kEntityView = 0x80, kEntityType = 0xa0;
+constexpr uint32_t kViewLoaders = 0x48c0;  // Client: the scene loader of each such view, by its id
+constexpr uint32_t kViewClicks = 0xc918;   // Client: {buckets, count} of SET_INTERACTION_MODE's tile modes by view (0x578e70)
+constexpr uint32_t kDefaultClick = 0xc940;  // Client: the mode of a view that has none there
+
+uintptr_t top_world_view() {
+    uintptr_t c = client();
+    return c && g_build ? read_at<uintptr_t>(c + g_build->f_world_view) : 0;
+}
+
+std::vector<uintptr_t> entity_addresses() {
+    std::vector<uintptr_t> out;
+    uintptr_t wv = top_world_view();
+    if (!wv) return out;
+    int n = read_at<int32_t>(wv + kViewEntityCount);
+    auto indices = read_at<const int32_t*>(wv + kViewEntityIndices);
+    uintptr_t buckets = read_at<uintptr_t>(wv + kViewEntities);
+    uint64_t count = read_at<uint64_t>(wv + kViewEntities + 8) & 0xffffffff;
+    if (n <= 0 || n > 4096 || !indices || !buckets || !count) return out;
+    uintptr_t sentinel = read_at<uintptr_t>(buckets + count * 8);
+    for (int i = 0; i < n; i++)
+        for (auto node = read_at<uintptr_t>(buckets + (static_cast<uint32_t>(indices[i]) % count) * 8); node && node != sentinel;
+             node = read_at<uintptr_t>(node + 0x18))
+            if (read_at<int32_t>(node) == indices[i]) {
+                if (uintptr_t e = read_at<uintptr_t>(node + 0x10); e && read_at<uintptr_t>(e + kEntityView)) out.push_back(e);
+                break;
+            }
+    return out;
+}
+
+// The world view of an id: 0 the top level's, else a world entity's; 0 for none.
+uintptr_t world_view(int id) {
+    if (id == 0) return top_world_view();
+    for (uintptr_t e : entity_addresses())
+        if (uintptr_t wv = read_at<uintptr_t>(e + kEntityView); read_at<int32_t>(wv) == id) return wv;
+    return 0;
+}
+
+uintptr_t view_scene(int id) {
+    uintptr_t wv = world_view(id);
+    return wv ? read_at<uintptr_t>(wv + 0x10) : 0;
+}
+
+// Every world view, the top level's last: who is on a boat is the boat's, though the top level may have a copy (Ghidra 0x63f780).
+std::vector<uintptr_t> world_views() {
+    std::vector<uintptr_t> out;
+    for (uintptr_t e : entity_addresses()) out.push_back(read_at<uintptr_t>(e + kEntityView));
+    if (uintptr_t top = top_world_view()) out.push_back(top);
+    return out;
 }
 }  // namespace
 
@@ -762,30 +832,30 @@ static Point path_head(uintptr_t actor) { return {read_at<int32_t>(actor + 0x3f0
 
 std::vector<Npc> read_npcs() {
     std::vector<Npc> out;
-    uintptr_t c = client();
-    if (!c || game_state() != 30) return out;
-    auto wv = read_at<uintptr_t>(c + g_build->f_world_view);
-    if (!wv) return out;
-    int count = read_at<int32_t>(wv + g_build->wv_npc_count);
-    auto indices = read_at<const int32_t*>(wv + g_build->wv_npc_indices);
-    if (count <= 0 || count > 65535 || !indices) return out;
-    int base_x = read_at<int32_t>(wv + g_build->wv_base_x), base_y = read_at<int32_t>(wv + g_build->wv_base_y);
-    for (int i = 0; i < count; i++) {
-        uintptr_t npc = npc_lookup(wv, indices[i]);
-        if (!npc) continue;
-        auto def = read_at<uintptr_t>(npc + g_build->npc_def);
-        Npc n;
-        n.index = indices[i];
-        n.address = npc;
-        n.id = def ? read_at<int32_t>(def + g_build->def_id) : -1;
-        if (def) n.name = read_string(def + g_build->def_name);
-        n.fine_x = read_at<int32_t>(npc + kActorX);
-        n.fine_y = read_at<int32_t>(npc + kActorY);
-        Point head = path_head(npc);
-        n.world_x = base_x + head.x;
-        n.world_y = base_y + head.y;
-        n.actor = read_actor(npc);
-        out.push_back(std::move(n));
+    if (!client() || game_state() != 30) return out;
+    for (uintptr_t wv : world_views()) {
+        int count = read_at<int32_t>(wv + g_build->wv_npc_count);
+        auto indices = read_at<const int32_t*>(wv + g_build->wv_npc_indices);
+        if (count <= 0 || count > 65535 || !indices) continue;
+        int base_x = read_at<int32_t>(wv + g_build->wv_base_x), base_y = read_at<int32_t>(wv + g_build->wv_base_y);
+        for (int i = 0; i < count; i++) {
+            uintptr_t npc = npc_lookup(wv, indices[i]);
+            if (!npc) continue;
+            auto def = read_at<uintptr_t>(npc + g_build->npc_def);
+            Npc n;
+            n.index = indices[i];
+            n.view = read_at<int32_t>(wv);
+            n.address = npc;
+            n.id = def ? read_at<int32_t>(def + g_build->def_id) : -1;
+            if (def) n.name = read_string(def + g_build->def_name);
+            n.fine_x = read_at<int32_t>(npc + kActorX);
+            n.fine_y = read_at<int32_t>(npc + kActorY);
+            Point head = path_head(npc);
+            n.world_x = base_x + head.x;
+            n.world_y = base_y + head.y;
+            n.actor = read_actor(npc);
+            out.push_back(std::move(n));
+        }
     }
     return out;
 }
@@ -826,15 +896,14 @@ bool health_bar_set_padding(int id, int padding) {
 // The live Npc*/Player* for an index right now (the per-cycle snapshot's addresses can be freed
 // later in the same cycle, e.g. by a region rebuild). 0 if not active. Game thread only.
 uintptr_t live_npc(int index) {
-    uintptr_t c = client();
-    if (!c || game_state() != 30 || index < 0) return 0;
-    auto wv = read_at<uintptr_t>(c + g_build->f_world_view);
-    if (!wv) return 0;
-    int count = read_at<int32_t>(wv + g_build->wv_npc_count);
-    auto indices = read_at<const int32_t*>(wv + g_build->wv_npc_indices);
-    if (count <= 0 || count > 65535 || !indices) return 0;
-    for (int i = 0; i < count; i++)
-        if (indices[i] == index) return npc_lookup(wv, index);
+    if (!client() || game_state() != 30 || index < 0) return 0;
+    for (uintptr_t wv : world_views()) {
+        int count = read_at<int32_t>(wv + g_build->wv_npc_count);
+        auto indices = read_at<const int32_t*>(wv + g_build->wv_npc_indices);
+        if (count <= 0 || count > 65535 || !indices) continue;
+        for (int i = 0; i < count; i++)
+            if (indices[i] == index) return npc_lookup(wv, index);
+    }
     return 0;
 }
 
@@ -887,18 +956,6 @@ bool npc_head_icons(int index, std::vector<int32_t>& archives, std::vector<int32
     return !archives.empty();
 }
 
-static uintptr_t player_lookup(uintptr_t wv, int index) {
-    auto buckets = read_at<uintptr_t>(wv + g_build->wv_player_buckets);
-    auto count = read_at<uint64_t>(wv + g_build->wv_player_bucket_count) & 0xffffffff;
-    if (!buckets || !count || count > 1 << 16) return 0;
-    uintptr_t sentinel = read_at<uintptr_t>(buckets + count * 8);
-    int guard = 0;
-    for (auto node = read_at<uintptr_t>(buckets + (static_cast<uint64_t>(index) % count) * 8); node && node != sentinel && guard++ < 2048;
-         node = read_at<uintptr_t>(node + 0x18))
-        if (read_at<int32_t>(node) == index) return read_at<uintptr_t>(node + 0x10);
-    return 0;
-}
-
 uintptr_t live_player(int index) {
     uintptr_t c = client();
     if (!c || game_state() != 30 || index < 0) return 0;
@@ -907,8 +964,9 @@ uintptr_t live_player(int index) {
     bool active = false;
     for (int i = 0; i < active_count && !active; i++) active = read_at<int32_t>(c + g_build->f_gpi + 4 + i * 4) == index;
     if (!active) return 0;
-    auto wv = read_at<uintptr_t>(c + g_build->f_world_view);
-    return wv ? player_lookup(wv, index) : 0;
+    for (uintptr_t wv : world_views())
+        if (uintptr_t p = player_lookup(wv, index)) return p;
+    return 0;
 }
 
 Point scene_base() {
@@ -941,40 +999,32 @@ std::vector<PlayerInfo> read_players() {
     std::vector<PlayerInfo> out;
     uintptr_t c = client();
     if (!c || game_state() != 30) return out;
-    auto wv = read_at<uintptr_t>(c + g_build->f_world_view);
-    if (!wv) return out;
-    auto buckets = read_at<uintptr_t>(wv + g_build->wv_player_buckets);
-    auto count = read_at<uint64_t>(wv + g_build->wv_player_bucket_count) & 0xffffffff;
-    if (!buckets || !count || count > 1 << 16) return out;
-    uintptr_t sentinel = read_at<uintptr_t>(buckets + count * 8);
-    int base_x = read_at<int32_t>(wv + g_build->wv_base_x), base_y = read_at<int32_t>(wv + g_build->wv_base_y);
     int local = read_at<int32_t>(c + g_build->f_local_player_index);
     // The map keeps players that have left view; the GPI index list is the live set.
     int active_count = read_at<int32_t>(c + g_build->f_gpi);
     if (active_count < 0 || active_count > 2048) return out;
-    std::vector<int32_t> active(active_count);
-    for (int i = 0; i < active_count; i++) active[i] = read_at<int32_t>(c + g_build->f_gpi + 4 + i * 4);
-    std::sort(active.begin(), active.end());
-    for (uint64_t b = 0; b < count; b++) {
-        int guard = 0;
-        for (auto node = read_at<uintptr_t>(buckets + b * 8); node && node != sentinel && guard++ < 2048;
-             node = read_at<uintptr_t>(node + 0x18)) {
-            auto p = read_at<uintptr_t>(node + 0x10);
-            if (!p || !std::binary_search(active.begin(), active.end(), read_at<int32_t>(node))) continue;
+    std::vector<uintptr_t> views = world_views();
+    for (int i = 0; i < active_count; i++) {
+        int index = read_at<int32_t>(c + g_build->f_gpi + 4 + i * 4);
+        for (uintptr_t wv : views) {
+            uintptr_t p = player_lookup(wv, index);
+            if (!p) continue;
             PlayerInfo info;
-            info.index = read_at<int32_t>(node);
+            info.index = index;
+            info.view = read_at<int32_t>(wv);
             info.address = p;
-            info.local = info.index == local;
+            info.local = index == local;
             auto name = read_at<uintptr_t>(p + g_build->player_name);
             if (name) info.name = read_string(name);
             info.fine_x = read_at<int32_t>(p + kActorX);
             info.fine_y = read_at<int32_t>(p + kActorY);
             Point head = path_head(p);
-            info.world_x = base_x + head.x;
-            info.world_y = base_y + head.y;
+            info.world_x = read_at<int32_t>(wv + g_build->wv_base_x) + head.x;
+            info.world_y = read_at<int32_t>(wv + g_build->wv_base_y) + head.y;
             info.actor = read_actor(p);
             read_appearance(p, info);
             out.push_back(std::move(info));
+            break;
         }
     }
     return out;
@@ -1055,7 +1105,6 @@ bool play_sound_at_volume(int id, int volume) {
 }
 
 namespace {
-uintptr_t top_world_view();  // defined with the scene readers below
 }
 
 Viewport viewport() {
@@ -2656,19 +2705,21 @@ static SpotAnimAddFn g_spot_add = nullptr;
 static std::vector<std::vector<int32_t>> g_graphic_changes;  // game thread; what no host takes is dropped, oldest first
 constexpr size_t kGraphicChanges = 1024;
 
-// {is a player, index} of an actor of the top-level world view; also while the scene loads, as a teleport's packets come then.
+// {is a player, index} of an actor of any world view; also while the scene loads, as a teleport's packets come then.
 static bool actor_index(uintptr_t a, std::vector<int32_t>& out) {
-    uintptr_t c = client(), wv = c ? read_at<uintptr_t>(c + g_build->f_world_view) : 0;
-    if (!wv) return false;
+    uintptr_t c = client();
+    if (!c) return false;
     int players = read_at<int32_t>(c + g_build->f_gpi);
-    for (int i = 0; players <= 2048 && i < players; i++) {
-        int index = read_at<int32_t>(c + g_build->f_gpi + 4 + i * 4);
-        if (player_lookup(wv, index) == a) { out = {1, index}; return true; }
+    for (uintptr_t wv : world_views()) {
+        for (int i = 0; players <= 2048 && i < players; i++) {
+            int index = read_at<int32_t>(c + g_build->f_gpi + 4 + i * 4);
+            if (player_lookup(wv, index) == a) { out = {1, index}; return true; }
+        }
+        int npcs = read_at<int32_t>(wv + g_build->wv_npc_count);
+        auto indices = read_at<const int32_t*>(wv + g_build->wv_npc_indices);
+        for (int i = 0; indices && npcs <= 65535 && i < npcs; i++)
+            if (npc_lookup(wv, indices[i]) == a) { out = {0, indices[i]}; return true; }
     }
-    int npcs = read_at<int32_t>(wv + g_build->wv_npc_count);
-    auto indices = read_at<const int32_t*>(wv + g_build->wv_npc_indices);
-    for (int i = 0; indices && npcs <= 65535 && i < npcs; i++)
-        if (npc_lookup(wv, indices[i]) == a) { out = {0, indices[i]}; return true; }
     return false;
 }
 
@@ -4075,10 +4126,9 @@ bool actor_model(uintptr_t actor, std::vector<int32_t>& xyz, int& height) {
 //   above that height it is drawn, on a table (243.3 ELF: tile draw 0x6ffb14..0x6ffc38, constructor's store 0x71bf74)
 constexpr uint32_t kPileRaise = 0x5f8;
 
-bool object_model(int plane, int sx, int sy, int layer, uint64_t tag, ObjectModel& out) {
+bool object_model(int view, int plane, int sx, int sy, int layer, uint64_t tag, ObjectModel& out) {
     out = {};
-    uintptr_t c = client();
-    uintptr_t wv = c && g_build ? read_at<uintptr_t>(c + g_build->f_world_view) : 0;
+    uintptr_t wv = world_view(view);
     uintptr_t scene = wv ? read_at<uintptr_t>(wv + 0x10) : 0;
     if (!scene) return false;
     int planes = read_at<int32_t>(scene + 0x944), w = read_at<int32_t>(scene + 0x948), h = read_at<int32_t>(scene + 0x94c);
@@ -4160,9 +4210,8 @@ bool object_model(int plane, int sx, int sy, int layer, uint64_t tag, ObjectMode
 namespace {
 constexpr uintptr_t kDynamicObjectVtable = 0xa94648;
 
-uintptr_t object_renderable(int plane, int sx, int sy, int layer, uint64_t tag, int slot) {
-    uintptr_t c = client();
-    uintptr_t wv = c && g_build ? read_at<uintptr_t>(c + g_build->f_world_view) : 0;
+uintptr_t object_renderable(int view, int plane, int sx, int sy, int layer, uint64_t tag, int slot) {
+    uintptr_t wv = world_view(view);
     uintptr_t scene = wv ? read_at<uintptr_t>(wv + 0x10) : 0;
     if (!scene) return 0;
     int planes = read_at<int32_t>(scene + 0x944), w = read_at<int32_t>(scene + 0x948), h = read_at<int32_t>(scene + 0x94c);
@@ -4197,9 +4246,9 @@ uintptr_t object_renderable(int plane, int sx, int sy, int layer, uint64_t tag, 
 }
 }  // namespace
 
-bool dynamic_object(int plane, int sx, int sy, int layer, uint64_t tag, int slot, int32_t f[kDynamicObjectFields],
+bool dynamic_object(int view, int plane, int sx, int sy, int layer, uint64_t tag, int slot, int32_t f[kDynamicObjectFields],
                     std::vector<int32_t>* mesh) {
-    uintptr_t r = object_renderable(plane, sx, sy, layer, tag, slot);
+    uintptr_t r = object_renderable(view, plane, sx, sy, layer, tag, slot);
     if (!r || read_at<uintptr_t>(r) != g_base + kDynamicObjectVtable) return false;
     if (mesh) return read_mesh(r, *mesh);
     const uint32_t ints[] = {0x28, 0x2c, 0x30, 0x34, 0x38, 0x3c, 0x50, 0x80};
@@ -4384,17 +4433,15 @@ bool loc_def(int id, LocDef& out) {
 
 constexpr uintptr_t kTileHeight = 0x4c02c4;
 
-int tile_height(int x, int y, int plane) {
-    uintptr_t c = client(), wv = c ? read_at<uintptr_t>(c + g_build->f_world_view) : 0;
+int tile_height(int view, int x, int y, int plane) {
+    uintptr_t wv = world_view(view);
     if (!wv || !read_at<uintptr_t>(wv + 0x10)) return 0;
     return reinterpret_cast<int (*)(uintptr_t, int, int, int)>(g_base + kTileHeight)(wv, x, y, plane);
 }
 
-bool scene_heights(SceneHeights& out) {
+bool scene_heights(int view, SceneHeights& out) {
     if (!g_build || !g_build->tile_settings) return false;
-    uintptr_t c = client();
-    if (!c) return false;
-    uintptr_t wv = read_at<uintptr_t>(c + g_build->f_world_view);
+    uintptr_t wv = world_view(view);
     if (!wv) return false;
     uintptr_t scene = read_at<uintptr_t>(wv + 0x10);
     if (!scene) return false;
@@ -4689,20 +4736,13 @@ bool menu_set_text(size_t index, const std::string* option, const std::string* t
 uintptr_t menu_vtable() { return g_build ? g_base + g_build->menu_vtable : 0; }
 uintptr_t menu_select() { return g_build ? g_base + g_build->menu_select : 0; }
 
-namespace {
-uintptr_t top_world_view() {
-    uintptr_t c = client();
-    return c && g_build ? read_at<uintptr_t>(c + g_build->f_world_view) : 0;
-}
-}  // namespace
-
 // Scene (WorldView +0x10): +0x944 planes, +0x948/+0x94c size, +0x968 tile slots (0x10 each,
 // Tile* at +8) indexed ((plane * sx) + x) * sy + y. Tile: +0x108 wall, +0x110 wall decoration,
 // +0x118 ground decoration (object*, tag at +0x38), +0x34 game object count, +0x38 game object
 // slots (0x10 each, object* at +8; tag +0x1f0, scene min x/max x/min y/max y +0x210..+0x21c).
-std::vector<SceneObject> scene_objects() {
+std::vector<SceneObject> scene_objects(int view) {
     std::vector<SceneObject> out;
-    uintptr_t wv = top_world_view();
+    uintptr_t wv = world_view(view);
     uintptr_t scene = wv ? read_at<uintptr_t>(wv + 0x10) : 0;
     if (!scene) return out;
     int planes = read_at<int32_t>(scene + 0x944), sx = read_at<int32_t>(scene + 0x948), sy = read_at<int32_t>(scene + 0x94c);
@@ -4742,8 +4782,8 @@ std::vector<SceneObject> scene_objects() {
     return out;
 }
 
-bool remove_ground_decoration(int plane, int x, int y) {
-    uintptr_t wv = top_world_view();
+bool remove_ground_decoration(int view, int plane, int x, int y) {
+    uintptr_t wv = world_view(view);
     uintptr_t scene = wv ? read_at<uintptr_t>(wv + 0x10) : 0;
     if (!scene) return false;
     int planes = read_at<int32_t>(scene + 0x944), sx = read_at<int32_t>(scene + 0x948), sy = read_at<int32_t>(scene + 0x94c);
@@ -4758,10 +4798,7 @@ bool remove_ground_decoration(int plane, int x, int y) {
 // Scene terrain (docs/offsets.md "Scene terrain"): scene fields, tile paint/model, the loader's
 // map arrays and the skybox.
 namespace {
-uintptr_t top_scene() {
-    uintptr_t wv = top_world_view();
-    return wv ? read_at<uintptr_t>(wv + 0x10) : 0;
-}
+uintptr_t top_scene() { return view_scene(0); }
 
 uintptr_t scene_tile(uintptr_t scene, int plane, int x, int y) {
     int planes = read_at<int32_t>(scene + 0x944), sx = read_at<int32_t>(scene + 0x948), sy = read_at<int32_t>(scene + 0x94c);
@@ -4807,9 +4844,71 @@ void push_ptr(std::vector<int32_t>& out, uintptr_t p) {
 
 uintptr_t scene_address() { return top_scene(); }
 
-bool scene_terrain(int what, int plane, int x, int y, std::vector<int32_t>& out) {
+// WorldEntity (Ghidra, build 243.3): +0x2c index; where it is, {u16 angle, x, y} at +0x88; where it is going, the same struct in
+// the last node of its queue (list +0xc0: last +0xc8, length +0x100), else where it is (0x63f050); +0xa8 whose it is, from the
+// add packet. Overlapped, 0x63e608 has its scene drawn 0.01 above its place (0x63e8ec reads that back). Its type: +0x00 id,
+// +0x20 category, +0xa8/+0xac how far the point it turns about is from the middle of its view, +0xb0..+0xbc its bounds.
+// 0x63f188 takes a point of its view to the top level's: turned about that point, which lies where the entity is.
+std::vector<WorldEntityInfo> world_entities() {
+    std::vector<WorldEntityInfo> out;
+    if (game_state() != 30) return out;
+    for (uintptr_t e : entity_addresses()) {
+        uintptr_t wv = read_at<uintptr_t>(e + kEntityView), scene = read_at<uintptr_t>(wv + 0x10), type = read_at<uintptr_t>(e + kEntityType);
+        if (!type) continue;
+        uintptr_t at = e + 0x88, to = at;
+        if (uintptr_t last = read_at<uintptr_t>(e + 0xc8); last && read_at<uint64_t>(e + 0x100)) to = last + 0x10;
+        WorldEntityInfo i;
+        i.address = e;
+        i.scene = scene;
+        i.index = read_at<int32_t>(e + 0x2c);
+        i.view = read_at<int32_t>(wv);
+        i.owner = read_at<int32_t>(e + 0xa8);
+        int tiles = scene ? read_at<int32_t>(scene + 0x944) * read_at<int32_t>(scene + 0x948) * read_at<int32_t>(scene + 0x94c) : 0;
+        uintptr_t slots = scene ? read_at<uintptr_t>(scene + 0x968) : 0;
+        i.built = false;
+        for (int k = 0; slots && tiles <= 4 * 256 * 256 && k < tiles && !i.built; k++) i.built = read_at<uintptr_t>(slots + static_cast<size_t>(k) * 0x10 + 8) != 0;
+        i.hidden = scene && read_at<float>(scene + 0x2a0) == 0.01f;
+        i.angle = read_at<uint16_t>(at);
+        i.x = read_at<int32_t>(at + 4);
+        i.y = read_at<int32_t>(at + 8);
+        i.to_angle = read_at<uint16_t>(to);
+        i.to_x = read_at<int32_t>(to + 4);
+        i.to_y = read_at<int32_t>(to + 8);
+        i.type = read_at<int32_t>(type);
+        i.category = read_at<int32_t>(type + 0x20);
+        for (int k = 0; k < 4; k++) i.bounds[k] = read_at<int32_t>(type + 0xb0 + 4 * k);
+        i.size_x = read_at<int32_t>(wv + 0x1c);
+        i.size_y = read_at<int32_t>(wv + 0x20);
+        i.turn_x = read_at<int32_t>(type + 0xa8) + i.size_x * 64;
+        i.turn_y = read_at<int32_t>(type + 0xac) + i.size_y * 64;
+        i.base_x = read_at<int32_t>(wv + g_build->wv_base_x);
+        i.base_y = read_at<int32_t>(wv + g_build->wv_base_y);
+        i.plane = read_at<int32_t>(wv + g_build->wv_plane);
+        out.push_back(i);
+    }
+    return out;
+}
+
+// What a tap on a tile of a view does: 0 nothing, 1 walk, 2 set the heading (the table Ghidra 0x19f1478, SET_INTERACTION_MODE's
+// by view, else the default the map has after them).
+int view_click(int view) {
+    uintptr_t c = client();
+    if (!c) return 0;
+    uintptr_t mode = read_at<uintptr_t>(c + kDefaultClick);
+    uintptr_t buckets = read_at<uintptr_t>(c + kViewClicks);
+    uint64_t count = read_at<uint64_t>(c + kViewClicks + 8) & 0xffffffff;
+    if (buckets && count) {
+        uintptr_t sentinel = read_at<uintptr_t>(buckets + count * 8);
+        for (auto node = read_at<uintptr_t>(buckets + (static_cast<uint32_t>(view) % count) * 8); node && node != sentinel; node = read_at<uintptr_t>(node + 0x10))
+            if (read_at<int32_t>(node) == view) { mode = read_at<uintptr_t>(node + 8); break; }
+    }
+    int v = mode ? read_at<int32_t>(mode) : 0;
+    return v >= 0 && v <= 2 ? v : 0;
+}
+
+bool scene_terrain(int view, int what, int plane, int x, int y, std::vector<int32_t>& out) {
     out.clear();
-    uintptr_t scene = top_scene();
+    uintptr_t scene = view_scene(view);
     if (!scene) return false;
     switch (what) {
     case 0:
@@ -4845,6 +4944,7 @@ bool scene_terrain(int what, int plane, int x, int y, std::vector<int32_t>& out)
         return true;
     }
     case 3: case 4: case 5:
+        if (view) return false;  // the top level's are kept alone
         out = g_map[what - 3];
         return !out.empty();
     case 6: {
@@ -5061,8 +5161,8 @@ void install_scene_load_hook() {
     LOGI("game: scene load hook %s", g_scene_load ? "installed" : "FAILED");
 }
 
-bool scene_set(int what, int plane, int x, int y, uint64_t ptr, int field, int value) {
-    uintptr_t scene = top_scene();
+bool scene_set(int view, int what, int plane, int x, int y, uint64_t ptr, int field, int value) {
+    uintptr_t scene = view_scene(view);
     if (!scene) return false;
     if (what == 0 && (field == 0 || field == 1)) {
         *reinterpret_cast<volatile int32_t*>(scene + (field == 0 ? 0x8e0 : 0x54d54)) = value;
@@ -5123,9 +5223,9 @@ std::vector<ProjectileInfo> projectiles() {
 // x, y, height, delay, cycle): +0x25c start cycle (cycle + delay), +0x260 level, +0x264/+0x268 local
 // x/y (tile centre, 128 units/tile), +0x26c height, +0x270 spotanim id, +0x278 WorldView, +0x280
 // animation (gen 37 static RE; the rest of the object is dumped raw for discovery).
-std::vector<GraphicsObjectInfo> graphics_objects() {
+std::vector<GraphicsObjectInfo> graphics_objects(int view) {
     std::vector<GraphicsObjectInfo> out;
-    uintptr_t wv = top_world_view();
+    uintptr_t wv = world_view(view);
     if (!wv) return out;
     uintptr_t head = wv + 0x160;
     uint64_t n = read_at<uint64_t>(head + 0x10);
@@ -5148,9 +5248,9 @@ std::vector<GraphicsObjectInfo> graphics_objects() {
     return out;
 }
 
-bool graphics_object_finish(uintptr_t obj) {
+bool graphics_object_finish(int view, uintptr_t obj) {
     if (!g_build || !g_build->seq_set) return false;
-    for (const auto& g : graphics_objects())
+    for (const auto& g : graphics_objects(view))
         if (g.obj == obj) {
             if (!read_at<uintptr_t>(obj + 0x288)) return true;  // already finished
             reinterpret_cast<void (*)(uintptr_t, int)>(g_base + g_build->seq_set)(obj + 0x280, -1);
@@ -5188,9 +5288,9 @@ namespace {
 constexpr uint32_t kAmbientLive = 0xb78, kAmbientPending = 0xb90;
 }  // namespace
 
-std::vector<AmbientSound> ambient_sounds() {
+std::vector<AmbientSound> ambient_sounds(int view) {
     std::vector<AmbientSound> out;
-    uintptr_t wv = top_world_view();
+    uintptr_t wv = world_view(view);
     if (!wv) return out;
     uintptr_t b = read_at<uintptr_t>(wv + kAmbientLive), e = read_at<uintptr_t>(wv + kAmbientLive + 8);
     if (!b || e < b || (e - b) / 8 > 4096) return out;
@@ -5210,8 +5310,8 @@ std::vector<AmbientSound> ambient_sounds() {
     return out;
 }
 
-bool ambient_clear() {
-    uintptr_t wv = top_world_view();
+bool ambient_clear(int view) {
+    uintptr_t wv = world_view(view);
     if (!wv) return false;
     reinterpret_cast<void (*)(uintptr_t)>(g_base + 0x4be6a4)(wv);
     return true;
@@ -5271,11 +5371,10 @@ bool set_server_ambient_sound(int id) {
 bool set_ambient_random(uintptr_t obj, int index, const std::vector<int32_t>& ids) {
     uintptr_t at = 0;  // of the {count, ids}
     if (obj) {
-        uintptr_t wv = top_world_view();
-        if (!wv) return false;
-        for (uintptr_t p = read_at<uintptr_t>(wv + kAmbientLive), e = read_at<uintptr_t>(wv + kAmbientLive + 8); p && p < e; p += 8)
-            if (read_at<uintptr_t>(p) == obj)
-                if (uintptr_t rnd = read_at<uintptr_t>(obj + 0x38)) at = rnd + 8;
+        for (uintptr_t wv : world_views())
+            for (uintptr_t p = read_at<uintptr_t>(wv + kAmbientLive), e = read_at<uintptr_t>(wv + kAmbientLive + 8); p && p < e; p += 8)
+                if (read_at<uintptr_t>(p) != obj) continue;
+                else if (uintptr_t rnd = read_at<uintptr_t>(obj + 0x38)) at = rnd + 8;
     } else {
         uintptr_t c = client(), def = c ? read_at<uintptr_t>(c + kServerAmbientDef) : 0;
         if (!def || index < 0) return false;
@@ -5297,8 +5396,8 @@ bool set_ambient_random(uintptr_t obj, int index, const std::vector<int32_t>& id
 
 // Both vectors hold owning pointers, 8 bytes each (243.3: the clear 0x4be6a4 moves each one live -> pending, its
 // push_back 0x4d1d14 when pending is full, and deletes through vtable slot 1).
-bool ambient_remove(uintptr_t obj) {
-    uintptr_t wv = top_world_view();
+bool ambient_remove(int view, uintptr_t obj) {
+    uintptr_t wv = world_view(view);
     if (!wv || !obj) return false;
     auto* live = reinterpret_cast<uintptr_t*>(wv + kAmbientLive);
     auto* pending = reinterpret_cast<uintptr_t*>(wv + kAmbientPending);
@@ -5320,8 +5419,8 @@ bool ambient_remove(uintptr_t obj) {
     return false;
 }
 
-bool ambient_restore(uintptr_t obj) {
-    uintptr_t wv = top_world_view();
+bool ambient_restore(int view, uintptr_t obj) {
+    uintptr_t wv = world_view(view);
     if (!wv || !obj) return false;
     auto* live = reinterpret_cast<uintptr_t*>(wv + kAmbientLive);        // begin, end, cap
     auto* pending = reinterpret_cast<uintptr_t*>(wv + kAmbientPending);
@@ -5338,8 +5437,8 @@ bool ambient_restore(uintptr_t obj) {
     return false;
 }
 
-bool collision_flags(int plane, int size, std::vector<int32_t>& out) {
-    uintptr_t wv = top_world_view();
+bool collision_flags(int view, int plane, int size, std::vector<int32_t>& out) {
+    uintptr_t wv = world_view(view);
     uintptr_t scene = wv ? read_at<uintptr_t>(wv + 0x10) : 0;
     if (!scene || plane < 0 || plane > 3 || size < 1 || size > 256) return false;
     int planes = read_at<int32_t>(scene + 0x944);
@@ -5370,9 +5469,9 @@ bool collision_flags(int plane, int size, std::vector<int32_t>& out) {
 // list heads (0x18 each: libc++ std::list {prev, next, size}))). Nodes {prev, next, Obj*, ctrl};
 // Obj +0x40 id, +0x44 quantity, +0x48/+0x4c visible/despawn tick, +0x50 ownership, +0x54 private
 // (OBJ_ADD 0x45775c).
-std::vector<GroundItem> ground_items() {
+std::vector<GroundItem> ground_items(int view) {
     std::vector<GroundItem> out;
-    uintptr_t wv = top_world_view();
+    uintptr_t wv = world_view(view);
     uintptr_t scene = wv ? read_at<uintptr_t>(wv + 0x10) : 0;
     uintptr_t planes_arr = wv ? read_at<uintptr_t>(wv + 0x140) : 0;
     if (!scene || !planes_arr) return out;
@@ -5795,8 +5894,8 @@ uint64_t appearance_hash(int index) {
 // RuneLite's Scene.removeGameObject: the scenery object whose min corner is (plane, x, y) with `tag`
 // (+0x1f0) leaves every tile it covers through the game's own removal 0x6ea264(scene, obj, 0), the
 // scene-only half of LOC_DEL (collision stays). The object may be freed by it. Game thread.
-bool scene_remove_game_object(int plane, int x, int y, uint64_t tag) {
-    uintptr_t scene = top_scene(), t = scene ? scene_tile(scene, plane, x, y) : 0;
+bool scene_remove_game_object(int view, int plane, int x, int y, uint64_t tag) {
+    uintptr_t scene = view_scene(view), t = scene ? scene_tile(scene, plane, x, y) : 0;
     if (!t) return false;
     int n = read_at<int32_t>(t + 0x34);
     uintptr_t objs = read_at<uintptr_t>(t + 0x38);
@@ -5814,8 +5913,8 @@ bool scene_remove_game_object(int plane, int x, int y, uint64_t tag) {
 // reference released, as the scene's tile creation 0x6db200 replaces one; the scene walkers take a
 // null tile (tiles are created lazily). The scene's reload builds it again. With remove false, only
 // whether the tile is there. Game thread.
-bool scene_remove_tile(int plane, int x, int y, bool remove) {
-    uintptr_t scene = top_scene();
+bool scene_remove_tile(int view, int plane, int x, int y, bool remove) {
+    uintptr_t scene = view_scene(view);
     if (!scene || !scene_tile(scene, plane, x, y)) return false;
     if (!remove) return true;
     int sx = read_at<int32_t>(scene + 0x948), sy = read_at<int32_t>(scene + 0x94c);

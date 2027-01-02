@@ -595,7 +595,7 @@ final class Probe {
                         String model = "no model";
                         if (o instanceof AndroidTileObject) {
                             AndroidTileObject a = (AndroidTileObject) o;
-                            int[] m = Native.objectModel(a.plane, a.sceneX(), a.sceneY(), a.layer(), a.tag);
+                            int[] m = Native.objectModel(a.view.getId(), a.plane, a.sceneX(), a.sceneY(), a.layer(), a.tag);
                             if (m != null) model = "model at " + m[0] + "," + m[1] + " h " + m[2] + " orient " + m[3]
                                     + " raise " + m[4] + " verts " + (m.length - 5) / 3 + " (local " + o.getX() + "," + o.getY() + " z " + o.getZ() + ")";
                         }

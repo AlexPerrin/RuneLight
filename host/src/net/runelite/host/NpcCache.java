@@ -58,7 +58,7 @@ final class NpcCache {
         int[] packed = (int[]) snap[0];
         String[] names = (String[]) snap[1];
         String[] overheads = (String[]) snap[2];
-        final int S = 40;  // see Native.npcs()/players()
+        final int S = 41;  // see Native.npcs()/players()
         byIndex.clear();
         List<AndroidNPC> next = new ArrayList<>(names.length);
         for (int i = 0; i < names.length; i++) {
@@ -69,6 +69,7 @@ final class NpcCache {
             int oldId = npc.id;
             npc.id = packed[i * S + 1];
             npc.name = names[i];
+            npc.view = packed[i * S + 40];
             npc.localX = packed[i * S + 2];
             npc.localY = packed[i * S + 3];
             npc.worldX = packed[i * S + 4];

@@ -109,7 +109,7 @@ final class AmbientSounds implements net.runelite.api.Deque<AmbientSoundEffect> 
         List<Effect> out = new ArrayList<>();
         int[] p;
         try {
-            p = Native.ambientSounds();
+            p = Native.ambientSounds(view.getId());
         } catch (RuntimeException e) {
             return out;
         }
@@ -142,7 +142,7 @@ final class AmbientSounds implements net.runelite.api.Deque<AmbientSoundEffect> 
 
     /** Posts AmbientSoundEffectCreated for entries not seen before, in list order (client thread, logged in). */
     synchronized void poll(EventBus bus) {
-        Area was = area, is = area();
+        Area was = area, is = view.isTopLevel() ? area() : null;
         if (is != null && is != was) bus.post(new AmbientSoundChanged(is));
         Map<Long, Effect> before = known;
         List<Effect> now = read();
@@ -181,14 +181,14 @@ final class AmbientSounds implements net.runelite.api.Deque<AmbientSoundEffect> 
     }
 
     @Override public void addLast(AmbientSoundEffect e) {
-        boolean ok = e instanceof Effect && Native.ambientRestore(((Effect) e).obj);
+        boolean ok = e instanceof Effect && Native.ambientRestore(view.getId(), ((Effect) e).obj);
         if (ok && "1".equals(Native.property("debug.osrsrl.soundlog"))) android.util.Log.i(Host.TAG, "ambient sound " + e + " restored");
         if (!ok) android.util.Log.w(Host.TAG, "ambient sound " + e + " not restored (not cleared this cycle)");
     }
 
     @Override public synchronized void clear() {
-        if (unannounced == null) Native.ambientClear();
-        else for (Effect e : read()) if (!unannounced.contains(e.key())) Native.ambientRemove(e.obj);
+        if (unannounced == null) Native.ambientClear(view.getId());
+        else for (Effect e : read()) if (!unannounced.contains(e.key())) Native.ambientRemove(view.getId(), e.obj);
         if ("1".equals(Native.property("debug.osrsrl.soundlog"))) android.util.Log.i(Host.TAG, "ambient sounds cleared, " + read().size() + " left");
     }
 

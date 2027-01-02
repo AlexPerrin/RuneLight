@@ -17,19 +17,25 @@ public class AndroidPlayer extends PlayerStub {
 
     @Override public int getId() { return index; }
     @Override public String getName() { return name; }
-    @Override public WorldView getWorldView() { return Host.worldView(); }
+    /** The world view the actor is in, its own where it is on a boat; the top level's once that is gone. */
+    @Override public WorldView getWorldView() { return view(); }
+    int view;
+    private AndroidWorldView view() {
+        AndroidWorldView v = Host.worldView(view);
+        return v != null ? v : Host.worldView();
+    }
 
     @Override
     public WorldPoint getWorldLocation() {
         int[] p = Native.playerPosition();
         // The local player's plane is known exactly; others share the scene plane.
-        int plane = p != null && this == Host.localPlayer() ? p[6] : Host.worldView().getPlane();
+        int plane = p != null && view == WorldView.TOPLEVEL && this == Host.localPlayer() ? p[6] : view().getPlane();
         return new WorldPoint(worldX, worldY, plane);
     }
 
     @Override
     public LocalPoint getLocalLocation() {
-        return new LocalPoint(localX, localY, WorldView.TOPLEVEL);
+        return new LocalPoint(localX, localY, view().getId());
     }
 
     @Override
@@ -52,10 +58,10 @@ public class AndroidPlayer extends PlayerStub {
     @Override public int getFootprintSize() { return footprint; }
     @Override public java.awt.Shape getConvexHull() {
         if (Hulls.modelHulls() && Native.isClientThread()) {
-            java.awt.Shape s = Hulls.model(Native.actorModel(true, index), localX, localY, currentOrientation, Host.worldView().getPlane(), footprint, lift);
+            java.awt.Shape s = Hulls.model(view(), Native.actorModel(true, index), localX, localY, currentOrientation, view().getPlane(), footprint, lift);
             if (s != null) return s;
         }
-        return Hulls.box(localX, localY, 48, 48, Host.worldView().getPlane(), footprint, height); }
+        return Hulls.box(view(), localX, localY, 48, 48, view().getPlane(), footprint, height); }
     @Override public net.runelite.api.Point getCanvasImageLocation(java.awt.image.BufferedImage image, int zOffset) {
         net.runelite.api.Client c = Host.client();
         return c == null ? null : net.runelite.api.Perspective.getCanvasImageLocation(c, getLocalLocation(), image, zOffset);

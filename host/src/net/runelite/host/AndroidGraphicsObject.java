@@ -3,25 +3,26 @@ package net.runelite.host;
 import net.runelite.api.coords.LocalPoint;
 
 /**
- * A map spotanim from the top-level WorldView's graphics object list (+0x160), refreshed each client
+ * A map spotanim from a WorldView's graphics object list (+0x160), refreshed each client
  * tick (GraphicsObjects.poll). x/y are local units (tile centre), z the height. The animation state
  * is at +0x280 (docs/offsets.md "Graphics objects"): +0x290 sequence id (-1 once finished), +0x294 u16
  * frame cycle, +0x296 u16 frame.
  */
 final class AndroidGraphicsObject extends GraphicsObjectStub {
+    private final AndroidWorldView view;
     final long obj;
     int id, level, x, y, z, startCycle;
     final int[] raw = new int[24];
     private boolean finished;
 
-    AndroidGraphicsObject(long obj) { this.obj = obj; }
+    AndroidGraphicsObject(AndroidWorldView view, long obj) { this.view = view; this.obj = obj; }
 
     void update(int[] r, int o) {
         id = r[o + 2]; level = r[o + 3]; x = r[o + 4]; y = r[o + 5]; z = r[o + 6]; startCycle = r[o + 7];
         System.arraycopy(r, o + 8, raw, 0, raw.length);
     }
 
-    @Override public net.runelite.api.WorldView getWorldView() { return Host.client().getTopLevelWorldView(); }
+    @Override public net.runelite.api.WorldView getWorldView() { return view; }
     @Override public int getId() { return id; }
     @Override public LocalPoint getLocation() { return new LocalPoint(x, y, getWorldView()); }
     @Override public int getStartCycle() { return startCycle; }
@@ -36,7 +37,7 @@ final class AndroidGraphicsObject extends GraphicsObjectStub {
      * the game drops the object on its next pass over the list. Client thread only, like desktop.
      */
     @Override public void setFinished(boolean f) {
-        if (f && !finished && Native.isClientThread()) Native.graphicsObjectFinish(obj);
+        if (f && !finished && Native.isClientThread()) Native.graphicsObjectFinish(view.getId(), obj);
         finished = f;
     }
     @Override public net.runelite.api.Animation getAnimation() {

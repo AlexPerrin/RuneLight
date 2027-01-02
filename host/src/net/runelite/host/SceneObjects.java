@@ -25,8 +25,6 @@ import net.runelite.client.eventbus.EventBus;
  * spawn/despawn events; unchanged objects keep their Java identity.
  */
 final class SceneObjects {
-    private static final int SIZE = 104;
-
     /** What one tile holds. */
     static final class Contents {
         AndroidTileObject.Wall wall;
@@ -38,19 +36,25 @@ final class SceneObjects {
     }
 
     private final AndroidScene scene;
+    private final AndroidWorldView view;
+    private final int sizeX, sizeY;
     private Map<Long, AndroidTileObject> objects = new HashMap<>();
     private Map<Long, AndroidTileItem> items = new HashMap<>();
-    private Contents[][][] tiles = new Contents[4][SIZE][SIZE];
+    private Contents[][][] tiles;
     private int refreshedTick = Integer.MIN_VALUE, refreshedBase = Integer.MIN_VALUE;
 
     SceneObjects(AndroidScene scene) {
         this.scene = scene;
+        view = scene.view;
+        sizeX = view.getSizeX();
+        sizeY = view.getSizeY();
+        tiles = new Contents[4][sizeX][sizeY];
     }
 
     /** Contents of a scene tile, refreshing first if the server tick moved on (client thread only). */
     synchronized Contents at(int plane, int x, int y) {
         refresh();
-        if (plane < 0 || plane >= 4 || x < 0 || x >= SIZE || y < 0 || y >= SIZE) return null;
+        if (plane < 0 || plane >= 4 || x < 0 || x >= sizeX || y < 0 || y >= sizeY) return null;
         return tiles[plane][x][y];
     }
 
@@ -60,15 +64,14 @@ final class SceneObjects {
     /** Re-reads the scene if the tick or base changed and posts the differences as events. */
     synchronized void refresh() {
         int tick = Native.serverTick();
-        AndroidWorldView wv = Host.worldView();
-        int base = wv.getBaseX() << 16 | wv.getBaseY();
+        int base = view.getBaseX() << 16 | view.getBaseY();
         if (tick == refreshedTick && base == refreshedBase) return;
         if (Host.client() == null || !Host.client().isClientThread()
                 || Host.client().getGameState() != net.runelite.api.GameState.LOGGED_IN) return;
         int[] packed, packedItems;
         try {
-            packed = Native.sceneObjects();
-            packedItems = Native.groundItems();
+            packed = Native.sceneObjects(view.getId());
+            packedItems = Native.groundItems(view.getId());
         } catch (RuntimeException e) {
             return;
         }
@@ -79,7 +82,7 @@ final class SceneObjects {
         refreshedBase = base;
         int baseX = base >> 16, baseY = base & 0xffff;
 
-        Contents[][][] t = new Contents[4][SIZE][SIZE];
+        Contents[][][] t = new Contents[4][sizeX][sizeY];
         Map<Long, AndroidTileObject> nextObjects = new HashMap<>(packed.length / 5 * 2);
         List<AndroidTileObject> spawned = new ArrayList<>();
         for (int i = 0; i + 4 < packed.length; i += 5) {
@@ -87,11 +90,11 @@ final class SceneObjects {
             int plane = pos >>> 24 & 0xff, layer = pos >>> 16 & 0xff, x = pos >>> 8 & 0xff, y = pos & 0xff;
             long tag = (packed[i + 2] & 0xffffffffL) | (long) packed[i + 3] << 32;
             int sx = packed[i + 4] >>> 8 & 0xff, sy = packed[i + 4] & 0xff;
-            AndroidTileObject o = AndroidTileObject.create(layer, baseX + x, baseY + y, plane, packed[i + 1], tag, sx, sy);
-            if (o == null || plane >= 4 || x >= SIZE || y >= SIZE) continue;
+            AndroidTileObject o = AndroidTileObject.create(view, layer, baseX + x, baseY + y, plane, packed[i + 1], tag, sx, sy);
+            if (o == null || plane >= 4 || x >= sizeX || y >= sizeY) continue;
             if (o instanceof AndroidTileObject.Ground && Host.client() instanceof AndroidClient
                     && ((AndroidClient) Host.client()).lowDetailDrops(o.getId())) {  // changeMemoryMode(true)
-                Native.removeGroundObject(plane, x, y);
+                Native.removeGroundObject(view.getId(), plane, x, y);
                 continue;
             }
             AndroidTileObject old = objects.get(o.key());
@@ -99,8 +102,8 @@ final class SceneObjects {
             else spawned.add(o);
             nextObjects.put(o.key(), o);
             if (o instanceof AndroidTileObject.Game) {
-                for (int dx = 0; dx < o.sizeX && x + dx < SIZE; dx++)
-                    for (int dy = 0; dy < o.sizeY && y + dy < SIZE; dy++)
+                for (int dx = 0; dx < o.sizeX && x + dx < sizeX; dx++)
+                    for (int dy = 0; dy < o.sizeY && y + dy < sizeY; dy++)
                         contents(t, plane, x + dx, y + dy).games.add((AndroidTileObject.Game) o);
             } else {
                 Contents c = contents(t, plane, x, y);
@@ -116,7 +119,7 @@ final class SceneObjects {
         for (int i = 0; i + 6 < packedItems.length; i += 7) {
             int pos = packedItems[i];
             int plane = pos >>> 16 & 0xff, x = pos >>> 8 & 0xff, y = pos & 0xff;
-            if (plane >= 4 || x >= SIZE || y >= SIZE) continue;
+            if (plane >= 4 || x >= sizeX || y >= sizeY) continue;
             int id = packedItems[i + 1], qty = packedItems[i + 2];
             long base64 = (long) plane << 62 | (long) (baseX + x) << 44 | (long) (baseY + y) << 28 | (id & 0xfffffL) << 8;
             int n = seen.containsKey(base64) ? seen.get(base64) + 1 : 0;
@@ -135,7 +138,7 @@ final class SceneObjects {
             Contents c = contents(t, plane, x, y);
             if (c.items == null) {
                 c.items = new ArrayList<>(2);
-                c.itemLayer = new AndroidTileObject.Items(baseX + x, baseY + y, plane);
+                c.itemLayer = new AndroidTileObject.Items(view, baseX + x, baseY + y, plane);
             }
             c.items.add(item);
         }
@@ -146,7 +149,7 @@ final class SceneObjects {
         items = nextItems;
         tiles = t;
         if (!spawned.isEmpty() || !itemSpawns.isEmpty() || oldObjects.size() + oldItems.size() != nextObjects.size() + nextItems.size())
-            android.util.Log.i(Host.TAG, "scene: " + nextObjects.size() + " objects, " + nextItems.size() + " ground items ("
+            android.util.Log.i(Host.TAG, "scene" + (view.isTopLevel() ? "" : " of world view " + view.getId()) + ": " + nextObjects.size() + " objects, " + nextItems.size() + " ground items ("
                     + spawned.size() + " new objects, " + itemSpawns.size() + " new items)");
         EventBus bus = this.bus;
         if (bus == null) return;
@@ -158,7 +161,7 @@ final class SceneObjects {
                 long k = e.getKey();
                 int plane = (int) (k >>> 62), wx = (int) (k >>> 44 & 0x3fff), wy = (int) (k >>> 28 & 0xffff);
                 Tile tile = tile(plane, wx - baseX, wy - baseY);
-                if (tile == null) tile = departed(oldTiles, oldBase, plane, wx, wy);
+                if (tile == null && view.isTopLevel()) tile = departed(oldTiles, oldBase, plane, wx, wy);
                 AndroidTileItem gone = e.getValue();
                 android.util.Log.i(Host.TAG, "ground item despawned: " + gone + " at " + wx + "," + wy + "," + plane
                         + " tick " + tick + " (despawn tick " + gone.despawnTime + ", " + (tick - gone.despawnTime) + " late)");
@@ -193,18 +196,17 @@ final class SceneObjects {
     private int groundRemovals;
 
     synchronized void removeGround(int plane, int x, int y) {
-        if (plane < 0 || plane >= 4 || x < 0 || x >= SIZE || y < 0 || y >= SIZE) return;
+        if (plane < 0 || plane >= 4 || x < 0 || x >= sizeX || y < 0 || y >= sizeY) return;
         Contents c = tiles[plane][x][y];
         AndroidTileObject.Ground g = c != null ? c.ground : null;
-        boolean removed = Native.removeGroundObject(plane, x, y);
+        boolean removed = Native.removeGroundObject(view.getId(), plane, x, y);
         if (++groundRemovals % 500 == 1)
             android.util.Log.i(Host.TAG, "setGroundObject(null) #" + groundRemovals + ": " + g + " removed " + removed);
         if (g == null) return;
         c.ground = null;
         objects.remove(g.key());
         EventBus bus = this.bus;
-        AndroidWorldView wv = Host.worldView();
-        if (bus != null) postDespawn(bus, g, wv.getBaseX(), wv.getBaseY());
+        if (bus != null) postDespawn(bus, g, view.getBaseX(), view.getBaseY());
     }
 
     /**
@@ -212,19 +214,18 @@ final class SceneObjects {
      * desktop) and GameObjectDespawned is posted at once, as removeGround does. Back on the scene's rebuild.
      */
     synchronized boolean removeGame(AndroidTileObject.Game g) {
-        AndroidWorldView wv = Host.worldView();
-        int x = g.worldX - wv.getBaseX(), y = g.worldY - wv.getBaseY();
-        if (g.plane < 0 || g.plane >= 4 || x < 0 || x >= SIZE || y < 0 || y >= SIZE) return false;
-        if (!Native.sceneRemoveGameObject(g.plane, x, y, g.tag)) return false;
+        int x = g.worldX - view.getBaseX(), y = g.worldY - view.getBaseY();
+        if (g.plane < 0 || g.plane >= 4 || x < 0 || x >= sizeX || y < 0 || y >= sizeY) return false;
+        if (!Native.sceneRemoveGameObject(view.getId(), g.plane, x, y, g.tag)) return false;
         if (tiles != null)
-            for (int dx = 0; dx < g.sizeX && x + dx < SIZE; dx++)
-                for (int dy = 0; dy < g.sizeY && y + dy < SIZE; dy++) {
+            for (int dx = 0; dx < g.sizeX && x + dx < sizeX; dx++)
+                for (int dy = 0; dy < g.sizeY && y + dy < sizeY; dy++) {
                     Contents c = tiles[g.plane][x + dx][y + dy];
                     if (c != null) c.games.remove(g);
                 }
         if (objects.remove(g.key()) == null) return true;
         EventBus bus = this.bus;
-        if (bus != null) postDespawn(bus, g, wv.getBaseX(), wv.getBaseY());
+        if (bus != null) postDespawn(bus, g, view.getBaseX(), view.getBaseY());
         return true;
     }
 
@@ -237,7 +238,7 @@ final class SceneObjects {
     private Tile departed(Contents[][][] oldTiles, int oldBase, int plane, int wx, int wy) {
         if (oldBase == Integer.MIN_VALUE) return null;
         int sx = wx - (oldBase >> 16), sy = wy - (oldBase & 0xffff);
-        if (plane < 0 || plane >= 4 || sx < 0 || sx >= SIZE || sy < 0 || sy >= SIZE) return null;
+        if (plane < 0 || plane >= 4 || sx < 0 || sx >= sizeX || sy < 0 || sy >= sizeY) return null;
         Contents c = oldTiles[plane][sx][sy];
         return new Departed(new net.runelite.api.coords.WorldPoint(wx, wy, plane), sx, sy, c != null ? c.itemLayer : null);
     }
@@ -273,7 +274,7 @@ final class SceneObjects {
     }
 
     private Tile tile(int plane, int x, int y) {
-        if (plane < 0 || plane >= 4 || x < 0 || x >= SIZE || y < 0 || y >= SIZE) return null;
+        if (plane < 0 || plane >= 4 || x < 0 || x >= sizeX || y < 0 || y >= sizeY) return null;
         return scene.getTiles()[plane][x][y];
     }
 

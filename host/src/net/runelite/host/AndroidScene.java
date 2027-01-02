@@ -6,29 +6,31 @@ import net.runelite.api.coords.LocalPoint;
 import net.runelite.api.coords.WorldPoint;
 
 /**
- * The top-level scene: tiles with locations, ground heights, scene objects and ground items
+ * A world view's scene: tiles with locations, ground heights, scene objects and ground items
  * (SceneObjects, re-read once per server tick).
  */
 final class AndroidScene extends SceneStub {
-    private static final int SIZE = 104, EXT = net.runelite.api.Constants.EXTENDED_SCENE_SIZE, MARGIN = (EXT - SIZE) / 2;
-    private final AndroidWorldView wv;
+    private static final int SIZE = net.runelite.api.Constants.SCENE_SIZE, EXT = net.runelite.api.Constants.EXTENDED_SCENE_SIZE, MARGIN = (EXT - SIZE) / 2;   // the top level's
+    final AndroidWorldView view;
     private Tile[][][] tiles;
     private int tilesBase = Integer.MIN_VALUE;
 
-    final SceneObjects objects = new SceneObjects(this);
+    final SceneObjects objects;
 
-    AndroidScene(AndroidWorldView wv) {
-        this.wv = wv;
+    AndroidScene(AndroidWorldView view) {
+        this.view = view;
+        objects = new SceneObjects(this);
     }
 
     @Override
     public synchronized net.runelite.api.Tile[][][] getTiles() {
-        int base = wv.getBaseX() << 16 | wv.getBaseY();
+        int base = view.getBaseX() << 16 | view.getBaseY();
         if (tiles == null || base != tilesBase) {
-            Tile[][][] t = new Tile[4][SIZE][SIZE];
+            int sx = view.getSizeX(), sy = view.getSizeY();
+            Tile[][][] t = new Tile[4][sx][sy];
             for (int z = 0; z < 4; z++)
-                for (int x = 0; x < SIZE; x++)
-                    for (int y = 0; y < SIZE; y++) t[z][x][y] = new Tile(x, y, z);
+                for (int x = 0; x < sx; x++)
+                    for (int y = 0; y < sy; y++) t[z][x][y] = new Tile(x, y, z);
             tiles = t;
             tilesBase = base;
             removedTiles.clear();
@@ -36,7 +38,7 @@ final class AndroidScene extends SceneStub {
             // A removed tile is null until the game builds it again (the scene's reload).
             for (java.util.Iterator<int[]> it = removedTiles.iterator(); it.hasNext(); ) {
                 int[] r = it.next();
-                if (!Native.sceneRemoveTile(r[0], r[1], r[2], false)) continue;
+                if (!Native.sceneRemoveTile(view.getId(), r[0], r[1], r[2], false)) continue;
                 tiles[r[0]][r[1]][r[2]] = new Tile(r[1], r[2], r[0]);
                 it.remove();
             }
@@ -53,7 +55,7 @@ final class AndroidScene extends SceneStub {
         int z = tile.getPlane(), x = tile.getSceneLocation().getX(), y = tile.getSceneLocation().getY();
         synchronized (this) {
             getTiles();
-            if (!Native.sceneRemoveTile(z, x, y, true)) return;
+            if (!Native.sceneRemoveTile(view.getId(), z, x, y, true)) return;
             tiles[z][x][y] = null;
             removedTiles.add(new int[] {z, x, y});
         }
@@ -68,20 +70,22 @@ final class AndroidScene extends SceneStub {
 
     /** As the settings below: null in the margin. */
     @Override public net.runelite.api.Tile[][][] getExtendedTiles() {
+        if (!view.isTopLevel()) return getTiles();
         net.runelite.api.Tile[][][] src = getTiles(), e = new net.runelite.api.Tile[4][EXT][EXT];
         for (int z = 0; z < 4; z++)
             for (int x = 0; x < SIZE; x++) System.arraycopy(src[z][x], 0, e[z][x + MARGIN], MARGIN, SIZE);
         return e;
     }
-    @Override public int[][][] getTileHeights() { return wv.getTileHeights(); }
+    @Override public int[][][] getTileHeights() { return view.getTileHeights(); }
     private byte[][][] extSettings, extSource;
 
     /**
      * RuneLite's extended scene: 184 x 184 with the 104-tile scene at offset 40 (Perspective indexes
-     * it with that margin for the top-level view). Only the inner scene is known; the margin is 0.
+     * it with that margin for the top-level view; a world entity's has no margin). Only the inner scene is known; the margin is 0.
      */
     @Override public synchronized byte[][][] getExtendedTileSettings() {
-        byte[][][] src = wv.getTileSettings();
+        byte[][][] src = view.getTileSettings();
+        if (!view.isTopLevel()) return src;
         if (src != extSource || extSettings == null) {
             byte[][][] e = new byte[src.length][EXT][EXT];
             for (int z = 0; z < src.length; z++)
@@ -92,21 +96,22 @@ final class AndroidScene extends SceneStub {
         }
         return extSettings;
     }
-    @Override public int[] getMapRegions() { return wv.getMapRegions(); }
+    @Override public int[] getMapRegions() { return view.getMapRegions(); }
 
     // Roof removal: desktop's roofs, each a run of tiles the map marks as roofed with the ring around it, and the game's draw leaves out those
-    // the mode asks for (native/src/roofs.cpp). A scene has none until buildRoofs, which the plugin calls on PreMapLoad.
+    // the mode asks for (native/src/roofs.cpp). The top level's alone: a world entity's scene keeps the mode and has no roofs. A scene has none until buildRoofs, which the plugin calls on PreMapLoad.
     private static final int ROOF = 4;
     private volatile int roofRemovalMode;
     private volatile int[][][] roofs = new int[4][EXT][EXT];
     @Override public void setRoofRemovalMode(int mode) {
         roofRemovalMode = mode;
-        Native.setRoofRemovalMode(mode);
+        if (view.isTopLevel()) Native.setRoofRemovalMode(mode);
     }
     @Override public int getRoofRemovalMode() { return roofRemovalMode; }
     @Override public int[][][] getRoofs() { return roofs; }
 
     @Override public void buildRoofs() {
+        if (!view.isTopLevel()) return;
         net.runelite.api.Tile[][][] tiles = getExtendedTiles();
         byte[][][] settings = getExtendedTileSettings();
         int[][][] out = new int[4][EXT][EXT];
@@ -141,39 +146,39 @@ final class AndroidScene extends SceneStub {
                 }
         Native.setRoofs(cells);
     }
-    @Override public int getBaseX() { return wv.getBaseX(); }
-    @Override public int getBaseY() { return wv.getBaseY(); }
-    @Override public int getWorldViewId() { return -1; }
-    @Override public boolean isInstance() { return AndroidWorldView.instanced(); }
-    @Override public int[][][] getInstanceTemplateChunks() { return AndroidWorldView.templateChunks(); }
+    @Override public int getBaseX() { return view.getBaseX(); }
+    @Override public int getBaseY() { return view.getBaseY(); }
+    @Override public int getWorldViewId() { return view.getId(); }
+    @Override public boolean isInstance() { return view.isInstance(); }
+    @Override public int[][][] getInstanceTemplateChunks() { return view.getInstanceTemplateChunks(); }
 
     // Terrain (game::scene_terrain): read on the client thread, the last value elsewhere; setters
     // write only on the client thread, as the host's other game writes.
     private int[] fields = new int[3];
     private int[] fields() {
-        int[] f = Native.isClientThread() ? Native.sceneTerrain(0, 0, 0, 0) : null;
+        int[] f = Native.isClientThread() ? Native.sceneTerrain(view.getId(), 0, 0, 0, 0) : null;
         if (f != null) fields = f;
         return fields;
     }
     @Override public int getDrawDistance() { return fields()[0]; }
-    @Override public void setDrawDistance(int d) { if (Native.isClientThread()) Native.sceneSet(0, 0, 0, 0, 0, 0, d); }
+    @Override public void setDrawDistance(int d) { if (Native.isClientThread()) Native.sceneSet(view.getId(), 0, 0, 0, 0, 0, 0, d); }
     @Override public int getMinLevel() { return fields()[1]; }
-    @Override public void setMinLevel(int l) { if (Native.isClientThread()) Native.sceneSet(0, 0, 0, 0, 0, 1, l); }
+    @Override public void setMinLevel(int l) { if (Native.isClientThread()) Native.sceneSet(view.getId(), 0, 0, 0, 0, 0, 1, l); }
     @Override public byte getOverrideHue() { return (byte) fields()[2]; }
     @Override public byte getOverrideSaturation() { return (byte) (fields()[2] >> 8); }
     @Override public byte getOverrideLuminance() { return (byte) (fields()[2] >> 16); }
     @Override public byte getOverrideAmount() { return (byte) (fields()[2] >> 24); }
     @Override public net.runelite.api.Model getSkybox() {
-        return Native.isClientThread() ? AndroidModel.parse(Native.sceneTerrain(6, 0, 0, 0)) : null;
+        return Native.isClientThread() ? AndroidModel.parse(Native.sceneTerrain(view.getId(), 6, 0, 0, 0)) : null;
     }
 
-    // The loader's map arrays, [plane][x][y], re-read when the scene base changes.
+    // The loader's map arrays, [plane][x][y], re-read when the scene base changes: the top level's, as a world entity's are gone with its loader (null).
     private final Object[] terrain = new Object[3];
     private final int[] terrainBase = {Integer.MIN_VALUE, Integer.MIN_VALUE, Integer.MIN_VALUE};
     private synchronized Object terrain(int which) {
-        int base = wv.getBaseX() << 16 | wv.getBaseY();
+        int base = view.getBaseX() << 16 | view.getBaseY();
         if (terrain[which] != null && terrainBase[which] == base || !Native.isClientThread()) return terrain[which];
-        int[] a = Native.sceneTerrain(3 + which, 0, 0, 0);
+        int[] a = Native.sceneTerrain(view.getId(), 3 + which, 0, 0, 0);
         if (a == null) return terrain[which];
         int planes = a[0], sx = a[1], sy = a[2], i = 3;
         Object out;
@@ -201,12 +206,13 @@ final class AndroidScene extends SceneStub {
      */
     static final class TilePaint implements net.runelite.api.SceneTilePaint {
         final long ptr;
-        private final int plane, x, y;
+        private final int view, plane, x, y;
         final int[] c;  // sw, se, ne, nw, texture, rgb
         private final boolean flat;
         private int bufferOffset, uvBufferOffset, bufferLen;
 
-        TilePaint(long ptr, int plane, int x, int y, int sw, int se, int ne, int nw, int texture, int rgb, boolean flat) {
+        TilePaint(int view, long ptr, int plane, int x, int y, int sw, int se, int ne, int nw, int texture, int rgb, boolean flat) {
+            this.view = view;
             this.ptr = ptr;
             this.plane = plane;
             this.x = x;
@@ -217,7 +223,7 @@ final class AndroidScene extends SceneStub {
 
         private void set(int field, int v) {
             c[field] = v;
-            if (ptr != 0 && Native.isClientThread()) Native.sceneSet(1, plane, x, y, ptr, field, v);
+            if (ptr != 0 && Native.isClientThread()) Native.sceneSet(view, 1, plane, x, y, ptr, field, v);
         }
         @Override public int getSwColor() { return c[0]; }
         @Override public void setSwColor(int v) { set(0, v); }
@@ -300,9 +306,9 @@ final class AndroidScene extends SceneStub {
             this.z = z;
         }
 
-        @Override public WorldPoint getWorldLocation() { return new WorldPoint(wv.getBaseX() + x, wv.getBaseY() + y, z); }
+        @Override public WorldPoint getWorldLocation() { return new WorldPoint(view.getBaseX() + x, view.getBaseY() + y, z); }
         @Override public net.runelite.api.Point getSceneLocation() { return new net.runelite.api.Point(x, y); }
-        @Override public LocalPoint getLocalLocation() { return LocalPoint.fromScene(x, y, wv); }
+        @Override public LocalPoint getLocalLocation() { return LocalPoint.fromScene(x, y, view); }
         @Override public int getPlane() { return z; }
         @Override public int getRenderLevel() { return z; }
         private SceneObjects.Contents contents() { return objects.at(z, x, y); }
@@ -345,16 +351,16 @@ final class AndroidScene extends SceneStub {
         private TileModel model;
         @Override public net.runelite.api.SceneTilePaint getSceneTilePaint() {
             if (!Native.isClientThread()) return paint;
-            int[] p = Native.sceneTerrain(1, z, x, y);
+            int[] p = Native.sceneTerrain(view.getId(), 1, z, x, y);
             long ptr = p == null ? 0 : (p[0] & 0xffffffffL) | (long) p[1] << 32;
             if (ptr == 0) paint = null;
-            else if (paint == null || paint.ptr != ptr) paint = new TilePaint(ptr, z, x, y, p[2], p[3], p[4], p[5], p[6], p[7] & 0xffffff, p[8] != 0);
+            else if (paint == null || paint.ptr != ptr) paint = new TilePaint(view.getId(), ptr, z, x, y, p[2], p[3], p[4], p[5], p[6], p[7] & 0xffffff, p[8] != 0);
             else { System.arraycopy(p, 2, paint.c, 0, 6); paint.c[5] &= 0xffffff; }  // same address after a same-base rebuild: fresh values
             return paint;
         }
         @Override public net.runelite.api.SceneTileModel getSceneTileModel() {
             if (!Native.isClientThread()) return model;
-            int[] m = Native.sceneTerrain(2, z, x, y);
+            int[] m = Native.sceneTerrain(view.getId(), 2, z, x, y);
             long ptr = m == null ? 0 : (m[0] & 0xffffffffL) | (long) m[1] << 32;
             if (ptr == 0) model = null;
             else if (model == null || model.ptr != ptr) model = new TileModel(m);

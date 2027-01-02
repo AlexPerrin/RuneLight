@@ -21,13 +21,11 @@ public class AndroidClient extends ClientStub {
 
     @Override
     public WorldView getWorldView(int id) {
-        // Only the top-level world view (WorldView.TOPLEVEL = 0; -1 accepted too) exists until
-        // world entities (boats) are mapped.
-        return id == WorldView.TOPLEVEL || id == -1 ? getTopLevelWorldView() : null;
+        return Host.worldView(id == -1 ? WorldView.TOPLEVEL : id);
     }
 
     @Override public net.runelite.api.SceneTilePaint createSceneTilePaint(int sw, int se, int ne, int nw, int texture, int rgb, boolean flat) {
-        return new AndroidScene.TilePaint(0, 0, 0, 0, sw, se, ne, nw, texture, rgb, flat);
+        return new AndroidScene.TilePaint(0, 0, 0, 0, 0, sw, se, ne, nw, texture, rgb, flat);
     }
 
     /**
@@ -347,7 +345,7 @@ public class AndroidClient extends ClientStub {
         WorldView wv = getTopLevelWorldView();
         // Desktop has the new scene's regions while LOADING (Herbiboar checks them on GameStateChanged(LOADING)).
         if (wv == null || getGameState().getState() < net.runelite.api.GameState.LOADING.getState()) return new int[0];
-        if (AndroidWorldView.instanced()) return AndroidWorldView.instanceRegions();
+        if (worldView.isInstance()) return worldView.instanceRegions();
         int x0 = wv.getBaseX() >> 6, x1 = (wv.getBaseX() + 96) >> 6, y0 = wv.getBaseY() >> 6, y1 = (wv.getBaseY() + 96) >> 6;
         int[] out = new int[(x1 - x0 + 1) * (y1 - y0 + 1)];
         int i = 0;
@@ -843,9 +841,10 @@ public class AndroidClient extends ClientStub {
     @Override public void setMenuEntries(net.runelite.api.MenuEntry[] e) { MENU.setMenuEntries(e); }
     @Override public net.runelite.api.MenuEntry createMenuEntry(int idx) { return MENU.createMenuEntry(idx); }
 
-    /** Only the top-level world view exists (no boats / world entities yet). */
+    /** The world entity's world view that has the point, else the top level's. */
     @Override
     public WorldView findWorldViewFromWorldPoint(net.runelite.api.coords.WorldPoint p) {
+        for (WorldView v : worldView.worldViews()) if (v.contains(p)) return v;
         return getTopLevelWorldView();
     }
 
@@ -1437,7 +1436,7 @@ public class AndroidClient extends ClientStub {
 
     // --- regions (no instances yet) ---
 
-    @Override public boolean isInInstancedRegion() { return AndroidWorldView.instanced(); }
+    @Override public boolean isInInstancedRegion() { return worldView.isInstance(); }
 
     @Override
     public java.util.EnumSet<net.runelite.api.WorldType> getWorldType() {
@@ -1782,7 +1781,7 @@ public class AndroidClient extends ClientStub {
         return n == null ? -1 : (n.toLowerCase().hashCode() & 0xffffffffL);
     }
     // No instances yet: an empty template table.
-    @Override public int[][][] getInstanceTemplateChunks() { return AndroidWorldView.templateChunks(); }
+    @Override public int[][][] getInstanceTemplateChunks() { return worldView.getInstanceTemplateChunks(); }
 
     // --- inventories ---
 
@@ -1985,8 +1984,7 @@ public class AndroidClient extends ClientStub {
     @Override public net.runelite.api.NPC getFollower() { return null; }
 
     /** The top-level WorldView's map spotanims (GraphicsObjects, refreshed per client tick). */
-    final GraphicsObjects graphicsObjects = new GraphicsObjects();
-    @Override public net.runelite.api.Deque<net.runelite.api.GraphicsObject> getGraphicsObjects() { return graphicsObjects; }
+    @Override public net.runelite.api.Deque<net.runelite.api.GraphicsObject> getGraphicsObjects() { return worldView.graphicsObjects; }
 
     /** The game's js5 archives (CacheConfig.Index); getSprites reads frame 0 of the sprites archive's groups from the game's sprite cache. */
     @Override public net.runelite.api.IndexDataBase getIndex(int id) { return CacheConfig.index(id); }

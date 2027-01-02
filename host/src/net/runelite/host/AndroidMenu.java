@@ -401,7 +401,7 @@ final class AndroidMenu implements Menu {
                 e.target = g.target;
                 e.type = net.runelite.api.MenuAction.RUNELITE_PLAYER;
                 e.identifier = g.identifier;
-                e.worldViewId = net.runelite.api.WorldView.TOPLEVEL;
+                e.worldViewId = g.worldViewId;
                 out.add(e);
             }
         }
