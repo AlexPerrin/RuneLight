@@ -1,0 +1,24 @@
+--- a/README.md
++++ b/README.md
+@@ -268,6 +268,7 @@
+ | `compare_screenshot` | Store a screenshot region as a labelled baseline, then diff later captures — `changedPixels`, `changedPct`, `diffBounds`, `thresholdPct` pass/fail |
+ | `rl_menu` | Mobile: touch the RL menu as a finger does (tap, type, drag) and read what it shows |
+ | `hub_source` | Mobile: a Plugin Hub of the tools' own in place of RuneLite's in the RL menu, to install from, update and be refused by |
++| `app_memory` | Mobile: what the app still holds after a collection: the games' threads, the Hub's plugins that run and those that were removed, and the Java heap against its limit |
+ | `restart_screen` | Mobile: Android ends the game's activity and makes it again; says for which settings it would do so by itself |
+ | `screen_shape` | Mobile: the insets of a phone of another shape (rounded corners, cutout, gesture edges), and what of the client's own lies under them or over the game's buttons |
+ | `scene_layer` | Mobile: fill one of RuneLite's scene layers and read what the finished frame still shows over it: the chat's lines, the panels, overhead text |
+--- a/src/main/java/com/openrune/devtools/McpTools.java
++++ b/src/main/java/com/openrune/devtools/McpTools.java
+@@ -262,6 +262,11 @@
+ 				"changed", "string", "jar or list: that file is not as it was signed")),
+ 			args -> textResult(hubSource(args)));
+ 
++		register("app_memory",
++			"Collect the mobile app's garbage and read what it still holds: gameThreads (the game's threads Java knows, 1 unless one of a game that ended is held), hub (Plugin Hub plugins that run and are in memory), removed (those removed or updated that something still holds), used and limit (the Java heap, MB). Mobile only.",
++			schema(props()),
++			args -> textResult(devScreen("memory")));
++
+ 		register("screen_shape",
+ 			"Give the mobile's window the insets of a phone of another shape and read what of the client's own (buttons, menu, plugin overlays) then lies under a rounded corner, a cutout or a gesture edge. Pixels; no args = the phone's own shape. Mobile only.",
+ 			schema(props(

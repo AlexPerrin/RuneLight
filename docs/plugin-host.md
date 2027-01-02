@@ -296,10 +296,18 @@ An install, in order; each step that fails leaves what was installed before as i
 that plugin is off, and its page says so with a button to turn it on. An exception that a plugin's thread does not catch ends that
 thread alone, as on desktop; on the app's main thread the app ends and the plugin is off when it is back.
 
+**A plugin that is removed or updated** leaves nothing of the host's that holds its class loader, and with it all it had in memory. Guice
+makes a class that no module binds in the host's own injector, the topmost that can, and keeps it there, with the names a plugin's injector
+binds; so two plugins share one `@Singleton`, and so a plugin's classes cannot be kept in its own injector without a second one of each of
+RuneLite's. `Forget` takes a jar's classes out of both, and out of the Gson that all plugins share, as `Hub.stop` ends, and the event bus drops
+its subscribers. What else the plugin registered in RuneLite's services and does not take back in its `shutDown` stays, as on desktop: a
+highlighter of NpcOverlayService (Hunter Rumours), a layout of LayoutManager (Bank Tag Layouts). The devtools' `app_memory` counts the plugins
+that are held though they do not run.
+
 `host/plugins/hub/tried.txt` has the Hub plugins that were tried in this app (the table above); the page says of every other that it was not.
 A plugin that needs API the host lacks says "it does not run". The list is that of the RuneLite version the host is built from.
 
-`host/plugins/hub/hub-check.sh`, run by `host/build.sh`, holds the list, the checksum and the start that did not end to this. The devtools
+`host/plugins/hub/hub-check.sh`, run by `host/build.sh`, holds the list, the checksum, the start that did not end and the removal to this. The devtools
 carry a little Hub of our own (`host/plugins/hub/test`, signed by a key made in the build), which `hub_source` puts in RuneLite's place. It takes a directory of the phone too, with RuneLite's
 list and jars pushed there, which RuneLite's certificate must have signed: a mobile of the test stack does not reach RuneLite's server.
 
@@ -344,7 +352,8 @@ full (the NPC list and recent events), any other value hides it. It follows the 
 A setting that changes while the app is open restarts an activity that does not name it in `android:configChanges`. The official manifest
 leaves out four (`fontWeightAdjustment`, `assetsPaths`, `grammaticalGender`, `colorMode`); `tools/repack.sh` adds them, so none restarts the
 game. Android may still do it (`Activity.recreate`, "Don't keep activities"): the game then ends with its thread, and the new activity starts
-another in the same process, which comes to its login screen. The host and its plugins stay. What belongs to one game begins anew with the
+another in the same process, which comes to its login screen. The host and its plugins stay. The thread is Java's from our first event in it until
+it ends (`game_thread_env`). What belongs to one game begins anew with the
 next one's thread: `Seen` in `client_thread.cpp` (what events are derived from), the overlay's objects of an EGL context, and by
 `Sidebar.newScreen` the RL menu, the touch router and the safe area of the window. What a plugin set once in the client's fields is written
 again at the login screen (`AndroidClient.applyKept`). The devtools' `restart_screen` does such a restart.

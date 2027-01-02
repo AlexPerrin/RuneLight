@@ -2411,13 +2411,19 @@ const JNINativeMethod kNatives[] = {
     {"widgetEventRanges", "()[I", reinterpret_cast<void*>(n_widget_event_ranges)},
 };
 
+// The game's thread, Java's from our first event on until it ends, as it does when Android restarts the game's screen: ART keeps
+// what a thread held that ends attached, and may end the app for it.
 JNIEnv* game_thread_env() {
-    thread_local JNIEnv* env = nullptr;
-    if (!env) {
+    struct Attached {
+        JNIEnv* env = nullptr;
+        ~Attached() { if (env) g_vm->DetachCurrentThread(); }
+    };
+    thread_local Attached thread;
+    if (!thread.env) {
         JavaVMAttachArgs args{JNI_VERSION_1_6, "osrsrl-game", nullptr};
-        if (g_vm->AttachCurrentThread(&env, &args) != JNI_OK) env = nullptr;
+        if (g_vm->AttachCurrentThread(&thread.env, &args) != JNI_OK) thread.env = nullptr;
     }
-    return env;
+    return thread.env;
 }
 
 jclass load_class(JNIEnv* env, jobject loader, const char* name) {
