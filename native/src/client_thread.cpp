@@ -428,7 +428,12 @@ void after_cycle() {
         post({EventType::GameStateChanged, state, g_seen.state});
         g_seen.state = state;
     }
+    // Desktop posts events in packet order, and a server writes the varps a tick changed before its inventories: a VarbitChanged
+    // handler sees the containers as they were (Motherlode Mine compares the inventory before and after the sack is emptied).
+    // diff_inventories below posts what changed.
+    if (state == 30 && g_seen.have_changed_varps) g_inv_view = &g_inventories;
     diff_varps();
+    g_inv_view = nullptr;
     // Actor/inventory/menu structures are read only while the world is up (LOADING, LOGGED_IN).
     // During CONNECTION_LOST/HOPPING (40/45) the game may be tearing them down (a session drop
     // after a desynced packet crashed here), so nothing is read and the last lists stand; on the

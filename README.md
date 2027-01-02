@@ -35,7 +35,7 @@ The video shows Quest Helper, Ground Items, Hunter and other plugins at work, fi
 | | Working | Total | |
 |---|---:|---:|---:|
 | **RuneLite API methods** that pass when called in the running app | 1211 | 1252 | 96.7% |
-| **Core plugins** that do their job on a device | 89 | 90 | 98.9% |
+| **Core plugins** that do their job on a device | 95 | 111 | 85.6% |
 | **Plugin Hub plugins** that do their job, of those tried | 85 | 110 | 77.3% |
 | **Game packets** identified | 249 | 263 | 94.7% |
 
@@ -111,7 +111,7 @@ game's port on the server has to be 43594.
 
 ### Add plugins
 
-The app comes with [89 of RuneLite's core plugins](host/plugins/core.txt), on and off as they are in RuneLite (HiScore is off). The
+The app comes with [95 of RuneLite's core plugins](host/plugins/core.txt), on and off as they are in RuneLite (HiScore is off). The
 Plugins tab of the RL menu turns each on or off, and that is kept over restarts and updates.
 
 Any other RuneLite plugin is a jar, converted for Android and put in the app's `plugins` directory:
