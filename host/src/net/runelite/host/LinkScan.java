@@ -21,11 +21,13 @@ import java.util.zip.ZipFile;
 
 /**
  * What a converted plugin jar asks for that this app does not have, read from the dex without running any of it: a class it extends or uses
- * the members of, a method or a field, each looked up as Android does when the code comes to it; and the methods of RuneLite's API that the
- * host has but does not do (api-missing.txt in host.jar, made by StubCheck as the host is built). What a plugin asks for by reflection
+ * the members of, a method or a field, each looked up as Android does when the code comes to it; and the methods of RuneLite's API and of
+ * java.awt and javax.swing that the host has but does not do (api-missing.txt in host.jar, made by host/build.sh). What a plugin asks for by reflection
  * is not seen, nor whether it would ever come to ask. host/plugins/hub/stubcheck.sh runs it on the PC.
  */
 final class LinkScan {
+    private static final String OBJECT = "Ljava/lang/Object;";
+
     private final ClassLoader host;
     private final Set<String> undone;
     private final Map<String, Own> own = new HashMap<>();             // the jar's classes, by descriptor
@@ -87,26 +89,47 @@ final class LinkScan {
     /** Each method or field the code names, once. member: `name(II)V` or `name:I`. */
     private void asks(String type, String member) {
         if (!type.startsWith("L") || type.equals("Ljava/lang/invoke/MethodHandle;") || type.equals("Ljava/lang/invoke/VarHandle;")) return;   // an array's are Object's; these take any arguments
-        if (has(type) && (!found(type, member) || undone.contains(type + "." + member))) missing.add(type + "." + member);
+        String of = hosts(type);
+        if (of == null || !has(of)) return;
+        String in = found(type, member);
+        if (in == null || undone.contains(of + "." + member) || undone.contains(in + "." + member)) missing.add(of + "." + member);
     }
 
-    private boolean found(String type, String member) {
+    /** The host's class that a class of the jar extends, itself for one of the host's; null: none but Object, so what it lacks is not the app's. */
+    private String hosts(String type) {
+        while (own.containsKey(type)) type = own.get(type).above.isEmpty() ? OBJECT : own.get(type).above.get(0);
+        return type.equals(OBJECT) ? null : type;
+    }
+
+    /** The class that has it, null when none has. */
+    private String found(String type, String member) {
         Own o = own.get(type);
         if (o == null) {
             Class<?> c = host(type);
-            return c == null || found(c, member) || c.isInterface() && found(Object.class, member);   // null: the class is what is missing
+            if (c == null) return null;
+            String in = found(c, member);
+            return in == null && c.isInterface() ? found(Object.class, member) : in;
         }
-        if (o.members.contains(member)) return true;
-        for (String up : o.above) if (found(up, member)) return true;
-        return false;
+        if (o.members.contains(member)) return type;
+        for (String up : o.above) {
+            String in = found(up, member);
+            if (in != null) return in;
+        }
+        return null;
     }
 
-    private boolean found(Class<?> c, String member) {
-        if (declares(c, member)) return true;
-        if (member.startsWith("<init>")) return false;
-        if (c.getSuperclass() != null && found(c.getSuperclass(), member)) return true;
-        for (Class<?> i : c.getInterfaces()) if (found(i, member)) return true;
-        return false;
+    private String found(Class<?> c, String member) {
+        if (declares(c, member)) return descriptor(c);
+        if (member.startsWith("<init>")) return null;
+        if (c.getSuperclass() != null) {
+            String in = found(c.getSuperclass(), member);
+            if (in != null) return in;
+        }
+        for (Class<?> i : c.getInterfaces()) {
+            String in = found(i, member);
+            if (in != null) return in;
+        }
+        return null;
     }
 
     private boolean declares(Class<?> c, String member) {

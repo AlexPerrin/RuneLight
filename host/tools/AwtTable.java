@@ -2,11 +2,14 @@ import java.awt.Point;
 import java.awt.Polygon;
 import java.awt.Rectangle;
 import java.awt.Shape;
+import java.awt.geom.AffineTransform;
 import java.awt.geom.Ellipse2D;
 import java.awt.geom.GeneralPath;
 import java.awt.geom.Line2D;
+import java.awt.geom.Path2D;
 import java.awt.geom.PathIterator;
 import java.awt.geom.Point2D;
+import java.awt.geom.QuadCurve2D;
 import java.awt.geom.Rectangle2D;
 import java.util.LinkedHashMap;
 import java.util.Map;
@@ -112,6 +115,8 @@ public class AwtTable {
         row(n + ".intersects" + of(b), a.intersects(b) + " " + a.intersects(b.getX(), b.getY(), b.getWidth(), b.getHeight()));
     }
 
+    private static String at(Path2D p) { return p.getCurrentPoint().getX() + " " + p.getCurrentPoint().getY() + " "; }
+
     private static Map<String, Shape> paths() {
         Map<String, Shape> out = new LinkedHashMap<>();
         int[][] square = {{0, 10, 10, 0}, {0, 0, 10, 10}}, diamond = {{5, 10, 5, 0}, {0, 5, 10, 5}}, corner = {{0, 10, 10, 4, 4, 0}, {0, 0, 4, 4, 10, 10}},
@@ -123,6 +128,7 @@ public class AwtTable {
             Polygon p = new Polygon(each[i][0], each[i][1], each[i][0].length);
             out.put("Polygon " + names[i], p);
             out.put("GeneralPath " + names[i], new GeneralPath(p));
+            out.put("Path2D.Double " + names[i], new Path2D.Double(p));
         }
         for (int rule : new int[] {PathIterator.WIND_EVEN_ODD, PathIterator.WIND_NON_ZERO}) {
             GeneralPath ring = new GeneralPath(rule);
@@ -159,11 +165,18 @@ public class AwtTable {
             mixed.moveTo(2.6, 2.3); mixed.quadTo(7.1, 2.9, 4.7, 4.6);   // a second part, inside the first
             String by = " by rule " + rule;
             out.put("GeneralPath quadTo hill" + by, hill);
+            Path2D moved = (Path2D) hill.clone();
+            moved.transform(AffineTransform.getTranslateInstance(1.7, -.6));
+            row("Path2D.getCurrentPoint" + by, at(hill) + at(moved) + at(snake));
+            out.put("Path2D cloned and moved" + by, moved);
             out.put("GeneralPath curveTo circle" + by, circle);
             out.put("GeneralPath curveTo snake" + by, snake);
             out.put("GeneralPath curveTo loop" + by, loop);
             out.put("GeneralPath quadTo and curveTo" + by, mixed);
         }
+        out.put("QuadCurve2D.Float", new QuadCurve2D.Float(.3f, 1.7f, 12.2f, 4.9f, 1.8f, 9.6f));
+        out.put("QuadCurve2D.Double", new QuadCurve2D.Double(.3, 1.7, 12.2, 4.9, 1.8, 9.6));
+        row("Point2D.distance", Point2D.distance(1, 2, 4, 6) + " " + Point2D.distanceSq(1, 2, 4, 6));
         return out;
     }
 }

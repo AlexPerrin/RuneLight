@@ -273,6 +273,7 @@ public final class CanvasGraphics extends Graphics2D {
     // --- drawing ---
 
     static Path toPath(Shape s) {
+        if (s instanceof java.awt.font.TextLayout.Outline) return ((java.awt.font.TextLayout.Outline) s).path;
         Path p = new Path();
         PathIterator it = s.getPathIterator(null);
         p.setFillType(it.getWindingRule() == PathIterator.WIND_EVEN_ODD ? Path.FillType.EVEN_ODD : Path.FillType.WINDING);

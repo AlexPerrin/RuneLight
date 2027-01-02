@@ -11,6 +11,9 @@ import java.util.stream.*;
  *
  *   java GenHeadless.java <refs.txt> <classes.txt> <handwritten shim dir> <out dir> <android.jar>
  *
+ * <out dir>/nothing.txt lists what came out as doing nothing, a method with a default body or a constructor that keeps none of its
+ * arguments: `Ljavax/swing/JComponent;.repaint(Ljava/awt/Rectangle;)V`. host/gen/awt-needless.txt has those a phone has no need of.
+ *
  * refs.txt: "owner name descriptor" per line (JVM internal names); classes.txt: one class per line.
  * Classes that exist in the hand-written shim are never generated.
  */
@@ -27,6 +30,7 @@ public class GenHeadless {
     }
     static final Map<Class<?>, Set<Member>> members = new LinkedHashMap<>();
     static final Set<Class<?>> generate = new LinkedHashSet<>();
+    static final Set<String> nothing = new TreeSet<>();
 
     public static void main(String[] a) throws Exception {
         shimDir = Paths.get(a[2]);
@@ -112,6 +116,7 @@ public class GenHeadless {
             Files.writeString(f, source(c));
             n++;
         }
+        Files.write(out.resolve("nothing.txt"), nothing);
         System.err.println("generated " + n + " files, " + generate.size() + " classes");
     }
 
@@ -341,7 +346,7 @@ public class GenHeadless {
                 "javax.swing.text.Caret", "javax.swing.text.DefaultCaret", "javax.swing.ListSelectionModel", "javax.swing.DefaultListSelectionModel");
         if (impl.containsKey(t.getName())) {
             Class<?> k = load(impl.get(t.getName()).replace('.', '/'));
-            if (k != null && generate.contains(k)) return "new " + typeName(k) + "()";
+            if (k != null && (generate.contains(k) || handwritten(k))) return "new " + typeName(k) + "()";
         }
         if (generate.contains(t) && !t.isInterface() && !t.isEnum() && !Modifier.isAbstract(t.getModifiers())
                 && t.getEnclosingClass() == null) {
@@ -416,6 +421,7 @@ public class GenHeadless {
                 sb.append(in).append("public ").append(c.getSimpleName())
                   .append("(").append(params(k.getParameterTypes())).append(") {");
                 sb.append(superCall(c));
+                int kept = sb.length();
                 sb.append(ctorProperties(c, k.getParameterTypes()));
                 if (c == javax.swing.GroupLayout.class && k.getParameterCount() == 1) sb.append(" __host = a0;");
                 // Swing's JList(ListModel) stores the model directly (no setModel call, which subclasses
@@ -427,6 +433,7 @@ public class GenHeadless {
                     sb.append(" setModel(a0);");
                 if (c == javax.swing.border.CompoundBorder.class && k.getParameterCount() == 2) sb.append(" __outside = a0; __inside = a1;");
                 if (c == javax.swing.border.MatteBorder.class && k.getParameterCount() == 5 && k.getParameterTypes()[4] == java.awt.Color.class) sb.append(" __matte = a4;");
+                if (sb.length() == kept && k.getParameterCount() > 0) nothing.add(descOf(c) + ".<init>" + desc(k.getParameterTypes(), void.class));
                 sb.append(" }\n");
             }
         }
@@ -467,7 +474,13 @@ public class GenHeadless {
             // JTabbedPane: tab titles/icons/tips/components by index (the sidebar shows the headers and the selected tab).
             if (c == javax.swing.JTabbedPane.class)
                 sb.append(in).append("public final java.util.List __tabTitles = new java.util.ArrayList(), __tabIcons = new java.util.ArrayList(), __tabTips = new java.util.ArrayList(), __tabComps = new java.util.ArrayList();\n");
-            if (c == java.awt.Component.class) sb.append(in).append("java.awt.Container __parent;\n");
+            if (c == java.awt.Component.class)
+                sb.append(in).append("java.awt.Container __parent;\n")
+                  .append(in).append("/** Host: the menu shows this panel. */\n")
+                  .append(in).append("public volatile boolean __showing;\n")
+                  .append(in).append("/** Property change listeners: {the property or null for all, the listener}. */\n")
+                  .append(in).append("final java.util.List<Object[]> __bound = new java.util.concurrent.CopyOnWriteArrayList<Object[]>();\n")
+                  .append(in).append("protected void __changed(String p, Object from, Object to) { if (from == null ? to == null : from.equals(to)) return; for (Object[] l : __bound) if (l[0] == null || l[0].equals(p)) ((java.beans.PropertyChangeListener) l[1]).propertyChange(new java.beans.PropertyChangeEvent(this, p, from, to)); }\n");
             // GroupLayout adds the components its groups name to the host container (Equipment Inspector).
             if (c == javax.swing.GroupLayout.class) sb.append(in).append("public java.awt.Container __host;\n");
             if (c == javax.swing.GroupLayout.Group.class) sb.append(in).append("public javax.swing.GroupLayout __layout;\n");
@@ -527,6 +540,7 @@ public class GenHeadless {
             // add(x) style methods hand their argument back, as Swing does.
             Class<?>[] ps = x.getParameterTypes();
             if (dv != null && ps.length >= 1 && ret.isAssignableFrom(ps[0]) && !ret.isPrimitive() && ret != String.class) dv = "a0";
+            if (!"a0".equals(dv) && !c.getSimpleName().endsWith("Adapter")) nothing.add(descOf(c) + "." + x.getName() + desc(ps, ret));
             sb.append(dv == null ? " {}\n" : " { return " + dv + "; }\n");
         }
         for (Class<?> inner : c.getDeclaredClasses()) {
@@ -550,6 +564,9 @@ public class GenHeadless {
             else if (javax.swing.AbstractButton.class.isAssignableFrom(c) && ps[i] == boolean.class && generatedHas(c, "setSelected", boolean.class)) b.append(" setSelected(").append(a).append(");");
             else if (c == javax.swing.ImageIcon.class && ps[i] == java.awt.Image.class && generatedHas(c, "setImage", java.awt.Image.class)) b.append(" setImage(").append(a).append(");");
             else if (javax.swing.JComboBox.class.isAssignableFrom(c) && ps[i] == Object[].class && generatedHas(c, "addItem", Object.class)) b.append(" if (").append(a).append(" != null) for (Object o : ").append(a).append(") addItem(o);");
+            else if (javax.swing.AbstractButton.class.isAssignableFrom(c) && ps[i] == javax.swing.Action.class && generatedHas(c, "addActionListener", java.awt.event.ActionListener.class))
+                b.append(" if (").append(a).append(" != null) { setText((String) ").append(a).append(".getValue(\"Name\")); setEnabled(").append(a).append(".isEnabled()); addActionListener(").append(a).append("); }");
+            else if (c == javax.swing.JList.class && ps[i] == Object[].class && generatedHas(c, "setListData", Object[].class)) b.append(" setListData(").append(a).append(");");
             // JSpinner(SpinnerModel) keeps the model and starts at its value (Banked Experience sets it through getModel()).
             else if (ps[i] == javax.swing.SpinnerModel.class && generatedHas(c, "setModel", javax.swing.SpinnerModel.class)) {
                 b.append(" setModel(").append(a).append(");");
@@ -649,6 +666,12 @@ public class GenHeadless {
     static String specialBody(Class<?> c, Method x, Map<String, Class<?>> props, Set<String> listenerKinds) {
         String n = x.getName();
         Class<?>[] ps = x.getParameterTypes();
+        if (java.awt.Component.class.isAssignableFrom(c) && n.endsWith("PropertyChangeListener") && ps.length > 0 && c.getPackageName().equals("java.awt")) {
+            String l = ps.length == 1 ? "null, a0" : "a0, a1", of = ps.length == 1 ? "o[0] == null && o[1] == a0" : "a0.equals(o[0]) && o[1] == a1";
+            return n.startsWith("add") ? "if (a" + (ps.length - 1) + " != null) __bound.add(new Object[] {" + l + "});" : "for (Object[] o : __bound) if (" + of + ") { __bound.remove(o); return; }";
+        }
+        if (c == java.awt.Component.class && n.equals("isShowing")) return "for (java.awt.Component k = this; k != null && k.isVisible(); k = k.__parent) if (k.__showing) return true; return false;";
+        if (c == java.awt.Toolkit.class && n.equals("getSystemClipboard")) return "return java.awt.datatransfer.Clipboard.__system;";
         // Plugins set accessible names on their panels (Hunter Rumours); never null, state not kept.
         if (n.equals("getAccessibleContext") && ps.length == 0 && x.getReturnType() == javax.accessibility.AccessibleContext.class)
             return "return new javax.accessibility.AccessibleContext() {};";
@@ -801,6 +824,8 @@ public class GenHeadless {
             if (n.equals("getComponents") && ps.length == 0) return "return (java.awt.Component[]) __children.toArray(new java.awt.Component[0]);";
             if (n.equals("getComponentCount") && ps.length == 0) return "return __children.size();";
             if (n.equals("getComponent") && ps.length == 1 && ps[0] == int.class) return "return a0 >= 0 && a0 < __children.size() ? (java.awt.Component) __children.get(a0) : null;";
+            if (n.equals("getComponentZOrder") && ps.length == 1) return "return __children.indexOf(a0);";
+            if (n.equals("setComponentZOrder") && ps.length == 2) return "if (a0 != null && __children.contains(a0)) { __children.remove(a0); __children.add(a1, a0); } else add(a0, a1);";
             if (n.equals("isAncestorOf") && ps.length == 1) return "for (java.awt.Container p = a0 == null ? null : a0.__parent; p != null; p = p.__parent) if (p == this) return true; return false;";
         }
         if (c == java.awt.Component.class && n.equals("getParent") && ps.length == 0) return "return __parent;";
@@ -841,6 +866,10 @@ public class GenHeadless {
                 // next to setListData(Object[])) store nothing rather than not compiling.
                 Class<?> a = ps[0];
                 boolean fits = a == t || (!a.isPrimitive() && !t.isPrimitive() && t.isAssignableFrom(a));
+                if (fits && BOUND.contains(p) && java.awt.Component.class.isAssignableFrom(c)) {
+                    String from = p.equals("Enabled") ? "(Object) (!__EnabledSet || __Enabled)" : "__" + p;
+                    return "Object from = " + from + "; __" + p + " = a0; __" + p + "Set = true; __changed(\"" + p.toLowerCase(Locale.ROOT) + "\", from, a0);";
+                }
                 return fits ? "__" + p + " = a0; __" + p + "Set = true;" : null;
             }
             if (!x.getReturnType().isAssignableFrom(t) && !(t.isPrimitive() && x.getReturnType() == t)) return null;
@@ -856,6 +885,9 @@ public class GenHeadless {
         }
         return null;
     }
+
+    /** Of the properties Swing tells listeners of, those plugins set. */
+    static final Set<String> BOUND = Set.of("Enabled", "Text", "Foreground", "Background", "Font", "Icon", "Border");
 
     static boolean hasNoArgCtor(Class<?> c) {
         if (c.isInterface()) return true;

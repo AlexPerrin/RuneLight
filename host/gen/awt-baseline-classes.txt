@@ -205,6 +205,7 @@ javax/swing/border/EmptyBorder
 javax/swing/border/EtchedBorder
 javax/swing/border/LineBorder
 javax/swing/border/MatteBorder
+javax/swing/border/SoftBevelBorder
 javax/swing/event/ChangeEvent
 javax/swing/event/DocumentListener
 javax/swing/event/HyperlinkEvent

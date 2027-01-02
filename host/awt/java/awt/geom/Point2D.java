@@ -26,6 +26,8 @@ public abstract class Point2D implements Cloneable {
     public abstract void setLocation(double x, double y);
     public void setLocation(Point2D p) { setLocation(p.getX(), p.getY()); }
     public double distance(double px, double py) { return Math.hypot(px - getX(), py - getY()); }
+    public static double distance(double x1, double y1, double x2, double y2) { return Math.hypot(x1 - x2, y1 - y2); }
+    public static double distanceSq(double x1, double y1, double x2, double y2) { return (x1 - x2) * (x1 - x2) + (y1 - y2) * (y1 - y2); }
     public double distance(Point2D p) { return distance(p.getX(), p.getY()); }
     public double distanceSq(double px, double py) { double dx = px - getX(), dy = py - getY(); return dx * dx + dy * dy; }
     @Override public Object clone() { try { return super.clone(); } catch (CloneNotSupportedException e) { throw new InternalError(e); } }

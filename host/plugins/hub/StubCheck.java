@@ -21,9 +21,9 @@ import org.objectweb.asm.Type;
 
 /**
  * The methods of RuneLite's API that a plugin can call and nothing of the host does: every class of it that has one leaves it to a generated
- * *Stub (which throws) or *Bag (which does nothing), or no class has it. host/build.sh puts them in host.jar as api-missing.txt, which
+ * *Stub (which throws) or *Bag (which does nothing), or no class has it. host/build.sh puts them in host.jar, in api-missing.txt, which
  * LinkScan reads: `Lnet/runelite/api/Client;.setCameraSpeed(F)V`, under each interface that has it.
- *   java -cp <the host's classes>:<RuneLite's jars>:<the ASM jar>:<android.jar> StubCheck.java <the host's classes> <RuneLite's API jar>
+ *   stubcheck.sh --api
  */
 public class StubCheck {
     public static void main(String[] a) throws Exception {

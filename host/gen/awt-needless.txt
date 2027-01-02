@@ -1,0 +1,24 @@
+# Of the members of java.awt and javax.swing that GenHeadless makes to do nothing (its nothing.txt), those a phone has no need of, by pattern:
+# a plugin that asks for them lacks nothing the player would miss. host/build.sh puts every other in api-missing.txt, and the Hub's page names it.
+# The RL menu draws a panel its own way, from its parts and their text: no sizes, places, borders or layouts, nothing to lay out or paint again
+;\.(repaint|revalidate|validate|invalidate|updateUI|pack|doLayout|layoutContainer|addLayoutComponent|removeLayoutComponent|preferredLayoutSize|minimumLayoutSize|maximumLayoutSize|getLayoutAlignment[XY]|invalidateLayout)\(
+;\.(getWidth|getHeight|getX|getY|getInsets|setBounds|setSize|resize|move|contains|isValid|getTreeLock|getBorderInsets|isBorderOpaque|paintBorder|paintComponent|addNotify|removeNotify)\(
+^Ljava/awt/(Border|Flow|Grid|GridBag|Card)Layout;
+^Ljava/awt/GridBagConstraints;
+^Ljavax/swing/(BoxLayout|GroupLayout|OverlayLayout|Box);
+^Ljavax/swing/(BorderFactory|border/[A-Za-z]+);
+^Ljavax/swing/(JTextField|JTextArea|JPasswordField);\.<init>\(II?\)V
+^Ljavax/swing/(JPanel|JPopupMenu);\.<init>\((Z|Ljava/lang/String;)\)V
+^Ljavax/swing/JTable;\.(getScrollable|getPreferredScrollable|tableChanged|column|valueChanged|editing|sorterChanged)
+;\.(getScrollable|getPreferredScrollable)
+;\.(getUIClassID|getAccessibleContext|paramString|imageUpdate|fireStateChanged|putClientProperty|sync|beep)\(
+^Ljavax/swing/(plaf/|LookAndFeel;|UIManager;|text/(StyleConstants|SimpleAttributeSet|StyleContext|DefaultCaret|html/)|JSeparator;|JSplitPane;\.<init>|JTabbedPane;\.<init>)
+;\.(addSeparator|getSubElements|menuSelectionChanged|setLayer|setDefaultLightWeightPopupEnabled)\(
+# The keyboard goes where the player taps
+;\.(requestFocus|requestFocusInWindow|hasFocus|transferFocus|registerKeyboardAction|scrollRectToVisible|select|selectAll|commitEdit)\(
+^Ljavax/swing/(ActionMap|InputMap|KeyStroke);
+;\.getInputMap\(
+# A window to belong to, and what it is in front of
+;\.(windowForComponent|getWindowAncestor|getGraphicsConfiguration|toFront|dispose|isDisplayable)\(
+# What is told is told; no more is to come
+ListSelectionEvent;\.(<init>|getValueIsAdjusting)\(

@@ -13,6 +13,9 @@ public abstract class Graphics2D extends Graphics {
     public abstract void drawString(String s, float x, float y);
     public abstract boolean drawImage(Image img, AffineTransform xform, ImageObserver obs);
 
+    public void drawImage(java.awt.image.BufferedImage img, java.awt.image.BufferedImageOp op, int x, int y) { drawImage(op == null ? img : op.filter(img, null), x, y, null); }
+    public java.awt.font.FontRenderContext getFontRenderContext() { return new java.awt.font.FontRenderContext(null, false, false); }
+
     public abstract void setStroke(Stroke s);
     public abstract Stroke getStroke();
     public abstract void setPaint(Paint p);

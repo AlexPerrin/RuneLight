@@ -405,6 +405,25 @@ final class Sidebar {
 
     private static net.runelite.client.ui.PluginPanel active;
 
+    /** As desktop, whose panels learn of it by a HierarchyListener (Shortest Path's refreshes itself only while it shows). */
+    private static void show(net.runelite.client.ui.PluginPanel p, boolean on) {
+        if (p == null) return;
+        p.__showing = on;
+        told(p, new java.awt.event.HierarchyEvent(p, java.awt.event.HierarchyEvent.HIERARCHY_CHANGED, p, p.getParent(), java.awt.event.HierarchyEvent.SHOWING_CHANGED));
+    }
+
+    private static void told(Component c, java.awt.event.HierarchyEvent e) {
+        e.setSource(c);
+        for (java.awt.event.HierarchyListener l : c.getHierarchyListeners()) {
+            try {
+                l.hierarchyChanged(e);
+            } catch (Throwable t) {
+                Log.e(TAG, "HierarchyListener threw", t);
+            }
+        }
+        if (c instanceof java.awt.Container) for (Component k : ((java.awt.Container) c).getComponents()) told(k, e);
+    }
+
     /**
      * Desktop's ClientUI calls onActivate/onDeactivate when a panel is shown/hidden; panels gate their
      * updates on it (Time Tracking's update() is a no-op while inactive).
@@ -416,7 +435,9 @@ final class Sidebar {
         } catch (Throwable t) {
             Log.e(TAG, "panel onDeactivate threw", t);
         }
+        show(active, false);
         active = p;
+        show(p, true);
         try {
             if (p != null) p.onActivate();
         } catch (Throwable t) {

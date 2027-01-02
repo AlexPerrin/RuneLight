@@ -4,7 +4,7 @@ import java.awt.Graphics2D;
 import java.awt.geom.AffineTransform;
 
 /** Android shim of java.awt.image.AffineTransformOp, drawn through the Canvas renderer. */
-public class AffineTransformOp {
+public class AffineTransformOp implements BufferedImageOp {
     public static final int TYPE_NEAREST_NEIGHBOR = 1, TYPE_BILINEAR = 2, TYPE_BICUBIC = 3;
     private final AffineTransform xform;
 
