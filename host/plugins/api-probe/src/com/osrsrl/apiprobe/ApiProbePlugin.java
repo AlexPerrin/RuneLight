@@ -1792,6 +1792,21 @@ public class ApiProbePlugin extends Plugin {
                 p.set(row, now && next ? "pass" : "mismatch", ev + ": gone from its tile " + now + ", on the next tick's scene read " + next);
             });
         });
+        // Every tile the map marks as roofed gets a roof's number.
+        SPECIAL.put("Scene.buildRoofs0", (p, row, inst) -> {
+            Scene s = (Scene) inst;
+            row.m.invoke(inst);
+            Tile[][][] tiles = s.getExtendedTiles();
+            byte[][][] settings = s.getExtendedTileSettings();
+            int[][][] roofs = s.getRoofs();
+            int marked = 0, without = 0;
+            for (int z = 0; z < 4; z++) for (int x = 0; x < settings[z].length; x++) for (int y = 0; y < settings[z][x].length; y++) {
+                if (tiles[z][x][y] == null || (settings[z][x][y] & 4) == 0) continue;
+                marked++;
+                if (roofs[z][x][y] == 0) without++;
+            }
+            p.set(row, marked > 0 && without == 0 ? "pass" : "mismatch", marked + " tiles marked as roofed, " + without + " of them without a roof");
+        });
         // A bare scene tile (nothing on it, near the scene's corner, away from the player) removed: getTiles() has null
         // there and the game's slot is empty. The changeMemoryMode row's reload builds it again.
         SPECIAL.put("Scene.removeTile1", (p, row, inst) -> {
