@@ -10,7 +10,7 @@ import net.runelite.api.coords.WorldPoint;
  * (SceneObjects, re-read once per server tick).
  */
 final class AndroidScene extends SceneStub {
-    private static final int SIZE = 104;
+    private static final int SIZE = 104, EXT = net.runelite.api.Constants.EXTENDED_SCENE_SIZE, MARGIN = (EXT - SIZE) / 2;
     private final AndroidWorldView wv;
     private Tile[][][] tiles;
     private int tilesBase = Integer.MIN_VALUE;
@@ -66,7 +66,13 @@ final class AndroidScene extends SceneStub {
         else Host.invoke(() -> objects.removeGame((AndroidTileObject.Game) o));
     }
 
-    @Override public net.runelite.api.Tile[][][] getExtendedTiles() { return getTiles(); }
+    /** As the settings below: null in the margin. */
+    @Override public net.runelite.api.Tile[][][] getExtendedTiles() {
+        net.runelite.api.Tile[][][] src = getTiles(), e = new net.runelite.api.Tile[4][EXT][EXT];
+        for (int z = 0; z < 4; z++)
+            for (int x = 0; x < SIZE; x++) System.arraycopy(src[z][x], 0, e[z][x + MARGIN], MARGIN, SIZE);
+        return e;
+    }
     @Override public int[][][] getTileHeights() { return wv.getTileHeights(); }
     private byte[][][] extSettings, extSource;
 
@@ -77,25 +83,64 @@ final class AndroidScene extends SceneStub {
     @Override public synchronized byte[][][] getExtendedTileSettings() {
         byte[][][] src = wv.getTileSettings();
         if (src != extSource || extSettings == null) {
-            int ext = net.runelite.api.Constants.EXTENDED_SCENE_SIZE, off = (ext - SIZE) / 2;
-            byte[][][] e = new byte[src.length][ext][ext];
+            byte[][][] e = new byte[src.length][EXT][EXT];
             for (int z = 0; z < src.length; z++)
                 for (int x = 0; x < src[z].length && x < SIZE; x++)
-                    System.arraycopy(src[z][x], 0, e[z][x + off], off, Math.min(SIZE, src[z][x].length));
+                    System.arraycopy(src[z][x], 0, e[z][x + MARGIN], MARGIN, Math.min(SIZE, src[z][x].length));
             extSettings = e;
             extSource = src;
         }
         return extSettings;
     }
     @Override public int[] getMapRegions() { return wv.getMapRegions(); }
-    // Roof removal: the mode is stored only. The mobile renderer's roof hiding isn't mapped, so
-    // buildRoofs does nothing and getRoofs is empty. // unverified: default (Roof Removal starts
-    // but hides no roofs)
+
+    // Roof removal: desktop's roofs, each a run of tiles the map marks as roofed with the ring around it, and the game's draw leaves out those
+    // the mode asks for (native/src/roofs.cpp). A scene has none until buildRoofs, which the plugin calls on PreMapLoad.
+    private static final int ROOF = 4;
     private volatile int roofRemovalMode;
-    @Override public void setRoofRemovalMode(int mode) { roofRemovalMode = mode; }
+    private volatile int[][][] roofs = new int[4][EXT][EXT];
+    @Override public void setRoofRemovalMode(int mode) {
+        roofRemovalMode = mode;
+        Native.setRoofRemovalMode(mode);
+    }
     @Override public int getRoofRemovalMode() { return roofRemovalMode; }
-    @Override public void buildRoofs() {}
-    @Override public int[][][] getRoofs() { return new int[4][SIZE][SIZE]; }
+    @Override public int[][][] getRoofs() { return roofs; }
+
+    @Override public void buildRoofs() {
+        net.runelite.api.Tile[][][] tiles = getExtendedTiles();
+        byte[][][] settings = getExtendedTileSettings();
+        int[][][] out = new int[4][EXT][EXT];
+        java.util.ArrayDeque<int[]> next = new java.util.ArrayDeque<>();
+        int id = 0;
+        for (int z = 3; z >= 0; z--)
+            for (int y = 0; y < EXT; y++)
+                for (int x = 0; x < EXT; x++) {
+                    if (tiles[z][x][y] == null || out[z][x][y] != 0 || (settings[z][x][y] & ROOF) == 0) continue;
+                    id++;
+                    next.add(new int[] {x, y});
+                    for (int[] at; (at = next.poll()) != null; ) {
+                        int ax = at[0], ay = at[1];
+                        if (out[z][ax][ay] != 0) continue;
+                        if ((settings[z][ax][ay] & ROOF) != 0)
+                            for (int nx = Math.max(0, ax - 1); nx <= Math.min(EXT - 1, ax + 1); nx++)
+                                for (int ny = Math.max(0, ay - 1); ny <= Math.min(EXT - 1, ay + 1); ny++)
+                                    if (out[z][nx][ny] == 0 && tiles[z][nx][ny] != null) next.add(new int[] {nx, ny});
+                        out[z][ax][ay] = id;
+                        for (int up = z + 1; up < 4 && out[up][ax][ay] == 0; up++) out[up][ax][ay] = id | up - z << 28;
+                    }
+                }
+        roofs = out;
+        int[] cells = new int[4 * SIZE * SIZE];
+        int i = 0;
+        for (int z = 0; z < 4; z++)
+            for (int x = MARGIN; x < MARGIN + SIZE; x++)
+                for (int y = MARGIN; y < MARGIN + SIZE; y++) {
+                    int of = out[z][x][y];
+                    // one of a plane below is hidden from there, by its number on that plane
+                    cells[i++] = (of >> 28 == 0 ? of : 0) | ((settings[z][x][y] & ROOF) != 0 ? 1 << 30 : 0);
+                }
+        Native.setRoofs(cells);
+    }
     @Override public int getBaseX() { return wv.getBaseX(); }
     @Override public int getBaseY() { return wv.getBaseY(); }
     @Override public int getWorldViewId() { return -1; }

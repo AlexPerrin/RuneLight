@@ -557,6 +557,9 @@ regenmeter: Regeneration Meter
 reportbutton: Report Button
   Copyright (c) 2018, Cameron <https://github.com/noremac201>
   Copyright (c) 2020, melky <https://github.com/melkypie>
+roofremoval: Roof Removal
+  Copyright (c) 2021, Hydrox6 <ikada@protonmail.ch>
+  Copyright (c) 2021 Hydrox6 <ikada@protonmail.ch>
 runecraft: Runecraft
   Copyright (c) 2019 Hydrox6 <ikada@protonmail.ch>
   Copyright (c) 2016-2018, Seth <Sethtroll3@gmail.com>

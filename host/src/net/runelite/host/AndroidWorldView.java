@@ -132,11 +132,11 @@ public class AndroidWorldView extends WorldViewStub {
         return p == null ? 0 : p[1] - p[3];
     }
 
-    // --- ground heights: copied from the game's scene when the scene base changes ---
+    // --- ground heights: copied from the game's scene when it is another ---
 
     private int[][][] tileHeights;
     private byte[][][] tileSettings;
-    private int heightsBase = Integer.MIN_VALUE, heightsCycle;
+    private int heightsBase = Integer.MIN_VALUE;
 
     // The player position is read once per client cycle (Perspective asks per vertex).
     private int posStamp = -1, heightsStamp = -1;
@@ -154,8 +154,7 @@ public class AndroidWorldView extends WorldViewStub {
         if (tileHeights != null && heightsStamp == Host.cycleStamp) return;
         heightsStamp = Host.cycleStamp;
         int base = getBaseX() << 16 | getBaseY();
-        int cycle = Native.gameCycle();
-        if (tileHeights != null && base == heightsBase && cycle - heightsCycle < 250) return;
+        if (tileHeights != null && base == heightsBase) return;
         if (!Native.isClientThread()) return;  // keep the last copy
         int[] r = Native.sceneHeights();
         if (r == null) return;
@@ -173,7 +172,12 @@ public class AndroidWorldView extends WorldViewStub {
         tileHeights = h;
         tileSettings = st;
         heightsBase = base;
-        heightsCycle = cycle;
+    }
+
+    /** The game has built another scene: its heights and settings are read anew. */
+    synchronized void sceneLoaded() {
+        heightsBase = Integer.MIN_VALUE;
+        heightsStamp = -1;
     }
 
     /**

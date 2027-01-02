@@ -72,6 +72,7 @@ bool remove_ground_decoration(int plane, int x, int y);
 // vertices, faces, (x, height, y) per vertex, (a, b, c) per face, (colour a, b, c) per face};
 // 3/4/5 map underlay ids / overlay ids / shapes {planes, size x, size y, [plane][x][y] values};
 // 6 the skybox model packed as pack_mesh does.
+uintptr_t scene_address();  // the top world view's Scene, or 0
 bool scene_terrain(int what, int plane, int x, int y, std::vector<int32_t>& out);
 // what 0: scene field `field` (0 draw distance, 1 min level) = value; 1: paint field `field`
 // (0 sw, 1 se, 2 ne, 3 nw, 4 texture, 5 rgb) of the tile's paint, when it is still `ptr`.
