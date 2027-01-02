@@ -17,7 +17,7 @@ docs/app-telemetry.md (privacy patches). Task state, handoffs and QA records liv
 ## Rules for this repo
 - **Builds**: a clean clone runs `tools/setup.sh` once (toolchain check, jars from tools/deps.txt, cmake in re/build), then
   `host/build.sh`, `ninja -C re/build` and tools/repack.sh (10 `telemetry:` lines).
-  Paths come from tools/env.sh (ANDROID_SDK, ADB, APKTOOL_JAR, ANDROID_NDK); no script hardcodes a home directory.
+  Paths come from tools/env.sh (ANDROID_SDK, ADB, ANDROID_NDK); no script hardcodes a home directory.
 - **Releases**: docs/releasing.md, named `<OSRS build>-v<n>` (243.3-v1). Dev builds are never published; official
   releases only after the release gate (kept in the harness) and the user's OK. Every release attaches the APK and
   THIRD_PARTY_NOTICES.md, updated when host/build.sh's jar list or native/third_party changes.
