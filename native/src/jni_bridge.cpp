@@ -277,10 +277,20 @@ jboolean n_set_server_tick(JNIEnv*, jclass, jint tick) {
     return client_thread::on_client_thread() && game::set_server_tick(tick);
 }
 jlongArray n_ge_offers(JNIEnv* env, jclass) {
-    int64_t o[8 * 7];
+    game::GeOffer o[8];
+    static_assert(sizeof o == 8 * 7 * sizeof(jlong));
     if (!game::ge_offers(o)) return nullptr;
     jlongArray out = env->NewLongArray(8 * 7);
     if (out) env->SetLongArrayRegion(out, 0, 8 * 7, reinterpret_cast<const jlong*>(o));
+    return out;
+}
+jlongArray n_ge_updates(JNIEnv* env, jclass) {
+    if (!client_thread::on_client_thread()) return nullptr;
+    auto u = game::take_ge_updates();
+    if (u.empty()) return nullptr;
+    static_assert(sizeof(game::GeUpdate) == 8 * sizeof(jlong));
+    jlongArray out = env->NewLongArray(static_cast<jsize>(8 * u.size()));
+    if (out) env->SetLongArrayRegion(out, 0, static_cast<jsize>(8 * u.size()), reinterpret_cast<const jlong*>(u.data()));
     return out;
 }
 // int[1 + 4*13*13]: [0] = 1 if instanced, then the packed template chunks; null before login.
@@ -2343,6 +2353,7 @@ const JNINativeMethod kNatives[] = {
     {"cameraSensitivity", "()F", reinterpret_cast<void*>(n_camera_sensitivity)},
     {"instanceTemplates", "(I)[I", reinterpret_cast<void*>(n_instance_templates)},
     {"geOffers", "()[J", reinterpret_cast<void*>(n_ge_offers)},
+    {"geUpdates", "()[J", reinterpret_cast<void*>(n_ge_updates)},
     {"geSlotRaw", "(I)[B", reinterpret_cast<void*>(n_ge_slot_raw)},
     {"dragState", "()[I", reinterpret_cast<void*>(n_drag_state)},
     {"dragClearTarget", "()V", reinterpret_cast<void*>(n_drag_clear_target)},

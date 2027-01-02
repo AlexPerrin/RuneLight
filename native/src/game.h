@@ -1,4 +1,5 @@
 #pragma once
+#include <array>
 #include <cstdint>
 #include <string>
 #include <utility>
@@ -574,9 +575,18 @@ std::vector<WorldEntityInfo> world_entities();  // game thread only
 int view_click(int view);                       // Constants.CLICK_ACTION_*; game thread only
 // The `view` below, of each reader and writer of a scene: a world view's id, 0 the top level's.
 bool instance_templates(int view, bool& instanced, int32_t out[4 * 13 * 13]);
-// The 8 GE slots: {state (0 empty, 1 adding, 2 stable, 5 finished; -1 none), type (0 buy, 1 sell),
-// item, price, total, quantity done, gold spent} each (Client +0x4185c0 slot objects).
-bool ge_offers(int64_t out[8 * 7]);
+// A GE slot: {state (0 empty, 1 adding, 2 stable, 3 changed, 4 aborting, 5 finished; -1 none), type (0 buy, 1 sell),
+// item, price, total, quantity done, gold spent}.
+using GeOffer = std::array<int64_t, 7>;
+bool ge_offers(GeOffer out[8]);
+// The slots the server sent since the last call, each packet's as it left it. Game thread only.
+struct GeUpdate {
+    int64_t slot;
+    GeOffer offer;
+};
+std::vector<GeUpdate> take_ge_updates();
+// `cb` runs before and after each server packet is handled (friends_probe).
+void set_packet_probe(void (*cb)(uintptr_t client, bool after));
 // Raw bytes of GE slot object `slot` (probe); returns its address (0 if none).
 uintptr_t ge_slot_raw(int slot, uint8_t out[0x28]);
 

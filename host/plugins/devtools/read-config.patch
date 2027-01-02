@@ -1,0 +1,60 @@
+--- a/README.md
++++ b/README.md
+@@ -285,6 +285,7 @@
+ | `list_spells` / `cast_spell` | Spellbook contents; cast a spell by fuzzy name |
+ | `bank_action` | Withdraw/deposit ops directly on bank widgets while the bank is open |
+ | `list_plugins` / `set_plugin` | RuneLite's plugins with enabled and active; turn one on or off by name |
++| `get_config` | One value of RuneLite's config as plugins read it, the client's or the RuneScape profile's |
+ | `toggle_run` | Click the run orb; returns energy and run state (`VarPlayerID.OPTION_RUN`) |
+ 
+ ### World extras
+--- a/src/main/java/com/openrune/devtools/McpTools.java
++++ b/src/main/java/com/openrune/devtools/McpTools.java
+@@ -1070,6 +1070,15 @@
+ 				"name", "on"),
+ 			args -> textResult(setPlugin(args)));
+ 
++		register("get_config",
++			"One value of RuneLite's config as plugins read it, parsed where it is JSON; size = how many items a list has. null where it is not set.",
++			schema(props(
++				"group", "string", "Config group, e.g. grandexchange",
++				"key", "string", "Key in that group, e.g. tradeHistory",
++				"rsProfile", "boolean", "Read the value kept for the RuneScape profile (the account) in place of the client's (default false)"),
++				"group", "key"),
++			args -> textResult(getConfig(args)));
++
+ 		register("toggle_run",
+ 			"Toggle run mode by clicking the run orb. Returns energy and run state after the click.",
+ 			schema(props()),
+@@ -5742,6 +5751,31 @@
+ 		return pluginRow(plugin);
+ 	}
+ 
++	private static JsonObject getConfig(JsonObject args)
++	{
++		net.runelite.client.config.ConfigManager config = RuneLite.getInjector().getInstance(net.runelite.client.config.ConfigManager.class);
++		String group = args.get("group").getAsString(), key = args.get("key").getAsString();
++		String text = args.has("rsProfile") && args.get("rsProfile").getAsBoolean()
++			? config.getRSProfileConfiguration(group, key) : config.getConfiguration(group, key);
++		JsonObject result = new JsonObject();
++		com.google.gson.JsonElement value = null;
++		try
++		{
++			value = text == null ? null : McpHttpServer.GSON.fromJson(text, com.google.gson.JsonElement.class);
++		}
++		catch (com.google.gson.JsonParseException e)
++		{
++			result.addProperty("value", text);
++			return result;
++		}
++		result.add("value", value);
++		if (value != null && value.isJsonArray())
++		{
++			result.addProperty("size", value.getAsJsonArray().size());
++		}
++		return result;
++	}
++
+ 	private JsonObject toggleRun() throws Exception
+ 	{
+ 		Point p = onClientThread(() ->

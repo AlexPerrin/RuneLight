@@ -6,12 +6,10 @@ import net.runelite.api.events.GrandExchangeOfferChanged;
 import net.runelite.client.eventbus.EventBus;
 
 /**
- * Grand Exchange offers from the game's slot objects (Native.geOffers, docs/offsets.md "GE offers").
- * Mobile keeps the state (0 empty, 1 adding, 2 stable, 5 finished) and the type (0 buy, 1 sell)
- * in separate bytes; desktop packs them into one (type = bit 3). GrandExchangeOfferChanged is
- * posted when a slot differs from the last cycle's, and for every slot on the first read after a
- * login (desktop gets UPDATE_STOCKMARKET_SLOT for each slot at login).
- * Verified 2026-10-17 on OpenRune's GE (server dev's device run: SELLING -> SOLD, BUYING -> CANCELLED_BUY).
+ * Grand Exchange offers from the game's slot objects (docs/offsets.md "GE offers"), whose state and type are the
+ * server's status: its low three bits and its bit 3. As on desktop, GrandExchangeOfferChanged is posted for every slot
+ * packet with the offer as that packet left it (Native.geUpdates), so a slot sent twice in a cycle is told twice: the
+ * Grand Exchange plugin keeps a trade on the status 3 before the 5. What a login sends waits until the player is in.
  */
 final class GeOffers {
     private GeOffers() {}
@@ -20,14 +18,14 @@ final class GeOffers {
         final int state, type, item, total, done;
         final long price, spent;
 
-        Offer(long[] r, int i) {
-            state = (int) r[7 * i];
-            type = (int) r[7 * i + 1];
-            item = (int) r[7 * i + 2];
-            price = r[7 * i + 3];
-            total = (int) r[7 * i + 4];
-            done = (int) r[7 * i + 5];
-            spent = r[7 * i + 6];
+        Offer(long[] r, int at) {
+            state = (int) r[at];
+            type = (int) r[at + 1];
+            item = (int) r[at + 2];
+            price = r[at + 3];
+            total = (int) r[at + 4];
+            done = (int) r[at + 5];
+            spent = r[at + 6];
         }
 
         Offer() {
@@ -40,59 +38,37 @@ final class GeOffers {
         @Override public long getPrice() { return price; }
         @Override public long getSpent() { return spent; }
 
+        /** As RuneLite's injected client reads the status: 4 (aborting) and 5 are finished, any other but 0 is open. */
         @Override
         public GrandExchangeOfferState getState() {
             boolean buy = type == 0;
-            switch (state) {
-                case 1:
-                case 2:
-                    return buy ? GrandExchangeOfferState.BUYING : GrandExchangeOfferState.SELLING;
-                case 5:
-                    if (done < total) return buy ? GrandExchangeOfferState.CANCELLED_BUY : GrandExchangeOfferState.CANCELLED_SELL;
-                    return buy ? GrandExchangeOfferState.BOUGHT : GrandExchangeOfferState.SOLD;
-                default:
-                    return GrandExchangeOfferState.EMPTY;
-            }
-        }
-
-        boolean same(Offer o) {
-            return o != null && o.state == state && o.type == type && o.item == item && o.price == price
-                && o.total == total && o.done == done && o.spent == spent;
-        }
-
-        @Override
-        public String toString() {
-            return getState() + " item " + item + " " + done + "/" + total + " @" + price + " spent " + spent;
+            if (state == 0) return GrandExchangeOfferState.EMPTY;
+            if (state != 4 && state != 5) return buy ? GrandExchangeOfferState.BUYING : GrandExchangeOfferState.SELLING;
+            if (done < total) return buy ? GrandExchangeOfferState.CANCELLED_BUY : GrandExchangeOfferState.CANCELLED_SELL;
+            return buy ? GrandExchangeOfferState.BOUGHT : GrandExchangeOfferState.SOLD;
         }
     }
 
     private static final Offer EMPTY = new Offer();
-    private static Offer[] last;
 
     static GrandExchangeOffer[] read() {
         long[] r = Native.geOffers();
         GrandExchangeOffer[] out = new GrandExchangeOffer[8];
-        for (int i = 0; i < 8; i++) out[i] = r != null && r.length >= 56 && r[7 * i] >= 0 ? new Offer(r, i) : EMPTY;
+        for (int i = 0; i < 8; i++) out[i] = r != null && r[7 * i] >= 0 ? new Offer(r, 7 * i) : EMPTY;
         return out;
     }
 
     /** Once per cycle while logged in. */
     static void poll(EventBus bus) {
-        if (!bus.hasSubscribers(GrandExchangeOfferChanged.class)) { last = null; return; }
-        GrandExchangeOffer[] now = read();
-        Offer[] cur = new Offer[8];
-        for (int i = 0; i < 8; i++) cur[i] = (Offer) now[i];
-        Offer[] prev = last;
-        last = cur;
-        for (int i = 0; i < 8; i++) {
-            if (prev != null && cur[i].same(prev[i])) continue;
+        long[] sent = Native.geUpdates();
+        for (int at = 0; sent != null && at < sent.length; at += 8) {
             GrandExchangeOfferChanged e = new GrandExchangeOfferChanged();
-            e.setSlot(i);
-            e.setOffer(cur[i]);
+            e.setSlot((int) sent[at]);
+            e.setOffer(new Offer(sent, at + 1));
             bus.post(e);
         }
     }
 
-    /** A logout: the next login posts every slot again. */
-    static void reset() { last = null; }
+    /** At the login screen: what an ended session sent and nobody was told goes. */
+    static void drop() { Native.geUpdates(); }
 }

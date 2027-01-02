@@ -350,7 +350,7 @@ on a build made for a test.
 | Opponent Information, of another player; Chat Commands' `!lvl`; HiScore (off by itself) | the hiscores, a host of Jagex, with the player's name | no |
 | Chat Commands' `!kc`, `!pb`, `!gc` and the like, Slayer's `!task` | `api.runelite.net` `chat`, with the name of who wrote it, or an upload of one's own | no |
 | XP Tracker, at a logout | `api.runelite.net` `xp/update`, with the player's name | no |
-| Loot Tracker | `api.runelite.net` `loottracker`, an upload of the loot (a POST) with or without a RuneLite account. It is never asked: the plugin skips it when `Client.getEnvironment()` is not 0, and the host's (`AndroidClient`) returns 1. `NetGuard` would refuse the POST besides. Grand Exchange uploads nothing | no |
+| Loot Tracker | `api.runelite.net` `loottracker`, an upload of the loot (a POST) with or without a RuneLite account. It is never asked: the plugin skips it when `Client.getEnvironment()` is not 0, and the host's (`AndroidClient`) returns 1. `NetGuard` would refuse the POST besides. The build changes that answer for one call, Grand Exchange's that keeps the trade history on the phone, and ends if another class reads it or Grand Exchange names a way to the network (`host/gen/OfferHistory.java`) | no |
 | Wiki: search suggestions, the DPS calculator | `oldschool.runescape.wiki`, `tools.runescape.wiki` | no |
 
 | The Plugin Hub's tab, when it is first opened after a start, and at "Look for updates" | `repo.runelite.net` `plugins/manifest/<version>_full.js`, the same for everyone | yes, to the Hub alone |

@@ -151,8 +151,6 @@ draw_hide.cpp	kDrawRet	addr	0x73bb0c	0x749314	code	0x749314:1
 draw_hide.cpp	kDrawSubRet	addr	0x73c5f4	0x749e08	code	0x749e08:1
 npc_probe.cpp	kNpcInfoReader	addr	0x46f4c8	0x471864	function window	
 npc_probe.cpp	kNpcInfoReaderCode	code	{0xfc190fe8, 0xa9017bfd, 0xa9026ffc, 0xa90367fa}	{0xfc190fe8, 0xa9017bfd, 0xa9026ffc, 0xa90367fa}	read at 0x471864	
-friends_probe.cpp	kDispatch	addr	0x4487d4	0x44a554	function window	
-friends_probe.cpp	kDispatchCode	code	{0xfc190fe8, 0xa9017bfd, 0xa9026ffc, 0xa90367fa}	{0xfc190fe8, 0xa9017bfd, 0xa9026ffc, 0xa90367fa}	read at 0x44a554	
 friends_probe.cpp	kUpdateFriends	addr	0x401174	0x403bc4	function same	
 friends_probe.cpp	kClearFriends	addr	0x40151c	0x403f6c	function same	
 friends_probe.cpp	kSmallPrologue	code	{0xa9be7bfd, 0xf9000bf3, 0x910003fd, 0xaa0003f3}	{0xa9be7bfd, 0xf9000bf3, 0x910003fd, 0xaa0003f3}	shared prologue checked	
