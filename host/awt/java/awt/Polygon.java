@@ -39,27 +39,43 @@ public class Polygon implements Shape {
         return new Rectangle(x1, y1, x2 - x1, y2 - y1);
     }
     @Override public Rectangle2D getBounds2D() { return getBounds(); }
-    /** Even-odd rule, as java.awt.Polygon. */
+    /** Even-odd rule, each edge measured from its upper end and compared as desktop does, for its rounding. */
     @Override public boolean contains(double x, double y) {
         boolean in = false;
         for (int i = 0, j = npoints - 1; i < npoints; j = i++) {
-            if ((ypoints[i] > y) != (ypoints[j] > y)
-                    && x < (double) (xpoints[j] - xpoints[i]) * (y - ypoints[i]) / (ypoints[j] - ypoints[i]) + xpoints[i]) {
+            int a = ypoints[i] < ypoints[j] ? i : j, b = a == i ? j : i;
+            if (ypoints[a] <= y && y < ypoints[b] && (x < Math.min(xpoints[a], xpoints[b]) || x < Math.max(xpoints[a], xpoints[b])
+                    && x - xpoints[a] < (y - ypoints[a]) / (ypoints[b] - ypoints[a]) * (xpoints[b] - xpoints[a]))) {
                 in = !in;
             }
         }
         return in;
     }
-    @Override public boolean contains(double x, double y, double w, double h) { return Shape.super.contains(x, y, w, h) && !endsAt(x, y, h); }
-    @Override public boolean intersects(double x, double y, double w, double h) {
-        return getBounds().intersects(x, y, w, h) && (Shape.super.intersects(x, y, w, h) || endsAt(x, y, h));
-    }
-    /** Desktop's Polygon, unlike its paths, takes a level edge that ends at the rectangle's left side for one that goes in. */
-    private boolean endsAt(double x, double y, double h) {
+    @Override public boolean contains(double x, double y, double w, double h) { return sides(x, y, w, h) == 1; }
+    @Override public boolean intersects(double x, double y, double w, double h) { return sides(x, y, w, h) != 0; }
+
+    /**
+     * 0 where the rectangle lies outside, 1 where it lies inside, 2 where an edge goes into it. Desktop's Polygon, unlike its paths, takes
+     * a level edge, one of no length too, that ends at the rectangle's left side for one that goes in.
+     */
+    private int sides(double x, double y, double w, double h) {
+        if (!getBounds().intersects(x, y, w, h)) return 0;
+        double right = x + w, bottom = y + h;
+        int in = 0;
         for (int i = 0, j = npoints - 1; i < npoints; j = i++) {
-            if (ypoints[i] == ypoints[j] && ypoints[i] > y && ypoints[i] < y + h && Math.max(xpoints[i], xpoints[j]) == x) return true;
+            int a = ypoints[i] < ypoints[j] ? i : j, b = a == i ? j : i;   // from its upper end to its lower
+            double ax = xpoints[a], ay = ypoints[a], bx = xpoints[b], by = ypoints[b];
+            if (bottom <= ay || y >= by || ax >= right && bx >= right) continue;
+            if (ay == by) {
+                if (ax >= x || bx >= x) return 2;
+                continue;
+            }
+            double from = ay < y ? ax + (y - ay) * (bx - ax) / (by - ay) : ax, to = bottom < by ? ax + (bottom - ay) * (bx - ax) / (by - ay) : bx;
+            if (from >= right && to >= right) continue;
+            if (from > x || to > x) return 2;
+            if (ay <= y) in ^= 1;
         }
-        return false;
+        return in;
     }
     public boolean contains(int x, int y) { return contains((double) x, (double) y); }
     public boolean contains(Point p) { return contains(p.x, p.y); }

@@ -13,6 +13,7 @@ import java.awt.geom.QuadCurve2D;
 import java.awt.geom.Rectangle2D;
 import java.util.LinkedHashMap;
 import java.util.Map;
+import java.util.Random;
 
 /** Prints what java.awt's shapes answer about a table of rectangles, a line each: awt-table.sh runs it on the JDK's and on host/awt's. */
 public class AwtTable {
@@ -100,6 +101,63 @@ public class AwtTable {
         for (Map.Entry<String, Shape> s : paths.entrySet())
             for (int x = -2; x <= 12; x++) for (int y = -2; y <= 12; y++) for (int w = -1; w <= 12; w++) for (int h = -1; h <= 12; h++)
                 both(s.getKey(), s.getValue(), new Rectangle(x, y, w, h));
+        GeneralPath still = new GeneralPath();
+        still.moveTo(14, 3); still.lineTo(14, 3);
+        both("GeneralPath of no length", still, new Rectangle(8, 2, 14, 2));
+        for (int seed = 0; seed < 20000; seed++) random(seed);
+    }
+
+    /** A number a path and the rectangles asked of it share: whole, half or tenth, so that sides and points fall on edges and ends, or any. */
+    private static double number(Random r, int seed) {
+        int parts = new int[] {1, 2, 10, 0}[seed % 4];
+        return parts == 0 ? r.nextDouble() * 16 - 3 : (double) (r.nextInt(16 * parts + 1) - 3 * parts) / parts;
+    }
+
+    /** A shape made by the seed, one line in three or so of no length, and what it answers of points and rectangles. */
+    private static void random(int seed) {
+        Random r = new Random(seed);
+        StringBuilder n = new StringBuilder("random ");
+        Shape s;
+        double x = number(r, seed), y = number(r, seed), sx = x, sy = y;
+        int kind = r.nextInt(5), edges = r.nextInt(7);
+        if (kind == 0) {
+            Polygon p = new Polygon();
+            n.append("Polygon(").append(seed).append(":");
+            for (int i = 0; i < edges; i++) {
+                if (r.nextInt(3) > 0) { x = r.nextInt(17) - 3; y = r.nextInt(17) - 3; }
+                p.addPoint((int) x, (int) y);
+                n.append(' ').append((int) x).append(' ').append((int) y);
+            }
+            s = p;
+        } else if (kind == 1) {
+            double a = number(r, seed), b = number(r, seed), c = r.nextInt(3) == 0 ? x : number(r, seed), d = r.nextInt(3) == 0 ? y : number(r, seed);
+            s = r.nextBoolean() ? new QuadCurve2D.Double(x, y, a, b, c, d) : new Line2D.Double(x, y, c, d);
+            n.append(s.getClass().getSuperclass().getSimpleName()).append('(').append(seed).append(": ").append(x + " " + y + " " + a + " " + b + " " + c + " " + d);
+        } else {
+            int rule = r.nextInt(2);
+            Path2D p = kind == 2 ? new Path2D.Double(rule) : new GeneralPath(rule);
+            p.moveTo(x, y);
+            n.append(p.getClass().getSimpleName()).append(" by rule ").append(rule).append('(').append(seed).append(": M ").append(x + " " + y);
+            for (int i = 0; i < edges; i++) {
+                int t = r.nextInt(seed % 8 < 4 ? 8 : 12);   // half of the paths are of lines alone
+                if (t == 0) { p.closePath(); x = sx; y = sy; n.append(" Z"); continue; }
+                double a = number(r, seed), b = number(r, seed), c = number(r, seed), d = number(r, seed), e = x, f = y;
+                int back = r.nextInt(8);
+                if (t != 2 && t != 3) { x = back == 0 ? sx : back == 1 ? x : number(r, seed); y = back == 0 ? sy : back == 2 ? y : number(r, seed); }
+                if (back == 3) { a = e; b = f; } else if (back == 4) { a = c = x = e; b = d = y = f; }
+                if (t == 1) { p.moveTo(x, y); sx = x; sy = y; n.append(" M ").append(x + " " + y); }
+                else if (t < 8) { p.lineTo(x, y); n.append(" L ").append(x + " " + y); }
+                else if (t < 10) { p.quadTo(a, b, x, y); n.append(" Q ").append(a + " " + b + " " + x + " " + y); }
+                else { p.curveTo(a, b, c, d, x, y); n.append(" C ").append(a + " " + b + " " + c + " " + d + " " + x + " " + y); }
+            }
+            s = p;
+        }
+        n.append(')');
+        for (int i = 0; i < 20; i++) {
+            double a = number(r, seed), b = number(r, seed);
+            row(n + ".contains(" + a + ", " + b + ")", s.contains(a, b));
+            both(n.toString(), s, new Rectangle2D.Double(a, b, number(r, seed), i == 0 ? number(r, seed) : number(r, seed) + 3));
+        }
     }
 
     private static void alone(String n, Rectangle2D a) {
@@ -144,10 +202,7 @@ public class AwtTable {
         return out;
     }
 
-    /**
-     * Paths with quadTo and curveTo. Their numbers are broken so that no half and no whole one lies on a curve: of a point on it, and of a
-     * rectangle it only touches with a side or a corner, desktop says what its own rounding left, and no row here asks that.
-     */
+    /** Paths with quadTo and curveTo. */
     private static Map<String, Shape> curves() {
         Map<String, Shape> out = new LinkedHashMap<>();
         for (int rule : new int[] {PathIterator.WIND_EVEN_ODD, PathIterator.WIND_NON_ZERO}) {
