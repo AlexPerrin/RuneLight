@@ -473,6 +473,24 @@ final class DevScreen {
         return new JSONObject().put("source", files == null ? "runelite" : "test").toString();
     }
 
+    /**
+     * app_memory: what Java's collector leaves. gameThreads: the games' threads Java knows, one per game that was not let go of; hub and removed:
+     * the jars of the Hub's plugins that run, and of those that do not any more; used and limit: of the Java heap, MB.
+     */
+    static String memory() throws Exception {
+        int[] hub = null;
+        for (int i = 0; i < 10 && (hub == null || hub[1] > 0); i++) {   // what had a finalizer goes at the collection after it
+            System.gc();
+            SystemClock.sleep(300);
+            hub = Hub.inMemory();
+        }
+        int games = 0;
+        for (Thread t : Thread.getAllStackTraces().keySet()) if (t.getName().equals("osrsrl-game")) games++;
+        Runtime r = Runtime.getRuntime();
+        return new JSONObject().put("gameThreads", games).put("hub", hub[0]).put("removed", hub[1])
+            .put("used", (r.totalMemory() - r.freeMemory()) >> 20).put("limit", r.maxMemory() >> 20).toString();
+    }
+
     /** wait_for's hub. */
     static String hubState() throws Exception { return new JSONObject().put("state", Hub.state().name().toLowerCase(java.util.Locale.ROOT)).toString(); }
 

@@ -1,0 +1,72 @@
+package com.google.inject.internal;
+
+import com.google.common.cache.Cache;
+import com.google.inject.Injector;
+import com.google.inject.Key;
+import java.lang.reflect.Field;
+import java.lang.reflect.Method;
+import java.lang.reflect.ParameterizedType;
+import java.lang.reflect.Type;
+import java.util.ArrayList;
+import java.util.Collection;
+import java.util.Map;
+import java.util.Set;
+
+/**
+ * The plugin host's, not Guice's (in its package for what it reads). Guice makes a class that no module binds in the topmost injector that
+ * can make it, and keeps what it made there, and the names its children bind, as long as that injector lives. A plugin's injector is a child
+ * of the host's: taken away, it would leave its classes there and, by their statics and its class loader, all that it ever held.
+ */
+public final class Forget {
+    private Forget() {}
+
+    /** Nothing of that jar stays in the host's injector. plugins: the injectors of its plugins, which are stopped. */
+    public static void jar(ClassLoader jar, Collection<Injector> plugins, Injector host) throws ReflectiveOperationException {
+        InjectorImpl in = (InjectorImpl) host;
+        synchronized (in.state.lock()) {
+            for (BindingImpl<?> b : new ArrayList<>(in.jitBindings.values())) {
+                if (!of(b.getKey(), jar)) continue;
+                in.jitBindings.remove(b.getKey());
+                in.membersInjectorStore.remove(b.getKey().getTypeLiteral());
+                in.provisionListenerStore.remove(b);
+                if (b instanceof ConstructorBindingImpl) in.constructors.remove(((ConstructorBindingImpl<?>) b).getInternalConstructor());
+            }
+            in.failedJitBindings.removeIf(k -> of(k, jar));
+            // What the plugins' injectors bound (WeakKeySet): Guice drops that once their state is collected, which it may hold itself.
+            Object names = field(in.state, "blacklistedKeys");
+            Method drop = names.getClass().getDeclaredMethod("cleanUpForCollectedState", Set.class);
+            drop.setAccessible(true);
+            for (Injector p : plugins) {
+                Set<?> its = (Set<?>) ((Cache<?, ?>) field(names, "evictionCache")).getIfPresent(((InjectorImpl) p).state);
+                if (its == null) continue;
+                drop.invoke(names, its);
+                its.clear();
+            }
+        }
+    }
+
+    /** Nor in a Gson that the host shares with its plugins, which keeps how each type it met is read. */
+    public static void jar(ClassLoader jar, com.google.gson.Gson shared) throws ReflectiveOperationException {
+        ((Map<?, ?>) field(shared, "typeTokenCache")).keySet().removeIf(t -> of(((com.google.gson.reflect.TypeToken<?>) t).getType(), jar));
+    }
+
+    private static Object field(Object of, String name) throws ReflectiveOperationException {
+        Field f = of.getClass().getDeclaredField(name);
+        f.setAccessible(true);
+        return f.get(of);
+    }
+
+    private static boolean of(Key<?> k, ClassLoader jar) { return of(k.getTypeLiteral().getType(), jar); }
+
+    /** Whether the type names a class of that jar. */
+    private static boolean of(Type t, ClassLoader jar) {
+        if (t instanceof ParameterizedType) {
+            for (Type a : ((ParameterizedType) t).getActualTypeArguments()) if (of(a, jar)) return true;
+            return of(((ParameterizedType) t).getRawType(), jar);
+        }
+        if (!(t instanceof Class)) return false;
+        Class<?> c = (Class<?>) t;
+        while (c.isArray()) c = c.getComponentType();
+        return c.getClassLoader() == jar;
+    }
+}

@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # The Plugin Hub's own code (Hub, HubList), run off the device by host/build.sh, so ./check refuses a tree where a list or a jar that is not
-# as it was signed is taken, or a plugin that ended the app as it started is started again. Needs the host's classes, built before.
+# as it was signed is taken, a plugin that ended the app as it started is started again, or one that was
+# removed stays in memory (Forget reads Guice's and Gson's own fields: others than it knows fail here). Needs the host's classes, built before.
 set -euo pipefail
 ROOT=$(cd "$(dirname "$0")/../../.." && pwd)
 . "$ROOT/tools/env.sh"

@@ -1,15 +1,22 @@
 package net.runelite.host;
 
+import com.google.inject.Guice;
+import com.google.inject.Injector;
 import java.io.ByteArrayInputStream;
 import java.io.File;
 import java.io.FileInputStream;
 import java.io.InputStream;
+import java.lang.ref.WeakReference;
+import java.lang.reflect.Constructor;
+import java.lang.reflect.Field;
+import java.lang.reflect.Method;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.security.cert.Certificate;
 import java.security.cert.CertificateFactory;
 import java.util.Collections;
 import java.util.Properties;
+import net.runelite.client.plugins.Plugin;
 
 /** The test hub-check.sh runs, on the app's own code: args[0] a directory to work in, args[1] the developer tools' little Hub (host/plugins/hub/test/build.sh). */
 public final class HubCheck {
@@ -24,6 +31,7 @@ public final class HubCheck {
     public static void main(String[] args) throws Exception {
         list(new File(args[1]));
         startThatDidNotEnd(new File(args[0]));
+        removed(new File(args[1]));
         System.out.println(failed == 0 ? "hub ok" : "hub FAILED: " + failed);
         System.exit(failed == 0 ? 0 : 1);
     }
@@ -50,6 +58,56 @@ public final class HubCheck {
         refused("an empty answer", new byte[0], ours);
         refused("no list", "<html>".getBytes(StandardCharsets.US_ASCII), ours);
         refused("a list without its signature", java.util.Arrays.copyOfRange(file, text, file.length), ours);
+    }
+
+    /** A plugin that was removed is gone from the host's injector and its Gson, what they share stays, and the other plugin goes on. */
+    private static void removed(File hub) throws Exception {
+        com.google.gson.Gson gson = net.runelite.http.api.RuneLiteAPI.GSON;
+        Injector host = Guice.createInjector(b -> b.bind(com.google.gson.Gson.class).toInstance(gson));
+        Shared shared = host.getInstance(Shared.class);
+        File jar = null;
+        for (File f : hub.listFiles()) if (f.getName().startsWith("hub-test-greeter_")) jar = f;
+        Injector[] stays = new Injector[1];
+        WeakReference<ClassLoader> other = started(jar, host, stays, false);
+        for (int round = 1; round <= 3; round++) check("a removed plugin is gone, round " + round, gone(started(jar, host, null, true)));
+        check("one that nobody forgot is not: this test sees it", !gone(started(jar, host, null, false)));
+        check("the other is there", other.get() != null);
+        Class<?> words = Class.forName("hubtest.HubTestGreeter$Words", false, other.get());
+        check("and has its objects", stays[0].getInstance(words) == stays[0].getInstance(words));
+        check("what the host made is the same", host.getInstance(Shared.class) == shared && stays[0].getInstance(Shared.class) == shared);
+    }
+
+    @javax.inject.Singleton static class Shared {}
+
+    /** The Greeter of that jar, with the injector PluginManager makes, started; then, if it is to be forgotten, as Hub.stop leaves it. */
+    private static WeakReference<ClassLoader> started(File jar, Injector host, Injector[] to, boolean forget) throws Exception {
+        ClassLoader loader = new java.net.URLClassLoader(new java.net.URL[] {jar.toURI().toURL()}, HubCheck.class.getClassLoader());
+        @SuppressWarnings("unchecked")
+        Class<Plugin> type = (Class<Plugin>) loader.loadClass("hubtest.HubTestGreeter");
+        Constructor<Plugin> make = type.getDeclaredConstructor();
+        make.setAccessible(true);
+        Plugin plugin = make.newInstance();
+        Injector own = host.createChildInjector(plugin, b -> b.bind(type).toInstance(plugin));
+        Field injector = Plugin.class.getDeclaredField("injector");
+        injector.setAccessible(true);
+        injector.set(plugin, own);
+        Method start = type.getDeclaredMethod("startUp");
+        start.setAccessible(true);
+        start.invoke(plugin);
+        if (to != null) to[0] = own;
+        if (forget) {
+            com.google.inject.internal.Forget.jar(loader, Collections.singleton(own), host);
+            com.google.inject.internal.Forget.jar(loader, net.runelite.http.api.RuneLiteAPI.GSON);
+        }
+        return new WeakReference<>(loader);
+    }
+
+    private static boolean gone(WeakReference<ClassLoader> of) throws InterruptedException {
+        for (int i = 0; i < 10 && of.get() != null; i++) {
+            System.gc();
+            Thread.sleep(50);
+        }
+        return of.get() == null;
     }
 
     private static Certificate certificate(InputStream in) throws Exception { return CertificateFactory.getInstance("X.509").generateCertificate(in); }

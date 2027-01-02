@@ -125,12 +125,21 @@ final class Hub {
     }
 
     private static final Map<String, Installed> installed = new ConcurrentSkipListMap<>(), running = new ConcurrentHashMap<>();
+    /** Of every plugin that ran and is still in memory: of the running ones, and of a removed one that something holds. */
+    private static final Set<Host.JarLoader> loaders = Collections.synchronizedSet(Collections.newSetFromMap(new java.util.WeakHashMap<>()));
     private static File dir;
     private static PluginManager manager;
     private static String converter = "";   // its checksum: what it made before it changed is made again at the next update
 
     static Installed installed(String name) { return installed.get(name); }
     static Collection<Installed> installed() { return installed.values(); }
+    /** DevScreen: how many of the running plugins are in memory, and how many that were removed or updated. */
+    static int[] inMemory() {
+        Set<Host.JarLoader> all = new java.util.HashSet<>(Arrays.asList(loaders.toArray(new Host.JarLoader[0])));
+        int had = all.size();
+        for (Installed p : running.values()) all.remove(p.loader);
+        return new int[] {had - all.size(), all.size()};
+    }
 
     /** Host, as it starts and after the app's own plugins: those installed, one after the other. files: the app's own directory. */
     static void start(File files, PluginManager plugins) {
@@ -189,6 +198,7 @@ final class Hub {
                 return;
             }
             p.loader = new Host.JarLoader(p.jar(), dir.getPath());
+            loaders.add(p.loader);
             running.put(p.name, p);
             p.plugins = Host.pluginsOf(p.loader, p.jar(), manager);
             if (p.plugins.isEmpty()) p.why = "a plugin of the same kind is there already";
@@ -202,6 +212,7 @@ final class Hub {
     }
 
     private static void stop(Installed p) {
+        List<com.google.inject.Injector> made = new ArrayList<>();
         for (Plugin one : p.plugins) {
             try {
                 manager.stopPlugin(one);
@@ -209,8 +220,15 @@ final class Hub {
                 Log.e(TAG, "hub: " + p.name + " did not stop", t);
             }
             manager.remove(one);
+            if (one.getInjector() != null) made.add(one.getInjector());   // none: it did not start
         }
         p.plugins = Collections.emptyList();
+        if (p.loader != null) try {
+            com.google.inject.internal.Forget.jar(p.loader, made, net.runelite.client.RuneLite.getInjector());
+            com.google.inject.internal.Forget.jar(p.loader, net.runelite.http.api.RuneLiteAPI.GSON);
+        } catch (ReflectiveOperationException | RuntimeException e) {
+            Log.e(TAG, "hub: " + p.name + " stays in memory", e);
+        }
         p.reached.clear();
         running.remove(p.name);
     }
