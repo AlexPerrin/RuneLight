@@ -80,6 +80,8 @@ while read -r f; do
 done < <(cd "$ROOT/host/src" && find net/runelite/client -name '*.java')
 # RuneLite's sign-in at Jagex is not in the app: ./check refuses a host that holds or names a class of it (tools/core_plugins.py).
 rm -rf "$OUT"/client-classes/net/runelite/client/{rs/auth,plugins/jagexauth}
+# Grand Exchange keeps its trade history, which getEnvironment()'s 1 would stop; the build ends where that could open an upload.
+java -cp "$(jar_of asm)" "$ROOT/host/gen/OfferHistory.java" "$OUT/client-classes"
 (cd "$OUT/client-classes" && jar cf ../client-subset.raw.jar .)
 # Java 9+ calls in the client classes (Moonlight potion's toArray(IntFunction), Fairy Ring's
 # Collectors.toUnmodifiableMap) -> JdkCompat, as the converter does for plugin jars.

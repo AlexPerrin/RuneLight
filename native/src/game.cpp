@@ -29,6 +29,7 @@
 
 namespace game {
 void install_message_hook();
+void install_packet_hook();
 void install_scene_load_hook();
 void install_minimap_hook();
 void install_minimap_click_hook();
@@ -200,6 +201,7 @@ bool init() {
             g_build = &b;
             LOGI("game: build %s recognised", b.name);
             install_message_hook();
+            install_packet_hook();
             install_scene_load_hook();
             roofs::install(g_base);
             install_minimap_hook();
@@ -303,33 +305,64 @@ bool world_entry(int id, WorldEntry& out) {
     return true;
 }
 
-// Grand Exchange offers: slot i is the object *(Client + 0x4185c0 + i*8), read by the CS2
-// stockmarket_* ops (handler 0x4ed838, ops 3903-3913): +0x00 u8 state (0 empty, 1 adding, 2 stable,
-// 5 finished: isofferempty/adding/stable/finished), +0x01 u8 type (0 buy, 1 sell; getoffertype),
+// Grand Exchange offers: slot i is the object *(Client + 0x418610 + i*8), read by the CS2
+// stockmarket_* ops (ops 3903-3913): +0x00 u8 state (the packet's low three bits: 0 empty, 1 adding,
+// 2 stable, 3 changed, 4 aborting, 5 finished), +0x01 u8 type (its bit 3: 0 buy, 1 sell),
 // +0x04 int item, +0x08 s64 price, +0x10 int total quantity, +0x14 int quantity done, +0x18 s64 gold
-// spent. out = 8 x {state, type, item, price, total, done, spent}; state -1 = no object.
-bool ge_offers(int64_t out[8 * 7]) {
+// spent. The packet's reader is 0x618778 (Ghidra 0x718778).
+namespace {
+uintptr_t ge_slot(uintptr_t c, int i) { return read_at<uintptr_t>(c + 0x418610 + 8u * static_cast<uintptr_t>(i)); }
+GeOffer ge_offer(uintptr_t off) {  // {state, type, item, price, total, done, spent}; state -1 = no object
+    if (!off) return {-1};
+    return {read_at<uint8_t>(off), read_at<uint8_t>(off + 1), read_at<int32_t>(off + 4), read_at<int64_t>(off + 8),
+            read_at<int32_t>(off + 0x10), read_at<int32_t>(off + 0x14), read_at<int64_t>(off + 0x18)};
+}
+
+// The dispatcher handles one server packet a call (client, connection), up to 100 calls a cycle from its one
+// call site 0x425d94. A GE packet makes a new object for its slot before it frees the old one, so a slot whose
+// object is another one after the call was sent by that packet: a slot sent twice in a cycle is seen twice.
+constexpr uintptr_t kDispatch = 0x44a554;
+constexpr uint32_t kDispatchCode[4] = {0xfc190fe8, 0xa9017bfd, 0xa9026ffc, 0xa90367fa};
+using DispatchFn = uint64_t (*)(uintptr_t, uintptr_t);
+DispatchFn g_dispatch = nullptr;
+void (*g_packet_probe)(uintptr_t, bool) = nullptr;
+std::vector<GeUpdate> g_ge_updates;  // game thread only
+
+uint64_t hook_dispatch(uintptr_t c, uintptr_t connection) {
+    uintptr_t before[8];
+    for (int i = 0; i < 8; i++) before[i] = ge_slot(c, i);
+    if (g_packet_probe) g_packet_probe(c, false);
+    uint64_t r = g_dispatch(c, connection);
+    if (g_packet_probe) g_packet_probe(c, true);
+    for (int i = 0; i < 8; i++) {
+        uintptr_t off = ge_slot(c, i);
+        if (!off || off == before[i]) continue;
+        if (g_ge_updates.size() >= 256) g_ge_updates.clear();  // never collected (no plugin host)
+        g_ge_updates.push_back({i, ge_offer(off)});
+    }
+    return r;
+}
+}  // namespace
+
+void install_packet_hook() {
+    g_dispatch = reinterpret_cast<DispatchFn>(inline_hook(g_base + kDispatch, kDispatchCode, reinterpret_cast<void*>(hook_dispatch)));
+    LOGI("game: packet hook %s", g_dispatch ? "installed" : "FAILED");
+}
+void set_packet_probe(void (*cb)(uintptr_t client, bool after)) { g_packet_probe = cb; }
+
+std::vector<GeUpdate> take_ge_updates() { return std::exchange(g_ge_updates, {}); }
+
+bool ge_offers(GeOffer out[8]) {
     uintptr_t c = client();
     if (!c) return false;
-    for (int i = 0; i < 8; i++) {
-        int64_t* o = out + 7 * i;
-        uintptr_t off = read_at<uintptr_t>(c + 0x418610 + 8u * static_cast<uintptr_t>(i));
-        if (!off) { o[0] = -1; for (int k = 1; k < 7; k++) o[k] = 0; continue; }
-        o[0] = read_at<uint8_t>(off);
-        o[1] = read_at<uint8_t>(off + 1);
-        o[2] = read_at<int32_t>(off + 4);
-        o[3] = read_at<int64_t>(off + 8);
-        o[4] = read_at<int32_t>(off + 0x10);
-        o[5] = read_at<int32_t>(off + 0x14);
-        o[6] = read_at<int64_t>(off + 0x18);
-    }
+    for (int i = 0; i < 8; i++) out[i] = ge_offer(ge_slot(c, i));
     return true;
 }
 
 uintptr_t ge_slot_raw(int slot, uint8_t out[0x28]) {
     uintptr_t c = client();
     if (!c || slot < 0 || slot > 7) return 0;
-    uintptr_t off = read_at<uintptr_t>(c + 0x418610 + 8u * static_cast<uintptr_t>(slot));
+    uintptr_t off = ge_slot(c, slot);
     if (!off) return 0;
     for (int i = 0; i < 0x28; i++) out[i] = read_at<uint8_t>(off + i);
     return off;

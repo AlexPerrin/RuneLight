@@ -738,8 +738,8 @@ public final class Host {
                     } catch (Throwable t) {
                         Log.e(TAG, "GE offers failed", t);
                     }
-                } else if (client.getGameState().getState() < GameState.LOADING.getState()) {
-                    GeOffers.reset();
+                } else if (client.getGameState().getState() < GameState.LOGGING_IN.getState()) {
+                    GeOffers.drop();
                 }
                 if (!pendingNpcs.isEmpty() && localPlayer() != null) {
                     java.util.List<AndroidNPC> held = new java.util.ArrayList<>(pendingNpcs.values());
