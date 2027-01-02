@@ -11,6 +11,7 @@ mkdir -p "$OUT/stubs/android/util" "$OUT/classes" "$OUT/work"
 cat > "$OUT/stubs/android/util/Log.java" <<'J'
 package android.util;
 public final class Log {
+    public static boolean isLoggable(String tag, int level) { return false; }
     public static int i(String tag, String line) { return 0; }
     public static int w(String tag, String line) { return 0; }
     public static int w(String tag, String line, Throwable t) { return 0; }

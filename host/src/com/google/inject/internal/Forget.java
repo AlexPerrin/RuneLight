@@ -28,9 +28,10 @@ public final class Forget {
                 if (!of(b.getKey(), jar)) continue;
                 in.jitBindings.remove(b.getKey());
                 in.membersInjectorStore.remove(b.getKey().getTypeLiteral());
-                in.provisionListenerStore.remove(b);
                 if (b instanceof ConstructorBindingImpl) in.constructors.remove(((ConstructorBindingImpl<?>) b).getInternalConstructor());
             }
+            // Not its own remove(binding): that looks for the binding in a map of KeyBinding, and finds none.
+            ((Cache<?, ?>) field(in.provisionListenerStore, "cache")).asMap().keySet().removeIf(k -> of(((ProvisionListenerCallbackStore.KeyBinding) k).key, jar));
             in.failedJitBindings.removeIf(k -> of(k, jar));
             // What the plugins' injectors bound (WeakKeySet): Guice drops that once their state is collected, which it may hold itself.
             Object names = field(in.state, "blacklistedKeys");

@@ -30,8 +30,8 @@ public final class HubCheck {
 
     public static void main(String[] args) throws Exception {
         list(new File(args[1]));
-        startThatDidNotEnd(new File(args[0]));
         removed(new File(args[1]));
+        startThatDidNotEnd(new File(args[0]));   // last: what is thrown after it goes to the Hub's own handler, which says nothing here
         System.out.println(failed == 0 ? "hub ok" : "hub FAILED: " + failed);
         System.exit(failed == 0 ? 0 : 1);
     }
