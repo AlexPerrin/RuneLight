@@ -61,8 +61,8 @@ final class WorldEntities {
         }
         for (AndroidWorldEntity e : left) {
             android.util.Log.i(Host.TAG, "world entity gone: " + e);
+            bus.post(new WorldViewUnloaded(e.view));   // before its entity's, as on desktop
             bus.post(new WorldEntityDespawned(e));
-            bus.post(new WorldViewUnloaded(e.view));
         }
         for (AndroidWorldEntity e : came) {
             e.view.androidScene().objects.bus = bus;

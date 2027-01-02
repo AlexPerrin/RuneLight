@@ -536,6 +536,7 @@ uintptr_t player_lookup(uintptr_t wv, int index) {
 constexpr uint32_t kViewEntities = 0xe8, kViewEntityIndices = 0x120, kViewEntityCount = 0x128;
 constexpr uint32_t kEntityView = 0x80, kEntityType = 0xa0;
 constexpr uint32_t kViewLoaders = 0x48c0;  // Client: the scene loader of each such view, by its id
+constexpr uint32_t kViewZones = 0x2a78;    // that loader: its template zones
 constexpr uint32_t kViewClicks = 0xc918;   // Client: {buckets, count} of SET_INTERACTION_MODE's tile modes by view (0x578e70)
 constexpr uint32_t kDefaultClick = 0xc940;  // Client: the mode of a view that has none there
 
@@ -593,7 +594,7 @@ std::vector<uintptr_t> world_views() {
 // (ref >> 3 & 2047), level (ref >> 24 & 3), rotation (ref >> 1 & 3); absent zones are all -1.
 // The array is not cleared by a normal rebuild (desktop keeps stale chunks too).
 // A world entity's view has a loader of its own, by its id (kViewLoaders); REBUILD_WORLDENTITY (s2c 35, Ghidra 0x5f5f28)
-// always builds it of such zones, over as many as the view is large, without that byte.
+// always builds it of such zones, over as many as the view is large, without that byte and at kViewZones (0x5f2b58).
 bool instance_templates(int view, bool& instanced, int32_t out[4 * 13 * 13]) {
     uintptr_t c = client();
     if (!c) return false;
@@ -602,7 +603,7 @@ bool instance_templates(int view, bool& instanced, int32_t out[4 * 13 * 13]) {
     if (!mgr) return false;
     instanced = view || read_at<uint8_t>(mgr + 0x54dd) != 0;
     for (int i = 0; i < 4 * 13 * 13; i++) {
-        const uintptr_t e = mgr + 0x38 + 16 * static_cast<uintptr_t>(i);
+        const uintptr_t e = mgr + (view ? kViewZones : 0x38) + 16 * static_cast<uintptr_t>(i);
         int32_t x = read_at<int32_t>(e), z = read_at<int32_t>(e + 4), lvl = read_at<int32_t>(e + 8), rot = read_at<int32_t>(e + 12);
         out[i] = (x < 0 || z < 0 || lvl < 0 || rot < 0) ? -1 : (lvl << 24 | x << 14 | z << 3 | rot << 1);
     }
